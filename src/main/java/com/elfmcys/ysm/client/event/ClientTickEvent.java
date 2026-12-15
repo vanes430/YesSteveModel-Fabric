@@ -1,12 +1,12 @@
 package com.elfmcys.ysm.client.event;
 
 import com.elfmcys.ysm.YesSteveModel;
-import com.elfmcys.ysm.capability.PlayerAnimatableCapabilityProvider;
 import com.elfmcys.ysm.capability.fabric.EntityCapabilityHolder;
-import com.elfmcys.ysm.client.model.ClientModelService;
-import com.elfmcys.ysm.client.sound.decoder.DecoderManager;
+import com.elfmcys.ysm.capability.PlayerAnimatableCapabilityProvider;
+import com.elfmcys.ysm.model.service.ClientModelService;
 import com.elfmcys.ysm.client.texture.CustomTextureManager;
-import com.elfmcys.ysm.network.fabric.ClientProtocolGateway;
+import com.elfmcys.ysm.client.gui.overlay.DebugAnimationScreen;
+import com.elfmcys.ysm.config.ClientConfig;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 
@@ -21,20 +21,25 @@ public class ClientTickEvent {
 
     public static void onClientTick() {
         if (!YesSteveModel.isAvailable()) {
+            RegisterEntityRenderersEvent.releaseFirstPersonArm();
             return;
         }
         tickCount++;
+        DebugAnimationScreen.retireInvalidTarget();
         CustomTextureManager.tick();
         ClientModelService.current().ifPresent(ClientModelService::tick);
-        DecoderManager.tick();
         refreshRate = Minecraft.getInstance().getWindow().getRefreshRate();
 
         var player = Minecraft.getInstance().player;
-        if (player != null) {
-            EntityCapabilityHolder.get(player, PlayerAnimatableCapabilityProvider.CAP).ifPresent(capability -> {
-                capability.handleRoamingVarsChanges();
-                ClientProtocolGateway.tick(player, capability);
-            });
+        if (player == null || ClientConfig.DISABLE_SELF_MODEL.get() || ClientConfig.DISABLE_SELF_HANDS.get()) {
+            RegisterEntityRenderersEvent.releaseFirstPersonArm();
+            return;
+        }
+        var capability = EntityCapabilityHolder.get(player, PlayerAnimatableCapabilityProvider.CAP).orElse(null);
+        if (capability == null) {
+            RegisterEntityRenderersEvent.releaseFirstPersonArm();
+        } else {
+            RegisterEntityRenderersEvent.alignFirstPersonArm(capability);
         }
     }
 

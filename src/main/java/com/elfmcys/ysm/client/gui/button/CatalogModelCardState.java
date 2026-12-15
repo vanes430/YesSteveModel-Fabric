@@ -1,263 +1,292 @@
 package com.elfmcys.ysm.client.gui.button;
 
-import com.elfmcys.ysm.YesSteveModel;
+import com.elfmcys.ysm.model.selection.SelectionTarget;
+import com.elfmcys.ysm.client.entity.EntityModelDemand;
 import com.elfmcys.ysm.client.animation.AnimationRegister;
+import com.elfmcys.ysm.client.demand.ClientDemandCoordinator;
+import com.elfmcys.ysm.client.demand.ModelResourceDemand;
 import com.elfmcys.ysm.client.gui.CustomGuiPlayerEntity;
-import com.elfmcys.ysm.client.model.ClientAssetBatch;
-import com.elfmcys.ysm.client.model.ModelRenderTarget;
-import com.elfmcys.ysm.client.model.catalog.CatalogModelMetadata;
-import com.elfmcys.ysm.client.model.catalog.ClientCatalogEntry;
-import com.elfmcys.ysm.client.model.ClientModelService;
-import com.elfmcys.ysm.client.model.ModelRenderTargetLease;
-import com.elfmcys.ysm.client.texture.CustomTexture;
-import com.elfmcys.ysm.client.texture.CustomTextureManager;
+import com.elfmcys.ysm.client.gui.GuiFrameInput;
+import com.elfmcys.ysm.geckolib3.geo.GeoRenderData;
 import com.elfmcys.ysm.client.texture.TextureHolder;
-import com.elfmcys.ysm.natives.image.ImageSource;
-import com.elfmcys.ysm.model.source.ModelAssetSelector;
-import com.elfmcys.ysm.task.TaskContext;
-import net.minecraft.client.Minecraft;
+import com.elfmcys.ysm.format.schema.model.ModelManifestLookup;
+import com.elfmcys.ysm.model.catalog.client.entry.ClientCatalogEntry;
+import com.elfmcys.ysm.model.domain.RenderTargetIds;
+import com.elfmcys.ysm.model.resource.client.ModelRenderTarget;
+import com.elfmcys.ysm.model.resource.client.asset.PageImages;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Objects;
-import java.util.concurrent.CancellationException;
-import java.util.concurrent.CompletionException;
-import java.util.concurrent.ExecutionException;
-
-final class CatalogModelCardState implements AutoCloseable {
-    private final ClientModelService service = ClientModelService.instance();
-    private final TaskContext context;
-    private final ClientAssetBatch assets;
-    private final ClientCatalogEntry entry;
-    private final CatalogModelMetadata metadata;
+/** Keeps presentation animation inputs; demand and image state belong to their owners. */
+final class CatalogModelCardState implements AutoCloseable, ClientDemandCoordinator.CardDisplay {
+    private final CatalogPageFrame frame;
     private final CustomGuiPlayerEntity entity;
-    private final CatalogModelPreviewAnimationState previewAnimations =
-            new CatalogModelPreviewAnimationState();
-
-    @Nullable
-    private ModelRenderTargetLease lease;
-    @Nullable
-    private ModelRenderTarget renderTarget;
-    @Nullable
-    private CustomTexture previewTexture;
-    @Nullable
-    private CustomTexture backgroundTexture;
-    @Nullable
-    private CustomTexture foregroundTexture;
-    @Nullable
-    private TextureHolder preview;
-    @Nullable
-    private TextureHolder background;
-    @Nullable
-    private TextureHolder foreground;
-    @Nullable
-    private Throwable loadError;
+    private final ClientDemandCoordinator.PageScope page;
+    private final SelectionTarget target;
+    private @Nullable EntityModelDemand scope;
+    private boolean active;
+    private final CatalogCardImages images;
+    private final CatalogModelPreviewAnimationState previewAnimations = new CatalogModelPreviewAnimationState();
+    private ModelRenderTarget configuredTarget;
+    private boolean deactivationPending;
     private boolean closed;
+    private GuiFrameInput frameInput;
+    private GeoRenderData prepared;
 
-    CatalogModelCardState(TaskContext context, ClientAssetBatch assets, ClientCatalogEntry entry,
-                          CatalogModelMetadata metadata, CustomGuiPlayerEntity entity) {
-        this.context = context;
-        this.assets = assets;
-        this.entry = entry;
-        this.metadata = metadata;
+    CatalogModelCardState(CatalogPageFrame frame, ClientDemandCoordinator.PageScope page, ClientCatalogEntry entry,
+        CustomGuiPlayerEntity entity) {
+        this(frame, page, entry, new SelectionTarget(entry.modelHash(), ""), entity, true);
+    }
+
+    CatalogModelCardState(CatalogPageFrame frame, ClientDemandCoordinator.PageScope page, ClientCatalogEntry entry,
+        SelectionTarget target, CustomGuiPlayerEntity entity, boolean independentPreview) {
+        this.frame = frame;
         this.entity = entity;
-        startLoading();
+        this.page = page;
+        this.target = target;
+        var manifest = entry.displayRepresentation().view().getManifest();
+        var settings = manifest.info().settings();
+        var texture = target.texture();
+        page.card(this, target, texture.isEmpty()
+            || texture.equals(ModelManifestLookup.chooseTexture(manifest, RenderTargetIds.PLAYER, "")));
+        images = new CatalogCardImages(frame.images(), entry.modelHash(), settings.hasGuiBackground(),
+            settings.hasGuiForeground(), page.eagerLoading(), independentPreview);
+        images.displayModel(false);
+        frame.register(this);
+    }
+
+    @Override
+    public boolean hasInstallation() {
+        return active && entity.hasMatchingInstallation();
     }
 
     @Nullable
     ModelRenderTarget renderTarget() {
-        return renderTarget;
+        return !closed && active ? entity.displayedModel() : null;
+    }
+
+    SelectionTarget target() {
+        return target;
     }
 
     @Nullable
     TextureHolder preview() {
-        return preview;
+        return images.preview();
+    }
+
+    enum Presentation {
+        MODEL, IMAGE, PREPARING, ABSENT, FAILED, IDLE;
+
+        static Presentation resolve(boolean model, boolean image, boolean preparing, boolean absent, boolean failed) {
+            if (failed)
+                return FAILED;
+            if (model)
+                return MODEL;
+            if (image)
+                return IMAGE;
+            if (preparing)
+                return PREPARING;
+            return absent ? ABSENT : IDLE;
+        }
+    }
+
+    Presentation presentation() {
+        if (closed())
+            return Presentation.IDLE;
+        var preparing =
+            images.previewLoading() || active && scope != null && (scope.hasUnfinishedWork() || page.preparing(target));
+        return Presentation.resolve(renderTarget() != null, images.previewReady(), preparing, images.previewAbsent(),
+            loadError() != null);
     }
 
     @Nullable
     TextureHolder background() {
-        return background;
+        return images.background();
     }
 
     @Nullable
     TextureHolder foreground() {
-        return foreground;
+        return images.foreground();
     }
 
     @Nullable
     Throwable loadError() {
-        if (lease != null && !lease.isCurrent()) {
-            lease.close();
-            lease = null;
-            renderTarget = null;
-            loadError = new IllegalStateException("The model content changed while this card was open");
-        }
-        if (loadError == null) {
-            loadError = textureFailure(previewTexture);
-        }
-        if (loadError == null) {
-            loadError = textureFailure(backgroundTexture);
-        }
-        if (loadError == null) {
-            loadError = textureFailure(foregroundTexture);
-        }
-        if (loadError == null && renderTarget != null && renderTarget.playerResources() != null) {
-            var resources = renderTarget.playerResources();
-            if (resources.defaultVariant().texture() instanceof CustomTexture texture) {
-                loadError = texture.failure().orElse(null);
-            }
-            if (loadError == null && (resources.animations().hasFailures()
-                    || resources.fpArmAnimations().hasFailures())) {
-                loadError = new IllegalStateException("One or more preview animations failed to load");
-            }
-        }
-        return loadError;
+        var failure = scope == null ? null : scope.failure();
+        if (failure == null && active)
+            failure = page.preparationFailure(target);
+        if (failure == null && active)
+            failure = entity.modelLoadFailure();
+        if (failure == null)
+            failure = images.failure();
+        return failure;
     }
 
-    void updatePreviewAnimations(boolean hovered, boolean focused, long now) {
-        if (renderTarget != null) {
-            previewAnimations.apply(entity.getPreviewInfo(), hovered, focused, now);
-        }
-    }
-
-    private static @Nullable Throwable textureFailure(@Nullable CustomTexture texture) {
-        return texture == null ? null : texture.failure().orElse(null);
-    }
-
-    private void startLoading() {
-        requestGuiAssets();
-        if (service.isLoaded(entry.modelHash(), metadata.defaultTexture())) {
-            requestRenderTarget();
+    void updatePreviewAnimations(GuiFrameInput input) {
+        var previewInfo = entity.getPreviewInfo();
+        var installed = entity.hasMatchingInstallation() ? entity.getModelRenderTarget() : null;
+        if (installed == null)
+            return;
+        if (!images.usesIndependentPreview()) {
+            if (!previewInfo.hasPreview(AnimationRegister.IDLE))
+                previewInfo.setPreview(AnimationRegister.IDLE);
             return;
         }
-        assets.preview(entry.modelHash()).whenComplete((data, error) -> Minecraft.getInstance().execute(() -> {
-            if (closed) {
-                return;
-            }
-            if (data != null) {
-                previewTexture = service.createTexture(data);
-                preview = CustomTextureManager.register(previewTexture, true, 10 * 20);
-            } else if (!isCancellation(error)) {
-                loadError = unwrap(error);
-            }
-            // 服务端下发的模型（本地没有副本）同样要出 3D 预览，
-            // 之前只在本地可用时才请求，导致远程模型卡片永远是空白
-            requestRenderTarget();
-        }));
-    }
-
-    private void requestRenderTarget() {
-        service.acquire(context, entry.modelHash(), metadata.defaultTexture())
-                .whenComplete((nextLease, error) -> Minecraft.getInstance().execute(() -> {
-                    if (nextLease == null) {
-                        if (!isCancellation(error)) {
-                            loadError = unwrap(error);
-                        }
-                        return;
-                    }
-                    if (closed) {
-                        nextLease.close();
-                        return;
-                    }
-                    applyRenderTarget(nextLease, nextLease.renderTarget());
-                }));
-    }
-
-    private void applyRenderTarget(@Nullable ModelRenderTargetLease nextLease, ModelRenderTarget nextRenderTarget) {
-        if (lease != null) {
-            lease.close();
-        }
-        lease = nextLease;
-        renderTarget = nextRenderTarget;
-        entity.reset();
-        entity.updateModelAndTexture(entry.modelHash(), metadata.defaultTexture());
-        var playerResources = Objects.requireNonNull(nextRenderTarget.playerResources(),
-                "Catalog model card requires a player render target");
-        var animations = playerResources.animations();
-        previewAnimations.configure(nextRenderTarget.info().properties().previewAnimation(),
+        if (configuredTarget != installed) {
+            var animations = java.util.Objects.requireNonNull(installed.playerResources()).animations();
+            previewAnimations.configure(installed.info().getSettings().previewAnimation().orElse(""),
                 animations.containsKey(AnimationRegister.HOVER),
-                animations.containsKey(AnimationRegister.HOVER_FADEOUT),
-                () -> {
+                animations.containsKey(AnimationRegister.HOVER_FADEOUT), () -> {
                     var fadeout = animations.get(AnimationRegister.HOVER_FADEOUT);
                     return fadeout == null ? 0 : fadeout.animationLength * 50;
-                },
-                animations.containsKey(AnimationRegister.FOCUS));
-    }
-
-    private void requestGuiAssets() {
-        var settings = entry.displayDescriptor().view().getManifest().getInfo().getSettings();
-        if (settings.hasGuiBackground()) {
-            requestGuiAsset(ModelAssetSelector.PresentationAsset.GUI_BACKGROUND, false);
+                }, animations.containsKey(AnimationRegister.FOCUS));
+            configuredTarget = installed;
         }
-        if (settings.hasGuiForeground()) {
-            requestGuiAsset(ModelAssetSelector.PresentationAsset.GUI_FOREGROUND, true);
+        previewAnimations.apply(previewInfo, input.hovered(), input.focused(), input.now());
+    }
+
+    boolean displays(PageImages.Image slot) {
+        return !closed() && (active || images.isPreview(slot));
+    }
+
+    boolean isPreview(PageImages.Image slot) {
+        return images.isPreview(slot);
+    }
+
+    boolean usesIndependentPreview() {
+        return !closed && images.usesIndependentPreview();
+    }
+
+    void forgetPreview() {
+        images.forgetPreview();
+    }
+
+    void previewPolicy(boolean eager, @Nullable PageImages images) {
+        if (!closed)
+            this.images.advancePolicy(eager, images);
+    }
+
+    java.util.List<PageImages.Image> images() {
+        return images.preparations();
+    }
+
+    void captureInput(float partialTick, boolean hovered, boolean focused, long now, boolean disableRotation) {
+        frameInput =
+            GuiFrameInput.capture(entity.getEntity(), partialTick, disableRotation, true, hovered, focused, now);
+        prepared = null;
+    }
+
+    GuiFrameInput frameInput() {
+        return frameInput;
+    }
+
+    GeoRenderData prepared() {
+        return prepared;
+    }
+
+    void prepared(GeoRenderData data) {
+        prepared = data;
+    }
+
+    CustomGuiPlayerEntity entity() {
+        return entity;
+    }
+
+    EntityModelDemand scope() {
+        return active ? scope : null;
+    }
+
+    boolean closed() {
+        return closed || page.isClosed();
+    }
+
+    @Override
+    public void setInteractive(boolean interactive) {
+        if (!closed())
+            entity.setSoundInteraction(interactive);
+    }
+
+    @Override
+    public void activate(ModelResourceDemand.Mode mode) {
+        if (closed() || deactivationPending)
+            return;
+        entity.setResourceDemandMode(mode);
+        if (!active) {
+            images.displayModel(true);
+            entity.updateModelAndTexture(target.modelId(), target.texture());
+            scope = entity.demandScope();
+            scope.useFrameInstallation();
+            page.entity(scope);
+            active = true;
         }
     }
 
-    private void requestGuiAsset(ModelAssetSelector.PresentationAsset asset, boolean foregroundAsset) {
-        assets.presentation(entry.modelHash(), asset, 0)
-                .thenAccept(source -> Minecraft.getInstance().execute(() ->
-                        applyPresentationImage(source, foregroundAsset)))
-                .exceptionally(error -> {
-                    if (!isCancellation(error)) {
-                        YesSteveModel.LOGGER.debug("Failed to load GUI presentation asset for {}",
-                                entry.modelHash(), unwrap(error));
-                    }
-                    return null;
-                });
-    }
-
-    private void applyPresentationImage(ImageSource source, boolean foregroundAsset) {
-        if (closed) {
+    @Override
+    public void deactivate() {
+        if (page.isClosed()) {
+            close();
             return;
         }
-        var texture = service.createTexture(source);
-        var holder = CustomTextureManager.register(texture, true, 10 * 20);
-        if (foregroundAsset) {
-            foregroundTexture = texture;
-            foreground = holder;
-        } else {
-            backgroundTexture = texture;
-            background = holder;
+        if (closed || !active)
+            return;
+        active = false;
+        deactivationPending = true;
+        page.afterFrame(this::finishDeactivation);
+    }
+
+    private void finishDeactivation() {
+        if (!deactivationPending)
+            return;
+        deactivationPending = false;
+        scope = null;
+        try {
+            entity.revokeAssignment();
+        } finally {
+            images.displayModel(false);
+            configuredTarget = null;
+            previewAnimations.reset();
+            prepared = null;
         }
     }
 
     @Override
     public void close() {
+        if (closed)
+            return;
         closed = true;
-        entity.reset();
-        previewAnimations.reset();
-        if (lease != null) {
-            lease.close();
-            lease = null;
-        }
-        previewTexture = release(previewTexture);
-        backgroundTexture = release(backgroundTexture);
-        foregroundTexture = release(foregroundTexture);
-        preview = null;
-        background = null;
-        foreground = null;
-        renderTarget = null;
+        page.afterFrame(this::finishClose);
     }
 
-    private static @Nullable CustomTexture release(@Nullable CustomTexture texture) {
-        if (texture != null) {
-            CustomTextureManager.release(texture);
+    private void finishClose() {
+        Throwable failure = null;
+        try {
+            frame.unregister(this);
+            page.removeCard(this);
+        } catch (Throwable error) {
+            failure = error;
         }
-        return null;
+        try {
+            images.close();
+        } catch (Throwable error) {
+            failure = com.elfmcys.ysm.client.gui.GuiFrameTasks.append(failure, error);
+        }
+        try {
+            active = false;
+            scope = null;
+            configuredTarget = null;
+            previewAnimations.reset();
+            prepared = null;
+            frameInput = null;
+            deactivationPending = false;
+            entity.retire();
+        } catch (Throwable error) {
+            failure = com.elfmcys.ysm.client.gui.GuiFrameTasks.append(failure, error);
+        }
+        throwFailure(failure);
     }
 
-    private static Throwable unwrap(@Nullable Throwable error) {
-        if (error == null) {
-            return new IllegalStateException("Unknown model load failure");
-        }
-        while ((error instanceof CompletionException || error instanceof ExecutionException)
-                && error.getCause() != null) {
-            error = error.getCause();
-        }
-        return Objects.requireNonNull(error);
-    }
-
-    private static boolean isCancellation(@Nullable Throwable error) {
-        return error != null && unwrap(error) instanceof CancellationException;
+    private static void throwFailure(Throwable failure) {
+        if (failure instanceof Error error)
+            throw error;
+        if (failure instanceof RuntimeException error)
+            throw error;
     }
 }

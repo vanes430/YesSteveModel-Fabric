@@ -1,0 +1,748 @@
+package com.elfmcys.ysm.model.resource.client.render;
+
+import com.elfmcys.ysm.model.resource.client.work.ClientResourceScheduler;
+import com.elfmcys.ysm.model.resource.client.AnimationStore;
+import com.elfmcys.ysm.model.resource.client.BakeProfile;
+import com.elfmcys.ysm.model.resource.client.ModelResourceFailures;
+import com.elfmcys.ysm.model.resource.client.ModelResourcePurpose;
+import com.elfmcys.ysm.model.resource.client.ModelRenderTarget;
+import com.elfmcys.ysm.client.model.locator.PlayerLocator;
+import com.elfmcys.ysm.model.resource.client.PlayerModelVariant;
+import com.elfmcys.ysm.model.resource.client.ResourceFailure;
+import com.elfmcys.ysm.expression.aot.RenderTargetExpressionModuleFactory;
+import com.elfmcys.ysm.expression.host.ExpressionBinding;
+import com.elfmcys.ysm.expression.inventory.ExpressionSet;
+
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
+
+import com.elfmcys.ysm.model.resource.client.data.CommonAssetData;
+import com.elfmcys.ysm.model.resource.client.SoundSource;
+import com.elfmcys.ysm.model.resource.client.TargetSoundResources;
+import com.elfmcys.ysm.model.resource.client.data.ModelRenderTargetBuildInput;
+import com.elfmcys.ysm.model.resource.client.data.PlayerModelData;
+import com.elfmcys.ysm.model.resource.client.data.ProjectileModelData;
+import com.elfmcys.ysm.model.resource.client.data.RenderTargetData;
+import com.elfmcys.ysm.model.resource.client.data.VehicleModelData;
+import com.elfmcys.ysm.diagnostics.ResourceTrace;
+import com.elfmcys.ysm.diagnostics.StorageTrace;
+import com.elfmcys.ysm.diagnostics.TraceContext;
+import com.elfmcys.ysm.format.AssetLoadException;
+import com.elfmcys.ysm.format.schema.file.AssetFileConstant;
+import com.elfmcys.ysm.format.schema.file.ChunkDataSource;
+import com.elfmcys.ysm.format.schema.file.PBRImageSources;
+import com.elfmcys.ysm.format.schema.model.ModelFileView;
+import com.elfmcys.ysm.format.schema.model.views.RenderTargetView;
+import com.elfmcys.ysm.geckolib3.file.AnimationControllerFile;
+import com.elfmcys.ysm.geckolib3.geo.render.built.GeoModel;
+import com.elfmcys.ysm.model.catalog.content.ModelContent;
+import com.elfmcys.ysm.model.domain.ModelRepresentation;
+import com.elfmcys.ysm.model.domain.Hash256;
+import com.elfmcys.ysm.model.catalog.content.DefaultAnimationKey;
+import com.elfmcys.ysm.format.schema.model.ModelManifestLookup;
+import com.elfmcys.ysm.proto.mixel.asset.model.ModelDataProto;
+import com.elfmcys.ysm.proto.mixel.asset.model.data.GeoModelProto;
+import com.elfmcys.ysm.proto.mixel.asset.strings.StringDataProto;
+import com.elfmcys.ysm.proto.mixel.common.ImageProto;
+import com.elfmcys.ysm.proto.mixel.manifest.asset.PBRTextureSetProto;
+import com.elfmcys.ysm.proto.mixel.manifest.asset.RenderTargetKind;
+import com.elfmcys.ysm.util.FifoHashMap;
+import com.elfmcys.ysm.util.ResourceTransaction;
+import com.elfmcys.ysm.util.ProtoUtil;
+import us.hebi.quickbuf.ProtoSource;
+
+import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
+
+import net.minecraft.client.player.AbstractClientPlayer;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Builds the current Java model render target from a model container view.
+ */
+public final class ModelRenderTargetLoader implements AutoCloseable {
+    private static final int CURRENT_RAW_UV_VERSION = 29;
+
+    private final DefaultBuildStage buildStage;
+    private final ConsumerStage consumerStage;
+    private final BakeProfile bakeProfile;
+    private final RenderTargetExpressionModuleFactory expressionModules;
+    private final boolean pbrTexturesSupported;
+
+    public ModelRenderTargetLoader(BakedModelCache bakedModels, RenderTargetExpressionModuleFactory expressionModules,
+        ClientResourceScheduler scheduler, DefaultAnimationRuntime defaultAnimations) {
+        this(bakedModels, expressionModules, scheduler, defaultAnimations, false);
+    }
+
+    public ModelRenderTargetLoader(BakedModelCache bakedModels, RenderTargetExpressionModuleFactory expressionModules,
+        ClientResourceScheduler scheduler, DefaultAnimationRuntime defaultAnimations, boolean pbrTexturesSupported) {
+        this(null, bakedModels, expressionModules, scheduler, defaultAnimations, pbrTexturesSupported);
+    }
+
+    public ModelRenderTargetLoader(RegionalBakeStores regions, ClientResourceScheduler scheduler,
+        DefaultAnimationRuntime defaultAnimations) {
+        this(regions, scheduler, defaultAnimations, false);
+    }
+
+    public ModelRenderTargetLoader(RegionalBakeStores regions, ClientResourceScheduler scheduler,
+        DefaultAnimationRuntime defaultAnimations, boolean pbrTexturesSupported) {
+        this(regions, regions.local().models(), regions.local().modules(), scheduler, defaultAnimations,
+            pbrTexturesSupported);
+    }
+
+    private ModelRenderTargetLoader(RegionalBakeStores regions, BakedModelCache bakedModels,
+        RenderTargetExpressionModuleFactory expressionModules, ClientResourceScheduler scheduler,
+        DefaultAnimationRuntime defaultAnimations, boolean pbrTexturesSupported) {
+        this.expressionModules = java.util.Objects.requireNonNull(expressionModules, "expressionModules");
+        this.pbrTexturesSupported = pbrTexturesSupported;
+        this.buildStage = new DefaultBuildStage(regions, bakedModels, expressionModules, scheduler, defaultAnimations);
+        this.consumerStage = buildStage::build;
+        this.bakeProfile = new BakeProfile(
+            bakedModels.profileKey() + "/" + BakedAnimationCache.profileKey() + "/raw-uv-" + CURRENT_RAW_UV_VERSION);
+    }
+
+    public BakeProfile bakeProfile() {
+        return bakeProfile;
+    }
+
+    public ExpressionBinding expressionBinding() {
+        return expressionModules.expressionBinding();
+    }
+
+    public ExpressionBinding expressionBinding(Class<?> subjectType) {
+        return expressionBinding(false, subjectType);
+    }
+
+    public ExpressionBinding expressionBinding(boolean defaultModel) {
+        return expressionModules.expressionBinding(defaultModel);
+    }
+
+    public ExpressionBinding expressionBinding(boolean defaultModel, Class<?> subjectType) {
+        if (subjectType == AbstractClientPlayer.class)
+            return buildStage.playerBinding(defaultModel);
+        return subjectType == null ? expressionBinding(defaultModel)
+            : expressionModules.expressionBinding(defaultModel, subjectType);
+    }
+
+    public ExpressionBinding linkInterpreterBinding(boolean defaultModel, Class<?> subjectType) {
+        return expressionModules.forDefaultModel(defaultModel)
+            .linkInterpreterBinding(expressionBinding(defaultModel, subjectType));
+    }
+
+    public TextureSelection selectTexture(ModelFileView view, RenderTargetKey key) {
+        var manifest = view.getManifest();
+        var target = ModelManifestLookup.target(manifest, key.targetId());
+        var name = ModelManifestLookup.chooseTexture(manifest, target, key.selectedTexture());
+        var declared = target.textures().get(name);
+        var components = pbrTexturesSupported || !hasPbr(declared) ? declared
+            : declared.toBuilder().clearNormal().clearSpecular().build();
+        return new TextureSelection(name, declared, components);
+    }
+
+    /** The declared texture controls geometry. The selected components control every texture read. */
+    public record TextureSelection(String name, PBRTextureSetProto declared, PBRTextureSetProto components) {
+    }
+
+    /** A completed candidate transfers directly to the receiver, including when its Flight has already retired. */
+    public Runnable load(BooleanSupplier cancelled, ClientResourceScheduler.Dispatch dispatch, ModelContent content,
+        RenderTargetKey key, boolean defaultModel, Object workOwner, Object detached, ModelResourceFailures failures,
+        BiConsumer<LoadResult, Throwable> completion) {
+        return load(cancelled, dispatch, content, key, null, defaultModel, workOwner, detached, failures, completion);
+    }
+
+    /** A remote caller supplies the same selection it used to prepare this content's chunks. */
+    public Runnable load(BooleanSupplier cancelled, ClientResourceScheduler.Dispatch dispatch, ModelContent content,
+        RenderTargetKey key, @Nullable TextureSelection selection, boolean defaultModel, Object workOwner,
+        Object detached, ModelResourceFailures failures, BiConsumer<LoadResult, Throwable> completion) {
+        try {
+            requireActive(cancelled);
+            var inputs = content.retainPreparationInputs();
+            try {
+                var retained = inputs.content();
+                var representation = retained.representation();
+                var view = representation.view();
+                var target = view.requireRenderTarget(key.targetId());
+                var texture = selection == null ? selectTexture(view, key) : selection;
+                var images = view.getFileView().textureSources(retained.chunks(), texture.components());
+                var request = new LoadRequest(representation, view, target, texture.declared(), images, key.targetId(),
+                    texture.name(), key.expressionBinding(), key.purpose(), defaultModel, failures, key.stateKey(),
+                    retained, ResourceTrace.current());
+                var stopped = new AtomicBoolean();
+                BooleanSupplier inactive = () -> stopped.get() || cancelled.getAsBoolean();
+                var withdraw = new AtomicReference<Runnable>();
+                var interest = buildStage.prepare(request, retained, workOwner, detached, dispatch, (pin, failure) -> {
+                    if (failure != null) {
+                        inputs.close();
+                        completeFailure(completion, failure);
+                        return;
+                    }
+                    final ClientResourceScheduler.QueuedTask queued;
+                    try {
+                        queued = dispatch.enqueue(() -> {
+                            final ModelCandidate candidate;
+                            try (var ignored = StorageTrace.use(request.trace())) {
+                                requireActive(inactive);
+                                candidate = consumerStage.build(inactive, request, pin);
+                            } catch (Throwable rejected) {
+                                rejectBuild(completion, rejected, pin, inputs);
+                                return;
+                            }
+                            inputs.close();
+                            completion.accept(new LoadResult.Ready(candidate), null);
+                        });
+                    } catch (Throwable rejected) {
+                        rejectBuild(completion, rejected, pin, inputs);
+                        return;
+                    }
+                    Runnable cancelBuild = () -> {
+                        if (queued.withdraw()) {
+                            rejectBuild(completion, new CancellationException("Target build withdrawn"), pin, inputs);
+                        }
+                    };
+                    withdraw.set(cancelBuild);
+                    if (stopped.get())
+                        cancelBuild.run();
+                });
+                return () -> {
+                    stopped.set(true);
+                    interest.run();
+                    var cancelBuild = withdraw.get();
+                    if (cancelBuild != null)
+                        cancelBuild.run();
+                };
+            } catch (Throwable rejected) {
+                inputs.close();
+                throw rejected;
+            }
+        } catch (Throwable rejected) {
+            completeFailure(completion, rejected);
+            return () -> {
+            };
+        }
+    }
+
+    private static void rejectBuild(BiConsumer<LoadResult, Throwable> completion, Throwable failure, AutoCloseable pin,
+        ModelContent.PreparationInputs inputs) {
+        try {
+            pin.close();
+        } catch (Throwable cleanup) {
+            if (failure != cleanup)
+                failure.addSuppressed(cleanup);
+        } finally {
+            inputs.close();
+        }
+        completeFailure(completion, failure);
+    }
+
+    private static void completeFailure(BiConsumer<LoadResult, Throwable> completion, Throwable cause) {
+        if (cause instanceof Error) {
+            completion.accept(null, cause);
+            return;
+        }
+        if (cause instanceof RejectedExecutionException)
+            cause = AssetLoadException.access("Model render target worker admission failed", cause);
+        else if (!(cause instanceof AssetLoadException) && !(cause instanceof CancellationException))
+            cause = AssetLoadException.content("Failed to prepare model render target", cause);
+        completion.accept(failure(cause), null);
+    }
+
+    public static LoadResult.Failed failure(Throwable cause) {
+        final ResourceFailure.Kind kind;
+        if (cause instanceof CancellationException) {
+            kind = ResourceFailure.Kind.TRANSIENT;
+        } else if (cause instanceof AssetLoadException asset) {
+            kind = asset.reason() == AssetLoadException.Reason.CONTENT ? ResourceFailure.Kind.DETERMINISTIC
+                : ResourceFailure.Kind.TRANSIENT;
+        } else {
+            throw new IllegalArgumentException("Unclassified asset failure", cause);
+        }
+        return new LoadResult.Failed(new ResourceFailure(kind, cause));
+    }
+
+    private static StringDataProto readCommonStrings(BooleanSupplier cancelled, ModelFileView view,
+        ChunkDataSource chunks) throws IOException {
+        var common = view.getManifest().commonAssets();
+        if (common.stringsBlobId() > 0) {
+            return view.getCommon().readStringData(cancelled, chunks);
+        }
+        return null;
+    }
+
+    private static ChunkDataSource.ReadPhase openTargetInputs(BooleanSupplier cancelled, LoadRequest request,
+        ChunkDataSource chunks) throws IOException {
+        requireActive(cancelled);
+        try {
+            return chunks.openReadPhase();
+        } catch (IOException | RuntimeException | Error failure) {
+            reportTargetInputFailure(request, failure);
+            throw failure;
+        }
+    }
+
+    private static void reportTargetInputFailure(LoadRequest request, Throwable failure) {
+        if (!(failure instanceof CancellationException)) {
+            ResourceTrace.error(request.trace(), "target_input_load",
+                request.representation().containerId() + "/" + request.targetId(), failure);
+        }
+    }
+
+    private static void requireActive(BooleanSupplier cancelled) {
+        if (cancelled.getAsBoolean()) {
+            throw new CancellationException("Model render target load was cancelled");
+        }
+    }
+
+    static <T extends AutoCloseable> T publishCandidate(BooleanSupplier cancelled, ResourceTransaction resources,
+        T candidate) {
+        resources.commit();
+        try {
+            requireActive(cancelled);
+            return candidate;
+        } catch (RuntimeException | Error error) {
+            try {
+                candidate.close();
+            } catch (Exception closeError) {
+                error.addSuppressed(closeError);
+            }
+            throw error;
+        }
+    }
+
+    @Override
+    public void close() {
+        buildStage.prepared.close();
+    }
+
+    private static void closeResources(AutoCloseable... resources) {
+        Throwable failure = null;
+        for (var resource : resources) {
+            if (resource == null)
+                continue;
+            try {
+                resource.close();
+            } catch (Throwable cleanup) {
+                if (failure == null)
+                    failure = cleanup;
+                else if (failure != cleanup)
+                    failure.addSuppressed(cleanup);
+            }
+        }
+        if (failure instanceof RuntimeException error)
+            throw error;
+        if (failure instanceof Error error)
+            throw error;
+        if (failure != null)
+            throw new IllegalStateException("Failed to close render-target resources", failure);
+    }
+
+    public sealed interface LoadResult {
+        enum Missing implements LoadResult {
+            INSTANCE
+        }
+
+        record Ready(ModelCandidate candidate) implements LoadResult {
+            public Ready {
+                java.util.Objects.requireNonNull(candidate, "candidate");
+            }
+        }
+
+        record Failed(ResourceFailure failure) implements LoadResult {
+            public Failed {
+                java.util.Objects.requireNonNull(failure, "failure");
+            }
+        }
+    }
+
+    record LoadRequest(ModelRepresentation representation, ModelFileView view, RenderTargetView target,
+        PBRTextureSetProto textureProto, PBRImageSources textureSources, String targetId, String selectedTexture,
+        ExpressionBinding expressionBinding, ModelResourcePurpose purpose, boolean defaultModel,
+        ModelResourceFailures resourceFailures, RenderTargetKey.StateKey stateKey, ModelContent content,
+        TraceContext trace) {
+    }
+
+    private record PreparationKey(Hash256 containerId, RenderTargetKey.StateKey stateKey, Object region) {
+        @Override
+        public String toString() {
+            return containerId + "/" + stateKey.targetId() + "/" + stateKey.purpose() + "/" + stateKey.role();
+        }
+    }
+
+    @FunctionalInterface
+    private interface ConsumerStage {
+        ModelCandidate build(BooleanSupplier cancelled, LoadRequest request,
+            PreparedTargetCache<PreparationKey, PreparedTarget>.Pin pin) throws IOException;
+    }
+
+    private record PreparedSet(AnimationStore animationStore,
+        DefaultAnimationRuntime.Source defaultSource) implements AutoCloseable {
+        @Override
+        public void close() {
+            animationStore.close();
+        }
+    }
+
+    private record PreparedTarget(ModelDataProto definition, PreparedSet main, PreparedSet arm,
+        Map<String, DefaultAnimationRuntime.Source> defaultSources, TargetSoundResources sounds,
+        Object identityToken) implements AutoCloseable {
+        @Override
+        public void close() {
+            closeResources(arm, main, sounds);
+        }
+    }
+
+    private static final class DefaultBuildStage {
+        private final BakedModelCache bakedModels;
+        private final RegionalBakeStores regions;
+
+        private RenderTargetExpressionModuleFactory modules(ModelContent content) {
+            return regions == null ? expressionModules : regions.forRegion(content.storageBinding().region()).modules();
+        }
+
+        private BakedModelCache models(ModelContent content) {
+            return regions == null ? bakedModels : regions.forRegion(content.storageBinding().region()).models();
+        }
+
+        private final RenderTargetExpressionModuleFactory expressionModules;
+        private final DefaultAnimationRuntime defaultAnimations;
+        private final PreparedTargetCache<PreparationKey, PreparedTarget> prepared;
+        private ExpressionBinding playerBinding;
+        private ExpressionBinding defaultPlayerBinding;
+
+        private DefaultBuildStage(RegionalBakeStores regions, BakedModelCache bakedModels,
+            RenderTargetExpressionModuleFactory expressionModules, ClientResourceScheduler scheduler,
+            DefaultAnimationRuntime defaultAnimations) {
+            this.regions = regions;
+            this.bakedModels = bakedModels;
+            this.expressionModules = expressionModules;
+            this.defaultAnimations = defaultAnimations;
+            prepared = new PreparedTargetCache<>(scheduler);
+        }
+
+        private synchronized ExpressionBinding playerBinding(boolean defaultModel) {
+            if (defaultModel) {
+                if (defaultPlayerBinding == null)
+                    defaultPlayerBinding = expressionModules.expressionBinding(true, AbstractClientPlayer.class);
+                return defaultPlayerBinding;
+            }
+            if (playerBinding == null)
+                playerBinding = expressionModules.expressionBinding(AbstractClientPlayer.class);
+            return playerBinding;
+        }
+
+        private Runnable prepare(LoadRequest request, ModelContent content, Object workOwner, Object detached,
+            ClientResourceScheduler.Dispatch dispatch,
+            BiConsumer<PreparedTargetCache<PreparationKey, PreparedTarget>.Pin, Throwable> completion) {
+            var key = new PreparationKey(request.representation().containerId(), request.stateKey(), models(content));
+            return prepared.acquire(key, workOwner, detached, dispatch, () -> {
+                var retained = content.retainPreparationInputs();
+                return new PreparedTargetCache.Producer<PreparedTarget>() {
+                    @Override
+                    public PreparedTarget produce(BooleanSupplier cancelled) throws Exception {
+                        try (var resources = new ResourceTransaction()) {
+                            final ModelDataProto definition;
+                            final StringDataProto strings;
+                            final TargetSoundResources sounds;
+                            try (var phase = openTargetInputs(cancelled, request, retained.content().chunks())) {
+                                try {
+                                    definition = request.target().readDefinition(cancelled, phase);
+                                    strings = readCommonStrings(cancelled, request.view(), phase);
+                                } catch (IOException | RuntimeException | Error failure) {
+                                    reportTargetInputFailure(request, failure);
+                                    throw failure;
+                                }
+                                sounds = resources
+                                    .own(TargetSoundResources.prepare(cancelled, request.representation().identity(),
+                                        request.view().getCommon().sounds(), phase, request.stateKey().role()));
+                            }
+                            var result = prepareNow(cancelled, request, definition, strings, sounds);
+                            resources.commit();
+                            return result;
+                        }
+                    }
+
+                    @Override
+                    public void close() {
+                        retained.close();
+                    }
+                };
+            }, completion);
+        }
+
+        private ModelCandidate build(BooleanSupplier cancelled, LoadRequest request,
+            PreparedTargetCache<PreparationKey, PreparedTarget>.Pin pin) throws IOException {
+            return buildNow(models(request.content()), cancelled, request.representation(), request.view(),
+                request.target(), request.textureProto(), request.textureSources(), request.targetId(),
+                request.selectedTexture(), pin.value(), pin, request.defaultModel(), request.resourceFailures(),
+                new ModelRenderTarget.StateIdentity(request.representation().identity(), request.stateKey(),
+                    pin.value().identityToken()));
+        }
+
+        private PreparedTarget prepareNow(BooleanSupplier cancelled, LoadRequest request, ModelDataProto definition,
+            StringDataProto strings, TargetSoundResources sounds) throws IOException {
+            try (var resources = new ResourceTransaction()) {
+                var main = resources.own(prepareSet(cancelled, request, definition, strings, ExpressionSet.MAIN));
+                var arm = request.target().kind() == com.elfmcys.ysm.proto.mixel.manifest.asset.RenderTargetKind.PLAYER
+                    && request.purpose() == ModelResourcePurpose.FULL
+                        ? resources.own(prepareSet(cancelled, request, definition, strings, ExpressionSet.FP_ARM))
+                        : null;
+                var union = new java.util.HashSet<>(main.animationStore().roamingFields());
+                if (arm != null)
+                    union.addAll(arm.animationStore().roamingFields());
+                if (union.size() > com.elfmcys.ysm.network.protocol.ProtocolLimits.MAX_ROAMING_VARIABLES)
+                    throw AssetLoadException.content("Combined roaming layout exceeds wire capacity");
+                var sources = new LinkedHashMap<String, DefaultAnimationRuntime.Source>();
+                if (request.defaultModel()) {
+                    sources.put(DefaultAnimationKey.domain(request.target().descriptor(), "main"),
+                        main.defaultSource());
+                    if (arm != null)
+                        sources.put(DefaultAnimationKey.domain(request.target().descriptor(), "fp_arm"),
+                            arm.defaultSource());
+                }
+                return publishCandidate(cancelled, resources,
+                    new PreparedTarget(definition, main, arm, Map.copyOf(sources), sounds, new Object()));
+            }
+        }
+
+        private PreparedSet prepareSet(BooleanSupplier cancelled, LoadRequest request, ModelDataProto definition,
+            StringDataProto strings, ExpressionSet set) throws IOException {
+            try (var resources = new ResourceTransaction()) {
+                var local = set.select(definition);
+                var domain = DefaultAnimationKey.domain(request.target().descriptor(), set.id());
+                var defaults = request.defaultModel() ? null : defaultAnimations.borrowedSource(domain);
+                if (!request.defaultModel() && defaults == null)
+                    throw AssetLoadException.access("Default animation source is unavailable: " + domain);
+                var settings = request.view().getMetadata().getSettings();
+                var roaming = set == ExpressionSet.MAIN && request.purpose() == ModelResourcePurpose.FULL
+                    ? new RenderTargetExpressionModuleFactory.MainRoaming(request.target().roamingFields(),
+                        request.defaultModel() ? request.target().roamingFields()
+                            : defaultAnimations.effectiveMain(
+                                com.elfmcys.ysm.model.domain.PublishedModelId.model(request.content().modelId()),
+                                request.target()))
+                    : null;
+                var factory = modules(request.content()).forDefaultModel(request.defaultModel());
+                var store = resources
+                    .own(factory.createStore(cancelled, request.representation().containerId(), request.targetId(), set,
+                        request.expressionBinding(), local, strings, settings, ProtoUtil.serializeToArray(settings),
+                        request.purpose(), request.view().getMetadata().expressionOptions(), roaming, defaults));
+                DefaultAnimationRuntime.Source source;
+                try (var preparation = store.prepare()) {
+                    var binder = preparation.programBinder();
+                    var fallback = defaults == null ? null
+                        : preparation.borrowedAnimations(defaults.source().animations(), defaults.namespace());
+                    var animations =
+                        request.defaultModel()
+                            ? BakedAnimationCache.bindResident(local.animationFiles().object2ObjectEntrySet(), binder,
+                                (animation, bound) -> defaultAnimations.requireCurrent(request.target().descriptor(),
+                                    set.id(), animation),
+                                domain)
+                            : preparation.animations(local.animationFiles().keySet());
+                    var controllers = controllerFiles(local, binder);
+                    var localEvents = new java.util.HashSet<String>();
+                    if (strings != null)
+                        strings.userFunctions().forEach(function -> localEvents.add(function.name()));
+                    preparation.initialize(animations, fallback, controllers, strings, localEvents);
+                    source = request.defaultModel()
+                        ? new DefaultAnimationRuntime.Source(request.representation().containerId(), request.targetId(),
+                            set, local, strings, preparation.animationInputs())
+                        : null;
+                }
+                var result = new PreparedSet(store, source);
+                resources.commit();
+                return result;
+            }
+        }
+
+        private ModelCandidate buildNow(BakedModelCache bakedModels, BooleanSupplier cancelled,
+            ModelRepresentation representation, ModelFileView view, RenderTargetView target,
+            PBRTextureSetProto textureProto, PBRImageSources textureSources, String targetId, String selectedTexture,
+            PreparedTarget prepared, AutoCloseable preparedOwner, boolean defaultModel,
+            ModelResourceFailures resourceFailures, ModelRenderTarget.StateIdentity stateIdentity) throws IOException {
+            try (var resources = new ResourceTransaction()) {
+                resources.own(preparedOwner);
+                try (var mainUse = prepared.main().animationStore().prepare();
+                    var armUse = prepared.arm() == null ? null : prepared.arm().animationStore().prepare()) {
+                    var definition = prepared.definition();
+                    var soundResources = resources.own(prepared.sounds().acquire());
+                    var textureResource = targetId + "/" + selectedTexture + "/";
+                    var textures =
+                        resources.own(new PreparedTextureSet(textureSources, textureResource, resourceFailures));
+                    var textureHash = textureHash(view, textureProto.uv());
+                    var store = prepared.main().animationStore();
+                    final RenderTargetData targetData;
+                    switch (target.kind()) {
+                        case PLAYER -> {
+                            var main = resources.own(bakeModel(bakedModels, representation,
+                                targetId + "/" + selectedTexture + "/main", textureHash, geoModel(definition, "main"),
+                                textures, target, textureProto, defaultModel));
+                            var arm = prepared.arm() == null ? null
+                                : resources.own(bakeModel(bakedModels, representation,
+                                    targetId + "/" + selectedTexture + "/arm", textureHash, geoModel(definition, "arm"),
+                                    textures, target, textureProto, defaultModel));
+                            var animations = store.view(name -> resourceFailures.animation(targetId + "/main/" + name));
+                            var firstPersonAnimations =
+                                prepared.arm() == null ? AnimationStore.emptyView() : prepared.arm().animationStore()
+                                    .view(name -> resourceFailures.animation(targetId + "/fp_arm/" + name));
+                            var variants = new FifoHashMap<>(new String[] {selectedTexture},
+                                new PlayerModelVariant[] {new PlayerModelVariant(main, arm)});
+                            targetData = new PlayerModelData(variants, animations, firstPersonAnimations);
+                        }
+                        case PROJECTILE, VEHICLE -> {
+                            var baked = resources.own(
+                                bakeModel(bakedModels, representation, targetId + "/" + selectedTexture, textureHash,
+                                    geoModel(definition, "main"), textures, target, textureProto, defaultModel));
+                            var animations = store.view(name -> resourceFailures.animation(targetId + "/main/" + name));
+                            targetData =
+                                target.kind() == com.elfmcys.ysm.proto.mixel.manifest.asset.RenderTargetKind.PROJECTILE
+                                    ? new ProjectileModelData(baked, animations)
+                                    : new VehicleModelData(baked, animations);
+                        }
+                        default -> throw AssetLoadException.content("Unsupported render target kind: " + target.kind());
+                    }
+
+                    var common = commonAssets(view, soundResources);
+                    var armCommon = prepared.arm() == null ? null : commonAssets(view, soundResources);
+                    var data = new ModelRenderTargetBuildInput(targetId, targetData, common, store, view.getMetadata(),
+                        armCommon, prepared.arm() == null ? null : prepared.arm().animationStore(), preparedOwner,
+                        prepared.defaultSources(), stateIdentity);
+                    textures.prepare(cancelled);
+                    final ModelRenderTarget targetResult;
+                    try {
+                        targetResult = resources.own(ModelRenderTargetAssembler.build(representation.modelId(), data));
+                    } catch (java.io.UncheckedIOException error) {
+                        throw AssetLoadException.access("Failed to close animation read phase: " + targetId,
+                            error.getCause());
+                    } catch (IllegalArgumentException error) {
+                        throw AssetLoadException.content("Invalid assembled model render target: " + targetId, error);
+                    }
+                    return publishCandidate(cancelled, resources, new ModelCandidate(targetResult, textures));
+                }
+            }
+        }
+
+        private static CommonAssetData commonAssets(ModelFileView view, TargetSoundResources soundResources)
+            throws IOException {
+            var sounds = new LinkedHashMap<String, SoundSource>();
+            for (var entry : view.getCommon().sounds().entrySet()) {
+                sounds.put(entry.getKey(), soundResources.bind(entry.getValue()));
+            }
+            return new CommonAssetData(sounds, soundResources);
+        }
+
+        private static Map<String, AnimationControllerFile> controllerFiles(ModelDataProto source,
+            AnimationProtoMapper.ProgramBinder programBinder) throws IOException {
+            var result = new LinkedHashMap<String, AnimationControllerFile>();
+            if (!source.animationControllers().isEmpty()) {
+                for (var entry : source.animationControllers().object2ObjectEntrySet()) {
+                    try {
+                        result.put(entry.getKey(),
+                            AnimationProtoMapper.controllerFile(entry.getValue(), entry.getKey(), programBinder));
+                    } catch (RuntimeException error) {
+                        throw AssetLoadException.content("Invalid animation controller: " + entry.getKey(), error);
+                    }
+                }
+            }
+            return result;
+        }
+
+        private GeoModel bakeModel(BakedModelCache bakedModels, ModelRepresentation representation, String resourceName,
+            byte[] textureHash, GeoModelProto geo, BakedModelCache.TexturePixelsSupplier texturePixels,
+            RenderTargetView target, PBRTextureSetProto textureProto, boolean defaultModel) throws IOException {
+            if (defaultModel) {
+                return BakedModelCache.bakeResident(geo, resourceName, texturePixels, CURRENT_RAW_UV_VERSION,
+                    target.descriptor().settings().forceCulling(), false, hasPbr(textureProto), PlayerLocator.get());
+            }
+            return bakedModels.loadOrBake(representation.containerId(), resourceName, textureHash, geo, texturePixels,
+                CURRENT_RAW_UV_VERSION, target.descriptor().settings().forceCulling(), false, hasPbr(textureProto),
+                PlayerLocator.get());
+        }
+
+    }
+
+    static GeoModelProto geoModel(ModelDataProto source, String name) throws IOException {
+        for (var entry : source.geoModels().object2ObjectEntrySet()) {
+            if (entry.getKey().equals(name)) {
+                try {
+                    return GeoModelProto.parseFrom(ProtoSource.newInstance(entry.getValue()));
+                } catch (IOException error) {
+                    throw AssetLoadException.content("Invalid geo model named " + name, error);
+                }
+            }
+        }
+        throw AssetLoadException.content("Model data contains no geo model named " + name);
+    }
+
+    private static byte[] textureHash(ModelFileView view, ImageProto image) throws IOException {
+        var chunk =
+            view.getFileView().getAssetView().getChunkInfo(AssetFileConstant.BLOB_CHUNK_PREFIX + image.blobId());
+        if (chunk == null || chunk.hash() == null || chunk.hash().length != Hash256.SIZE) {
+            throw AssetLoadException.content("Texture chunk contains no content hash");
+        }
+        return chunk.hash();
+    }
+
+    private static boolean hasPbr(PBRTextureSetProto texture) {
+        return texture.hasNormal() || texture.hasSpecular();
+    }
+
+    public static final class ModelCandidate implements AutoCloseable {
+        private final ModelRenderTarget target;
+        private final PreparedTextureSet textures;
+        private final AtomicBoolean closed = new AtomicBoolean();
+        private boolean published;
+
+        ModelCandidate(ModelRenderTarget target, PreparedTextureSet textures) {
+            this.target = java.util.Objects.requireNonNull(target, "target");
+            this.textures = textures;
+        }
+
+        static ModelCandidate testing(ModelRenderTarget target) {
+            return new ModelCandidate(target, null);
+        }
+
+        public ModelRenderTarget publish() throws Exception {
+            return publish(HostTexturePublisher.production());
+        }
+
+        ModelRenderTarget publish(HostTexturePublisher publisher) throws Exception {
+            if (closed.get() || published) {
+                throw new IllegalStateException("Model candidate is no longer publishable");
+            }
+            if (textures == null) {
+                published = true;
+                return target;
+            }
+            var binding = publisher.publish(textures);
+            try {
+                target.adoptTexture(binding.base(), binding);
+            } catch (Throwable error) {
+                binding.close();
+                throw error;
+            }
+            published = true;
+            return target;
+        }
+
+        @Override
+        public void close() {
+            if (!closed.compareAndSet(false, true)) {
+                return;
+            }
+            closeResources(textures, target);
+        }
+
+        void reject(java.util.function.Consumer<ModelRenderTarget> rejectedTargetCloser) {
+            if (textures == null) {
+                if (closed.compareAndSet(false, true)) {
+                    rejectedTargetCloser.accept(target);
+                }
+            } else {
+                close();
+            }
+        }
+    }
+}

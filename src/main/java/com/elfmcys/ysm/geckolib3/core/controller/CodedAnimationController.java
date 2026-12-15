@@ -1,6 +1,5 @@
 package com.elfmcys.ysm.geckolib3.core.controller;
 
-import com.elfmcys.ysm.client.animation.molang.CtrlBinding;
 import com.elfmcys.ysm.client.animation.predicate.IAnimationPredicate;
 import com.elfmcys.ysm.geckolib3.core.AnimationState;
 import com.elfmcys.ysm.geckolib3.core.PlayState;
@@ -12,29 +11,30 @@ import com.elfmcys.ysm.geckolib3.core.keyframe.AnimationVec3;
 import com.elfmcys.ysm.geckolib3.core.keyframe.BoneAnimationQueue;
 import com.elfmcys.ysm.geckolib3.core.keyframe.point.BeginningTransitionPoint;
 import com.elfmcys.ysm.geckolib3.core.keyframe.point.EndingTransitionPoint;
-import com.elfmcys.ysm.geckolib3.core.molang.context.ControllerContext;
-import com.elfmcys.ysm.geckolib3.core.molang.context.MolangContext;
-import com.elfmcys.ysm.geckolib3.core.molang.value.IValue;
+import com.elfmcys.ysm.expression.host.ControllerExecutionState;
+import com.elfmcys.ysm.expression.aot.EntityExpressionRuntime;
+import com.elfmcys.ysm.expression.aot.EventProgram;
+import com.elfmcys.ysm.expression.aot.FloatExpression;
 import com.elfmcys.ysm.geckolib3.core.snapshot.BoneTopLevelSnapshot;
 import com.elfmcys.ysm.geckolib3.core.util.MathUtil;
-import com.elfmcys.ysm.geckolib3.model.AnimatableEntity;
-import com.elfmcys.ysm.molang.runtime.ExpressionEvaluator;
+import com.elfmcys.ysm.client.entity.AnimatableEntity;
 import it.unimi.dsi.fastutil.objects.Object2ReferenceMap;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.function.Consumer;
 
 public class CodedAnimationController<T extends AnimatableEntity<?>> implements IAnimationController<T> {
+    private final ControllerAnimationCache animationCache;
     private final String name;
     private final IAnimationPredicate<T> animationPredicate;
     private final AnimationPlayer animationPlayer;
     private final boolean blendRotation;
-    private final ControllerContext ctx;
+    private final ControllerExecutionState ctx;
     private final float defaultTransitionTicks;
     @Nullable
-    private IValue molangPredicate;
+    private FloatExpression.Program molangPredicate;
     private boolean pause;
 
     /**
@@ -42,60 +42,68 @@ public class CodedAnimationController<T extends AnimatableEntity<?>> implements 
      * 你可以为一个实体附加多个动画控制器 <br>
      * 比如一个控制器控制实体大小，另一个控制移动，攻击等等
      *
-     * @param animatableEntity      实体
-     * @param name                  动画控制器名称
+     * @param animatableEntity 实体
+     * @param name 动画控制器名称
      * @param transitionLengthTicks 动画过渡时间（tick）
      */
     public CodedAnimationController(T animatableEntity, String name, float transitionLengthTicks,
-                                    IAnimationPredicate<T> animationPredicate) {
+        IAnimationPredicate<T> animationPredicate) {
         this(animatableEntity, name, transitionLengthTicks, animationPredicate, false);
     }
 
     @Deprecated
     public CodedAnimationController(T animatableEntity, String name, float transitionLengthTicks,
-                                    IAnimationPredicate<T> animationPredicate, boolean blendRotation) {
+        IAnimationPredicate<T> animationPredicate, boolean blendRotation) {
         this.name = name;
         this.animationPredicate = animationPredicate;
-        this.animationPlayer = new AnimationPlayer(animatableEntity, transitionLengthTicks, true);
+        this.animationCache = new ControllerAnimationCache(animatableEntity);
+        this.animationPlayer = new AnimationPlayer(animatableEntity, transitionLengthTicks, true, animationCache);
         this.defaultTransitionTicks = transitionLengthTicks;
         this.blendRotation = blendRotation;
-        this.ctx = new ControllerContext(false);
+        this.ctx = new ControllerExecutionState(false, this);
     }
 
     @Override
-    public void process(AnimationEvent<T> event, ExpressionEvaluator<MolangContext<?>> evaluator, boolean allowEmitting) {
-        event.setCodedAnimationController(this);
-        PlayState playState = evalMolangPredicate(evaluator);
-        if (playState == null) {
-            playState = this.animationPredicate.test(event, evaluator);
-        }
-        event.setCodedAnimationController(null);
-
-        if (playState == PlayState.CONTINUE) {
-            this.animationPlayer.process(event.renderTicks, evaluator, allowEmitting);
-            this.pause = false;
-        } else if (playState == PlayState.STOP) {
-            var state = this.animationPlayer.getState();
-            if (state == AnimationState.BEGINNING_TRANSITION || state == AnimationState.RUNNING) {
-                this.animationPlayer.stop(event.renderTicks);
-                this.animationPlayer.indicateReload();
+    public void process(AnimationEvent<T> event, EntityExpressionRuntime.Evaluation evaluation, boolean allowEmitting) {
+        evaluation.setControllerContext(ctx);
+        evaluation.setAnimationContext(this.animationPlayer.getAnimationContext());
+        try {
+            event.setCodedAnimationController(this);
+            PlayState playState = evalMolangPredicate(evaluation);
+            if (playState == null) {
+                playState = this.animationPredicate.test(event);
             }
-            if (state == AnimationState.ENDING_TRANSITION) {
-                this.animationPlayer.process(event.renderTicks, evaluator, allowEmitting);
-            }
-            this.pause = false;
-        } else if (playState == PlayState.PAUSE) {
-            this.animationPlayer.process(event.renderTicks, evaluator, false);
-            this.animationPlayer.resetBoneAnimationQueues();
-            this.pause = true;
-        }
+            event.setCodedAnimationController(null);
 
-        // 最后给 MoLang 上下文设置当前动画状态
-        event.getAnimatableEntity().setCodedAnimationStates(this.name, this.animationPlayer.getState());
+            if (playState == PlayState.CONTINUE) {
+                this.animationPlayer.process(event.renderTicks, evaluation, allowEmitting);
+                this.pause = false;
+            } else if (playState == PlayState.STOP) {
+                var state = this.animationPlayer.getState();
+                if (state == AnimationState.BEGINNING_TRANSITION || state == AnimationState.RUNNING) {
+                    this.animationPlayer.stop(event.renderTicks);
+                    this.animationPlayer.indicateReload();
+                }
+                if (state == AnimationState.ENDING_TRANSITION) {
+                    this.animationPlayer.process(event.renderTicks, evaluation, allowEmitting);
+                }
+                this.pause = false;
+            } else if (playState == PlayState.PAUSE) {
+                this.animationPlayer.process(event.renderTicks, evaluation, false);
+                this.animationPlayer.resetBoneAnimationQueues();
+                this.pause = true;
+            }
+
+            // 最后给 MoLang 上下文设置当前动画状态
+            event.getAnimatableEntity().setCodedAnimationStates(this.name, this.animationPlayer.getState());
+        } finally {
+            event.setCodedAnimationController(null);
+            evaluation.endAnimationContext();
+        }
     }
 
     @Nullable
-    private PlayState evalMolangPredicate(ExpressionEvaluator<MolangContext<?>> evaluator) {
+    private PlayState evalMolangPredicate(EntityExpressionRuntime.Evaluation evaluation) {
         if (this.molangPredicate == null) {
             return null;
         }
@@ -103,34 +111,34 @@ public class CodedAnimationController<T extends AnimatableEntity<?>> implements 
         this.ctx.setAnyAnimationFinished(this.animationPlayer.currentAnimFinished());
         this.ctx.setAllAnimationsFinished(this.animationPlayer.currentAnimFinished());
 
-        evaluator.entity().setControllerContext(this.ctx);
-        evaluator.entity().setAnimationContext(this.animationPlayer.getAnimationContext());
-        evaluator.entity().setAllowEmitting(true);
-
-        var state = this.molangPredicate.evalAsInt(evaluator);
-
-        evaluator.entity().setAllowEmitting(false);
-        evaluator.entity().setAnimationContext(null);
-        evaluator.entity().setControllerContext(null);
-
-        return switch (state) {
-            case CtrlBinding.STATE_CONTINUE -> PlayState.CONTINUE;
-            case CtrlBinding.STATE_PAUSE -> PlayState.PAUSE;
-            case CtrlBinding.STATE_STOP -> PlayState.STOP;
-            default -> null;
-        };
+        return evaluation.codedController(this.molangPredicate);
     }
 
     @Override
-    public void updateModel(List<BoneTopLevelSnapshot> modelBones, Object2ReferenceMap<String, List<IValue>> eventHandlers) {
+    public void updateModel(List<BoneTopLevelSnapshot> modelBones,
+        Object2ReferenceMap<String, List<EventProgram>> eventHandlers, java.util.function.Function<String,
+            com.elfmcys.ysm.geckolib3.core.builder.controller.AnimationControllerData> definitions) {
         this.animationPlayer.updateModel(modelBones);
+        this.animationCache.clear();
         this.animationPlayer.setBeginningTransition(new LinearBlendTransition(defaultTransitionTicks));
-        this.molangPredicate = null;
+        prepareResourceBinding(eventHandlers, definitions).run();
+    }
+
+    @Override
+    public Runnable prepareResourceBinding(Object2ReferenceMap<String, List<EventProgram>> eventHandlers,
+        java.util.function.Function<String,
+            com.elfmcys.ysm.geckolib3.core.builder.controller.AnimationControllerData> definitions) {
+        FloatExpression.Program predicate = null;
         var predictEventName = this.name.replace(".", "_ctrl_");
         var handlers = eventHandlers.get(predictEventName);
         if (handlers != null && !handlers.isEmpty()) {
-            this.molangPredicate = handlers.get(0);
+            var first = handlers.get(0);
+            if (first instanceof FloatExpression.Program program) {
+                predicate = program;
+            }
         }
+        var prepared = predicate;
+        return () -> this.molangPredicate = prepared;
     }
 
     @Override
@@ -167,10 +175,6 @@ public class CodedAnimationController<T extends AnimatableEntity<?>> implements 
         this.animationPlayer.setBeginningTransition(blendTransition);
     }
 
-    public void finalizeAnimationContext(ExpressionEvaluator<MolangContext<?>> evaluator) {
-        this.animationPlayer.finalizeAnimationContext(evaluator);
-    }
-
     @Override
     public void visitBoneAnimationQueues(Consumer<IBoneAnimationQueue> visitor) {
         if (!this.pause) {
@@ -185,8 +189,15 @@ public class CodedAnimationController<T extends AnimatableEntity<?>> implements 
     }
 
     public void clear() {
+        this.animationCache.clear();
         this.animationPlayer.clear();
         this.molangPredicate = null;
+    }
+
+    @Override
+    public void invalidateAnimationSource() {
+        animationCache.clear();
+        animationPlayer.invalidateAnimationSource();
     }
 
     public void indicateReload() {
@@ -219,91 +230,87 @@ public class CodedAnimationController<T extends AnimatableEntity<?>> implements 
         }
 
         @Override
-        public Optional<AnimationVec3> pollRotationPoint(ExpressionEvaluator<MolangContext<?>> evaluator) {
+        public boolean pollRotationPoint(EntityExpressionRuntime.Evaluation evaluation, AnimationVec3 target,
+            Vector3f sample) {
             var point = this.queue.rotation;
 
             if (point == null) {
-                return Optional.empty();
+                return false;
             }
 
-            AnimationVec3 pointValue;
-            if (point instanceof EndingTransitionPoint endingPoint) {
-                pointValue = new AnimationVec3(point.getLerpPoint(evaluator));
-                pointValue.setEndingTransitionPercentProgressIfLess(endingPoint.getPercentCompleted());
-                var weight = queue.getBlendWeight();
-                if (weight != 1) {
-                    pointValue.mul(weight);
-                }
-            } else if (point instanceof BeginningTransitionPoint beginningPoint) {
-                var dst = beginningPoint.getTransitionDst(evaluator)
-                        .mul(queue.getBlendWeight());
+            target.endingTransitionPercentProgress = 1f;
+            if (point instanceof BeginningTransitionPoint beginningPoint) {
+                beginningPoint.getTransitionDst(evaluation, target).mul(queue.getBlendWeight());
                 MathUtil.lerpRotationValues(beginningPoint.getTransitionPercentProgress(),
-                        beginningPoint.getTransitionOffset(),
-                        dst,
-                        queue.topLevelSnapshot.bone.getInitialRotation(),
-                        dst);
-                pointValue = new AnimationVec3(dst);
-                pointValue.setEndingTransitionPercentProgressIfLess(0);
+                    beginningPoint.getTransitionOffset(), target, queue.topLevelSnapshot.bone.getInitialRotation(),
+                    target);
+                target.setEndingTransitionPercentProgressIfLess(0);
             } else {
-                pointValue = new AnimationVec3(point.getLerpPoint(evaluator));
+                point.getLerpPoint(evaluation, target);
+                float progress =
+                    point instanceof EndingTransitionPoint endingPoint ? endingPoint.getPercentCompleted() : 0;
+                target.setEndingTransitionPercentProgressIfLess(progress);
                 var weight = queue.getBlendWeight();
                 if (weight != 1) {
-                    pointValue.mul(weight);
+                    target.mul(weight);
                 }
-                pointValue.setEndingTransitionPercentProgressIfLess(0);
             }
 
-            return Optional.of(pointValue);
+            return true;
         }
 
         @Override
-        public Optional<AnimationVec3> pollPositionPoint(ExpressionEvaluator<MolangContext<?>> evaluator) {
+        public boolean pollPositionPoint(EntityExpressionRuntime.Evaluation evaluation, AnimationVec3 target,
+            Vector3f sample) {
             var point = this.queue.position;
 
             if (point == null) {
-                return Optional.empty();
+                return false;
             }
 
-            var pointValue = new AnimationVec3(point.getLerpPoint(evaluator));
+            point.getLerpPoint(evaluation, target);
+            target.endingTransitionPercentProgress = 1f;
             var weight = queue.getBlendWeight();
             if (point instanceof EndingTransitionPoint endingPoint) {
-                pointValue.setEndingTransitionPercentProgressIfLess(endingPoint.getPercentCompleted());
+                target.setEndingTransitionPercentProgressIfLess(endingPoint.getPercentCompleted());
             } else {
                 if (point instanceof BeginningTransitionPoint beginningPoint) {
                     weight = MathUtil.lerpValues(beginningPoint.getTransitionPercentProgress(), 1, weight);
                 }
-                pointValue.setEndingTransitionPercentProgressIfLess(0);
+                target.setEndingTransitionPercentProgressIfLess(0);
             }
 
             if (weight != 1) {
-                pointValue.mul(weight);
+                target.mul(weight);
             }
-            return Optional.of(pointValue);
+            return true;
         }
 
         @Override
-        public Optional<AnimationVec3> pollScalePoint(ExpressionEvaluator<MolangContext<?>> evaluator) {
+        public boolean pollScalePoint(EntityExpressionRuntime.Evaluation evaluation, AnimationVec3 target,
+            Vector3f sample) {
             var point = this.queue.scale;
 
             if (point == null) {
-                return Optional.empty();
+                return false;
             }
 
-            var pointValue = new AnimationVec3(point.getLerpPoint(evaluator));
+            point.getLerpPoint(evaluation, target);
+            target.endingTransitionPercentProgress = 1f;
             var weight = queue.getBlendWeight();
             if (point instanceof EndingTransitionPoint endingPoint) {
-                pointValue.setEndingTransitionPercentProgressIfLess(endingPoint.getPercentCompleted());
+                target.setEndingTransitionPercentProgressIfLess(endingPoint.getPercentCompleted());
             } else {
                 if (point instanceof BeginningTransitionPoint beginningPoint) {
                     weight = MathUtil.lerpValues(beginningPoint.getTransitionPercentProgress(), 1, weight);
                 }
-                pointValue.setEndingTransitionPercentProgressIfLess(0);
+                target.setEndingTransitionPercentProgressIfLess(0);
             }
 
             if (weight != 1) {
-                MathUtil.computeWeightedScale(pointValue, weight, pointValue);
+                MathUtil.computeWeightedScale(target, weight, target);
             }
-            return Optional.of(pointValue);
+            return true;
         }
     }
 }

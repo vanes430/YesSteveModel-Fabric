@@ -3,6 +3,7 @@ package com.elfmcys.ysm.client.gui;
 import com.elfmcys.ysm.YesSteveModel;
 import com.elfmcys.ysm.capability.PlayerAnimatableCapabilityProvider;
 import com.elfmcys.ysm.config.ClientConfig;
+import com.elfmcys.ysm.model.service.ClientModelActions;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
@@ -40,22 +41,25 @@ public class AndroidCompat {
 
             Component configIcon = Component.literal("\uD83D\uDD27");
             Button extraPlayerButton = Button.builder(configIcon, button -> mc.setScreen(new ExtraPlayerConfigScreen()))
-                    .bounds(screen.width / 2 - 120, screen.height - 35, 50, 30).build();
-            extraPlayerButton.setTooltip(Tooltip.create(Component.translatable("key.yes_steve_model.open_extra_player_render.desc")));
+                .bounds(screen.width / 2 - 120, screen.height - 35, 50, 30).build();
+            extraPlayerButton.setTooltip(
+                Tooltip.create(Component.translatable("key.yes_steve_model.open_extra_player_render.desc")));
 
             Component icon = Component.literal("\uD83D\uDE04");
             Button rouletteButton = Button.builder(icon, button -> {
                 if (mc.player != null) {
                     EntityCapabilityHolder.get(mc.player, PlayerAnimatableCapabilityProvider.CAP).ifPresent(cap -> {
+                        var source = ClientModelActions.animationSource(cap);
                         String modelId = cap.getModelId();
                         var model = cap.getModelRenderTarget();
-                        if (model != null && !model.info().properties().extraAnimationOrderMap().isEmpty()) {
-                            mc.setScreen(new AnimationRouletteScreen(modelId, model, cap));
+                        if (model != null && !model.info().getExtraAnimations().isEmpty()) {
+                            mc.setScreen(new AnimationRouletteScreen(modelId, model, source));
                         }
                     });
                 }
             }).bounds(screen.width / 2 + 69, screen.height - 35, 50, 30).build();
-            rouletteButton.setTooltip(Tooltip.create(Component.translatable("key.yes_steve_model.animation_roulette.desc")));
+            rouletteButton
+                .setTooltip(Tooltip.create(Component.translatable("key.yes_steve_model.animation_roulette.desc")));
 
             return List.of(skinButton, extraPlayerButton, rouletteButton);
         }

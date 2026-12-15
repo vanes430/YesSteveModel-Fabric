@@ -17,7 +17,7 @@ public abstract class YsmEvent {
     public void setCanceled(boolean canceled) {
         if (!isCancelable()) {
             throw new UnsupportedOperationException(
-                    "Attempted to cancel a non-cancelable event: " + getClass().getName());
+                "Attempted to cancel a non-cancelable event: " + getClass().getName());
         }
         this.canceled = canceled;
     }

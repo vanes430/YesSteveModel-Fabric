@@ -18,7 +18,8 @@ public class RenderLayerEvent extends YsmEvent {
     private final int packedLight;
     private final int overlay;
 
-    public RenderLayerEvent(Object target, TargetKind targetKind, GeoRenderData renderData, PoseStack poseStack, SubmitNodeCollector collector, int packedLight, int overlay) {
+    public RenderLayerEvent(Object target, TargetKind targetKind, GeoRenderData renderData, PoseStack poseStack,
+        SubmitNodeCollector collector, int packedLight, int overlay) {
         this.target = target;
         this.targetKind = targetKind;
         this.renderData = renderData;

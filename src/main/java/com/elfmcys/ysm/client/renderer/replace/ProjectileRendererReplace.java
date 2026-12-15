@@ -10,10 +10,11 @@ import net.minecraft.world.entity.projectile.Projectile;
 
 public class ProjectileRendererReplace {
     public static boolean renderInMixin(Projectile entity, float yaw, float partialTick, PoseStack poseStack,
-                                        SubmitNodeCollector collector, CameraRenderState cameraState, int packedLight) {
+        SubmitNodeCollector collector, CameraRenderState cameraState, int packedLight) {
         return EntityCapabilityHolder.get(entity, ProjectileAnimatableCapabilityProvider.CAP).map(cap -> {
-            if (cap.isInitialized() && cap.isModelPresent()) {
-                RegisterEntityRenderersEvent.getProjectRenderer().render(cap, yaw, partialTick, poseStack, collector, packedLight, cameraState);
+            if (cap.isAssigned() && cap.hasInstalledModel()) {
+                RegisterEntityRenderersEvent.getProjectRenderer().render(cap, yaw, partialTick, poseStack, collector,
+                    packedLight, cameraState);
                 return false;
             }
             return true;

@@ -6,15 +6,15 @@ import org.joml.Vector3f;
 public class AnimationVec3 extends Vector3f {
     public float endingTransitionPercentProgress = 1f;
 
-    public AnimationVec3() {
-    }
-
-    public AnimationVec3(float x, float y, float z) {
-        super(x, y, z);
-    }
+    public AnimationVec3() {}
 
     public AnimationVec3(Vector3f point) {
         super(point);
+    }
+
+    public void reset(float value) {
+        set(value);
+        endingTransitionPercentProgress = 1f;
     }
 
     public void setEndingTransitionPercentProgressIfLess(float endingTransitionPercentProgress) {

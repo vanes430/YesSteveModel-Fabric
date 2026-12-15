@@ -12,11 +12,12 @@ import net.minecraft.world.entity.LivingEntity;
 
 public class EntityRendererReplace {
     public static boolean renderInMixin(Entity entity, float yawIn, float partialTick, PoseStack poseStack,
-                                        SubmitNodeCollector collector, CameraRenderState cameraState, int packedLight) {
+        SubmitNodeCollector collector, CameraRenderState cameraState, int packedLight) {
         return EntityCapabilityHolder.get(entity, VehicleAnimatableCapabilityProvider.CAP).map(cap -> {
-            if (cap.isInitialized() && cap.isModelPresent()) {
+            if (cap.isAssigned() && cap.hasInstalledModel()) {
                 float yaw = getYaw(entity, yawIn, partialTick);
-                RegisterEntityRenderersEvent.getVehicleRenderer().render(cap, yaw, partialTick, poseStack, collector, packedLight, cameraState);
+                RegisterEntityRenderersEvent.getVehicleRenderer().render(cap, yaw, partialTick, poseStack, collector,
+                    packedLight, cameraState);
                 return false;
             }
             return true;

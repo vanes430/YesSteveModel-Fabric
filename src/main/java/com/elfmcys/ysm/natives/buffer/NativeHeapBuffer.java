@@ -1,112 +1,111 @@
 package com.elfmcys.ysm.natives.buffer;
 
 import com.elfmcys.ysm.buffer.NativeBuffer;
-
-import java.lang.foreign.MemorySegment;
+import com.elfmcys.ysm.buffer.NativeStorage;
 import java.nio.ByteBuffer;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.nio.ByteOrder;
 
-
-public class NativeHeapBuffer implements NativeBuffer {
-    private final long managedHeapPtr;
-    private final long headPtr;
+/**
+ * Owns one allocation from the native buffer allocator.
+ *
+ * <p>
+ * Execution: the fixed owner ends all reads, writes, and JNI borrows before close(). Storage has no Cleaner or
+ * closed-state guard; close is a single release obligation.
+ *
+ * <p>
+ * Ownership: nio() and slices borrow the allocation and do not acquire release authority. Keeping such a view reachable
+ * does not prevent explicit close.
+ *
+ * <p>
+ * Seam: implements owning allocation transfer in the [JNI buffer
+ * handoff](docs/architecture/native-runtime/jni-and-memory.md#buffer-传递).
+ */
+public final class NativeHeapBuffer implements NativeStorage {
+    private final long base;
     private final ByteBuffer data;
-
-    private final AtomicInteger refCounter;
 
     public NativeHeapBuffer(int size) {
         this(size, 0);
     }
 
+    /**
+     * @param size allocation size in bytes, in [0, MAX_SIZE]
+     * @param alignment nonpositive for default allocation; otherwise an allocator-supported power of two
+     * @throws OutOfMemoryError if the native allocation cannot be returned
+     */
     public NativeHeapBuffer(int size, int alignment) {
-        if (size > MAX_SIZE) {
-            throw new IllegalArgumentException("Size too large");
-        }
-        this.managedHeapPtr = nAlloc(size, alignment);
-        if (managedHeapPtr == 0) {
+        if (size < 0 || size > MAX_SIZE)
+            throw new IllegalArgumentException("Invalid size");
+        var allocated = nAlloc(size, alignment);
+        if (allocated == null)
             throw new OutOfMemoryError();
+        base = NativeBuffer.address(allocated);
+        try {
+            data = allocated.slice().order(ByteOrder.nativeOrder());
+        } catch (RuntimeException | Error failure) {
+            nFree(base);
+            throw failure;
         }
-        this.headPtr = managedHeapPtr;
-        this.data = nWrap(headPtr, size);
-        this.refCounter = new AtomicInteger(1);
     }
 
     /**
-     * mimalloc 无法检测任意指针指向其 heap region，需要自行确保
+     * <p>
+     * Requires: ownedMem is the native allocator's owning base view, not a slice or another allocator's buffer. No
+     * other owner may free that base address.
+     *
+     * <p>
+     * Ownership: consumes the allocation on entry for a valid carrier, including wrapper allocation failure. The
+     * remaining range becomes this Storage's accessible range.
+     *
+     * @return the allocation owner; the supplied view must no longer be used independently
+     * @throws IllegalArgumentException if ownedMem is not direct
      */
-    public NativeHeapBuffer(ByteBuffer ownedMem) {
-        if (!ownedMem.isDirect()) {
+    public static NativeHeapBuffer adopt(ByteBuffer ownedMem) {
+        if (!ownedMem.isDirect())
             throw new IllegalArgumentException("Buffer is not direct");
+        var base = NativeBuffer.address(ownedMem);
+        ByteBuffer view;
+        try {
+            view = ownedMem.slice().order(ByteOrder.nativeOrder());
+        } catch (RuntimeException | Error failure) {
+            nFree(base);
+            throw failure;
         }
-        var headAddress = MemorySegment.ofBuffer(ownedMem).address();
-        this.managedHeapPtr = headAddress - ownedMem.position();
-        this.headPtr = headAddress;
-        this.data = nWrap(headAddress, ownedMem.remaining());
-        this.refCounter = new AtomicInteger(1);
+        try {
+            return new NativeHeapBuffer(base, view);
+        } catch (RuntimeException | Error failure) {
+            nFree(base);
+            throw failure;
+        }
     }
 
-    private NativeHeapBuffer(long managedHeapPtr, long headPtr, ByteBuffer data, AtomicInteger refCounter) {
-        this.managedHeapPtr = managedHeapPtr;
-        this.headPtr = headPtr;
+    private NativeHeapBuffer(long base, ByteBuffer data) {
+        this.base = base;
         this.data = data;
-        this.refCounter = refCounter;
-    }
-
-    private void checkClosed() {
-        if (refCounter.getAcquire() < 1) {
-            throw new IllegalStateException("Buffer has been closed");
-        }
-    }
-
-    @Override
-    public NativeBuffer acquire() {
-        checkClosed();
-        refCounter.incrementAndGet();
-        return this;
-    }
-
-    public NativeHeapBuffer slice(int offset, int size) {
-        checkClosed();
-
-        if (offset < 0 || size < 0 || offset > data.remaining() - size) {
-            throw new IndexOutOfBoundsException();
-        }
-
-        var headPtr = this.headPtr + offset;
-        var data = nWrap(headPtr, size);
-        return new NativeHeapBuffer(managedHeapPtr, headPtr, data, refCounter);
-    }
-
-    @Override
-    public ByteBuffer nio() {
-        checkClosed();
-        return data.duplicate();
     }
 
     @Override
     public long ptr() {
-        checkClosed();
-        return headPtr;
+        return NativeBuffer.address(data);
     }
 
     @Override
     public int size() {
-        return data.remaining();
+        return data.capacity();
     }
 
     @Override
-    public void close() {
-        if (refCounter.decrementAndGet() == 0) {
-            nFree(managedHeapPtr);
-        }
+    public ByteBuffer nio() {
+        return data.duplicate().order(data.order());
     }
 
-    /**
-     * 将原生内存地址包装为 DirectByteBuffer（等价于 LWJGL 的 memByteBuffer）
-     */
-    public static native ByteBuffer nWrap(long addr, int size);
+    /** Releases the allocation. Repeated close or access after close violates the Storage lifetime. */
+    @Override
+    public void close() {
+        nFree(base);
+    }
 
-    private static native long nAlloc(int size, int alignment);
+    private static native ByteBuffer nAlloc(int size, int alignment);
 
     private static native void nFree(long addr);
 }

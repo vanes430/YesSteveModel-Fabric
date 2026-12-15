@@ -18,7 +18,8 @@ public class FlatRatioBox extends AbstractWidget implements IConfigFormsButton {
     }
 
     @Override
-    protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int pMouseX, int pMouseY, float pPartialTick) {
+    protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int pMouseX, int pMouseY,
+        float pPartialTick) {
         graphics.fill(this.getX(), this.getY(), this.getX() + this.getWidth(), this.getY() + maxHeight, 0xef_434242);
         this.extractScrollingStringOverContents(graphics.textRenderer(), this.getMessage(), 2);
     }

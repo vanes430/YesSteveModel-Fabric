@@ -1,6 +1,8 @@
 package com.elfmcys.ysm.format.schema.file;
 
 import com.elfmcys.ysm.buffer.ArrayBuffer;
+import com.elfmcys.ysm.diagnostics.StorageTrace;
+import com.elfmcys.ysm.diagnostics.StorageTrace.Event;
 import com.elfmcys.ysm.model.domain.Hash256;
 import com.elfmcys.ysm.model.storage.ModelHashing;
 import com.elfmcys.ysm.natives.image.Image;
@@ -18,19 +20,27 @@ public final class FileImageSource implements ImageSource {
     private final Hash256 expectedHash;
     private final String expectedEncoding;
 
-    public FileImageSource(Path file, int expectedSize, byte[] expectedHash, String expectedEncoding) {
+    public FileImageSource(Path file, int expectedSize, Hash256 expectedHash, String expectedEncoding) {
         this.file = Objects.requireNonNull(file, "file").toAbsolutePath().normalize();
         if (expectedSize < 0) {
             throw new IllegalArgumentException("Expected image size cannot be negative");
         }
         this.expectedSize = expectedSize;
-        this.expectedHash = new Hash256(expectedHash);
+        this.expectedHash = Objects.requireNonNull(expectedHash, "expectedHash");
         this.expectedEncoding = Objects.requireNonNull(expectedEncoding, "expectedEncoding");
     }
 
     @Override
     public Image open() throws IOException {
-        var bytes = Files.readAllBytes(file);
+        var trace = StorageTrace.capture();
+        final byte[] bytes;
+        try {
+            bytes = Files.readAllBytes(file);
+        } catch (IOException | RuntimeException failure) {
+            StorageTrace.report(trace, Event.FILE_READ_FAILED, "image", file);
+            throw failure;
+        }
+        StorageTrace.report(trace, Event.FILE_READ, "image", file);
         if (bytes.length != expectedSize) {
             throw new IOException("Image file size changed: " + file);
         }

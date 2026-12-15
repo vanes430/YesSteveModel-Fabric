@@ -1,58 +1,54 @@
 package com.elfmcys.ysm.format.schema.model.views;
 
-import com.elfmcys.ysm.natives.sound.SoundFormat;
-import com.elfmcys.ysm.natives.sound.SoundStream;
-import com.elfmcys.ysm.format.schema.file.ChunkDataSource;
 import com.elfmcys.ysm.format.schema.file.AssetFileView;
-import mixel.common.SoundOuterClass;
-import mixel.asset.strings.StringDataOuterClass;
-import mixel.manifest.asset.CommonOuterClass;
-import com.elfmcys.ysm.task.TaskContext;
-import org.jetbrains.annotations.Nullable;
+import com.elfmcys.ysm.format.schema.file.ChunkDataSource;
+import com.elfmcys.ysm.proto.mixel.asset.strings.StringDataProto;
+import com.elfmcys.ysm.proto.mixel.manifest.asset.CommonProto;
 
-import java.util.HashMap;
-import java.util.List;
-import java.util.concurrent.CompletableFuture;
+import java.io.IOException;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.BooleanSupplier;
 
 public class CommonAssetView {
     private final AssetFileView view;
-    private final HashMap<String, SoundOuterClass.Sound> sounds;
+    private final Map<String, SoundMedia> sounds;
     private final int stringsBlobId;
 
-    public CommonAssetView(CommonOuterClass.Common commonAsset, AssetFileView view) {
+    public CommonAssetView(CommonProto commonAsset, AssetFileView view) throws IOException {
         this.view = view;
-
-        this.sounds = new HashMap<>(commonAsset.hasSounds() ? commonAsset.getSounds().length() : 0);
-        if (commonAsset.hasSounds()) {
-            for (var sound : commonAsset.getSounds()) {
-                this.sounds.put(sound.getName(), sound);
+        var byName = new LinkedHashMap<String, SoundMedia>(commonAsset.sounds().size());
+        var byStorage = new LinkedHashMap<java.util.List<SoundMedia.ChunkLocator>, SoundMedia>();
+        for (var sound : commonAsset.sounds()) {
+            var media = SoundMedia.create(sound, view);
+            if (byName.putIfAbsent(media.name(), media) != null) {
+                throw new IOException("Duplicate sound name: " + media.name());
+            }
+            var previous = byStorage.putIfAbsent(media.locators(), media);
+            if (previous != null && !previous.hasSameMedia(media)) {
+                throw new IOException("Conflicting descriptors for sound media " + media.mediaIdentity());
             }
         }
-
-        this.stringsBlobId = commonAsset.hasStringsBlobId() ? commonAsset.getStringsBlobId() : 0;
+        this.sounds = Map.copyOf(byName);
+        this.stringsBlobId = commonAsset.stringsBlobId();
     }
 
-    /**
-     * 容器里声明的全部音频名，供加载阶段批量预读
-     */
-    public List<String> soundNames() {
-        return List.copyOf(sounds.keySet());
+    public Map<String, SoundMedia> sounds() {
+        return sounds;
     }
 
-    public CompletableFuture<@Nullable SoundStream> openSoundStream(TaskContext ctx, ChunkDataSource source, String soundName) {
-        var sound = sounds.get(soundName);
-        if (sound == null) {
-            return CompletableFuture.completedFuture(null);
-        }
-        return view.openStream(ctx, source, sound.getStreamId()).thenApply(stream -> {
-            if (stream != null) {
-                return new SoundStream(stream, SoundFormat.valueOf(sound.getEncoding()), sound.getSampleRate(), sound.getSamples(), sound.getChannels());
+    public void validateSoundContent(BooleanSupplier cancelled, ChunkDataSource source) throws IOException {
+        var validated = new HashSet<com.elfmcys.ysm.model.domain.Hash256>();
+        for (var sound : sounds.values()) {
+            if (!validated.add(sound.mediaIdentity())) {
+                continue;
             }
-            return null;
-        });
+            sound.validateComplete(cancelled, source);
+        }
     }
 
-    public CompletableFuture<StringDataOuterClass.StringData> readStringData(TaskContext ctx, ChunkDataSource source) {
-        return view.readProtoBlob(ctx, source, stringsBlobId, StringDataOuterClass.StringData::parseFrom);
+    public StringDataProto readStringData(BooleanSupplier cancelled, ChunkDataSource source) throws IOException {
+        return view.readProtoBlob(cancelled, source, stringsBlobId, StringDataProto::parseFrom);
     }
 }

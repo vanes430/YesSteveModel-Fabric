@@ -1,67 +1,65 @@
 package com.elfmcys.ysm.capability;
 
 import com.elfmcys.ysm.config.ServerConfig;
-import com.elfmcys.ysm.model.catalog.ServerCatalogSnapshot;
-import com.elfmcys.ysm.model.storage.ModelFileHandle;
-import com.elfmcys.ysm.model.catalog.CatalogRootKind;
+import com.elfmcys.ysm.model.catalog.snapshot.CatalogSnapshot;
+import com.elfmcys.ysm.model.catalog.snapshot.CatalogSnapshot.SelectionResolution;
+import com.elfmcys.ysm.model.catalog.source.ModelSelector;
+import com.elfmcys.ysm.model.domain.CatalogLocation;
+import com.elfmcys.ysm.model.domain.ModelId;
+import com.elfmcys.ysm.model.domain.PublishedModelId;
+import com.elfmcys.ysm.model.selection.SelectionTarget;
+import com.elfmcys.ysm.network.protocol.PlayerStateValidator;
+import java.util.Set;
 
-import java.util.Optional;
-
-/** Resolves mutable player selection against an explicit immutable server catalog. */
+/** Applies the initial selection and saved-selection rules at the server's explicit write entry points. */
 public final class ModelSelectionService {
-    private ModelSelectionService() {
-    }
+    private ModelSelectionService() {}
 
-    public static boolean selectDefault(ModelInfoCapability capability,
-                                        ServerCatalogSnapshot snapshot) {
-        var model = snapshot.findPath(ServerConfig.DEFAULT_MODEL_PATH.get())
-                .or(snapshot::defaultModel).orElse(null);
-        if (model == null) {
+    public static boolean initialize(ModelInfoCapability capability, CatalogSnapshot catalog, Set<ModelId> grants) {
+        if (capability.selection() != null)
             return false;
+        var id =
+            ModelSelector.resolve(ServerConfig.DEFAULT_MODEL_PATH.get(), catalog.byLocation()).found().orElse(null);
+        var record = id instanceof PublishedModelId.Model ordinary ? catalog.byModelId().get(ordinary.hash())
+            : id == PublishedModelId.INTRINSIC_DEFAULT ? catalog.intrinsicDefault() : null;
+        if (record == null || !record.selectableWith(grants)) {
+            var builtin = catalog.byLocation().get(CatalogLocation.BUILTIN_DEFAULT);
+            id = builtin == null ? PublishedModelId.INTRINSIC_DEFAULT : PublishedModelId.model(builtin);
+            record = builtin == null ? catalog.intrinsicDefault() : catalog.byModelId().get(builtin);
         }
-        var view = model.view();
-        var configured = ServerConfig.DEFAULT_MODEL_TEXTURE.get();
-        var requested = view.getPlayer().getTextureNames().contains(configured)
-                ? configured : view.getManifest().getInfo().getSettings().getDefaultTexture();
-        var texture = view.getPlayer().getTextureNames().contains(requested)
-                ? requested : view.getPlayer().getTextureNames().stream()
-                .sorted().findFirst().orElse("");
-        capability.setModelAndTexture(model.descriptor().modelHash(), texture);
+        var texture = "";
+        if (record != null) {
+            var view = record.binding().content().modelFile();
+            var player = view.getPlayer();
+            if (player != null) {
+                var textures = player.getTextureNames();
+                var configured = ServerConfig.DEFAULT_MODEL_TEXTURE.get();
+                var requested = textures.contains(configured) && PlayerStateValidator.validTextureId(configured)
+                    ? configured : view.getMetadata().getSettings().defaultTexture().orElse("");
+                texture = textures.contains(requested) && PlayerStateValidator.validTextureId(requested) ? requested
+                    : textures.stream().filter(PlayerStateValidator::validTextureId).sorted().findFirst().orElse("");
+            }
+        }
+        capability.commitSelection(CommittedSelection.appearance(id, texture),
+            record == null ? null : record.location());
         return true;
     }
 
-    public static boolean selectBuiltinDefault(ModelInfoCapability capability,
-                                               ServerCatalogSnapshot snapshot,
-                                               String requestedTexture) {
-        var model = snapshot.models().values().stream()
-                .filter(handle -> handle.location().rootKind() == CatalogRootKind.BUILTIN
-                        && handle.location().path().value().equals("default"))
-                .findFirst().orElse(null);
-        if (model == null) {
+    public static boolean recover(ModelInfoCapability capability, CatalogSnapshot catalog, Set<ModelId> grants) {
+        if (!(capability.getModelId() instanceof PublishedModelId.Model ordinary))
             return false;
+        var result = catalog.resolveSelection(ordinary.hash(), capability.selectionLocation());
+        if (result == SelectionResolution.Missing.UNOBSERVED
+            || result instanceof SelectionResolution.Current current && current.record().selectableWith(grants))
+            return false;
+        if (result instanceof SelectionResolution.Replacement replacement
+            && replacement.record().selectableWith(grants)) {
+            var target = SelectionTarget.recovered(replacement.record(), capability.getSelectTexture());
+            capability.commitSelection(CommittedSelection.appearance(target.identity(), target.texture()),
+                replacement.record().location());
+        } else {
+            capability.forceIntrinsicDefault();
         }
-        var textures = model.view().getPlayer().getTextureNames();
-        var configured = model.view().getManifest().getInfo().getSettings().getDefaultTexture();
-        var texture = textures.contains(requestedTexture) ? requestedTexture
-                : textures.contains(configured) ? configured
-                : textures.stream().sorted().findFirst().orElse("");
-        capability.setModelAndTexture(model.descriptor().modelHash(), texture);
         return true;
-    }
-
-    public static Optional<ModelFileHandle> resolve(ModelInfoCapability capability,
-                                                     ServerCatalogSnapshot snapshot) {
-        if (capability.getModelId() == null && !selectDefault(capability, snapshot)) {
-            return Optional.empty();
-        }
-        return snapshot.find(capability.getModelId());
-    }
-
-    public static String displayId(ModelInfoCapability capability,
-                                   ServerCatalogSnapshot snapshot) {
-        var hash = capability.getModelId();
-        return hash == null ? "default" : snapshot.find(hash)
-                .map(model -> model.location().path().value())
-                .orElse(hash.toString());
     }
 }

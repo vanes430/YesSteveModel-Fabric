@@ -1,35 +1,43 @@
 package com.elfmcys.ysm.client.compat.parcool;
 
-/**
- * 兼容层桩：联动模组在 Fabric 26.1.2 上不存在，全部返回安全默认值。
- * 保留原公开签名以便后续重新对接。
- */
-public class ParCoolCompat {
-    public static void init() {
-    }
+import com.elfmcys.ysm.client.entity.CustomPlayerEntity;
+import com.elfmcys.ysm.geckolib3.core.controller.IAnimationController;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import org.apache.commons.lang3.tuple.Pair;
 
-    public static java.util.Optional<org.apache.commons.lang3.tuple.Pair<String, String>> getCompatibilityWarning() {
-        return java.util.Optional.empty();
+import java.util.Optional;
+import java.util.function.BiFunction;
+
+public class ParCoolCompat {
+    public static void init() {}
+
+    public static Optional<Pair<String, String>> getCompatibilityWarning() {
+        return Optional.empty();
     }
 
     public static boolean isInstalled() {
         return false;
     }
 
-    public static java.util.Optional<java.util.function.BiFunction<String,
-            com.elfmcys.ysm.client.entity.CustomPlayerEntity,
-            com.elfmcys.ysm.geckolib3.core.controller.IAnimationController<com.elfmcys.ysm.client.entity.CustomPlayerEntity>>> animationPredicate() {
-        return java.util.Optional.empty();
-    }
-
-    public static boolean hasAnimation(net.minecraft.world.entity.player.Player player) {
+    public static boolean hasAnimation(Entity entity) {
         return false;
     }
 
-    public static String getAnimation(net.minecraft.world.entity.player.Player player) {
+    public static boolean hasAnimation(Player player) {
+        return false;
+    }
+
+    public static String animationName(Entity entity) {
+        return "";
+    }
+
+    public static String getAnimation(Player player) {
         return null;
     }
 
-    public static void addBinding(com.elfmcys.ysm.client.animation.molang.CtrlBinding binding) {
+    public static Optional<BiFunction<String, CustomPlayerEntity, IAnimationController<CustomPlayerEntity>>>
+        animationPredicate() {
+        return Optional.empty();
     }
 }

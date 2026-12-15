@@ -60,7 +60,7 @@ public class ConditionalHold {
             if (substring.equals(ItemUseAnimation.NONE.name().toLowerCase(Locale.US))) {
                 return;
             }
-            EnumUtil.getUseAnim(substring).ifPresent(extraTest::add);
+            EnumUtil.getItemUseAnimation(substring).ifPresent(extraTest::add);
             innerTest.add(name);
         }
     }
@@ -100,7 +100,8 @@ public class ConditionalHold {
             return EMPTY;
         }
         ItemStack itemInHand = livingEntity.getItemInHand(hand);
-        return tagTest.stream().filter(itemInHand::is).findFirst().map(itemTagKey -> tagPre + itemTagKey.location()).orElse(EMPTY);
+        return tagTest.stream().filter(itemInHand::is).findFirst().map(itemTagKey -> tagPre + itemTagKey.location())
+            .orElse(EMPTY);
     }
 
     private String doExtraTest(LivingEntity livingEntity, InteractionHand hand) {

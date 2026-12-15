@@ -1,34 +1,42 @@
 package com.elfmcys.ysm.client.compat.slashblade;
 
-/**
- * 兼容层桩：联动模组在 Fabric 26.1.2 上不存在，全部返回安全默认值。
- * 保留原公开签名以便后续重新对接。
- */
+import com.elfmcys.ysm.client.entity.CustomHumanoidEntity;
+import com.elfmcys.ysm.geckolib3.core.PlayState;
+import com.elfmcys.ysm.geckolib3.core.builder.LoopType;
+import com.elfmcys.ysm.geckolib3.core.event.predicate.AnimationEvent;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
+import org.apache.commons.lang3.StringUtils;
+import org.jetbrains.annotations.Nullable;
+
 public class SlashBladeCompat {
-    public static void init() {
-    }
+    public static void init() {}
 
     public static boolean isSlashBladeLoaded() {
         return false;
     }
 
-    public static boolean isSlashBladeItem(net.minecraft.world.item.ItemStack stack) {
+    public static boolean isSlashBladeItem(ItemStack stack) {
         return false;
     }
 
-    public static String getAnimationName(
-            com.elfmcys.ysm.geckolib3.core.event.predicate.AnimationEvent<? extends com.elfmcys.ysm.client.entity.CustomHumanoidEntity<?>> event) {
-        return null;
+    public static String getAnimationName(AnimationEvent<? extends CustomHumanoidEntity<?>> event) {
+        return StringUtils.EMPTY;
     }
 
-    public static com.elfmcys.ysm.geckolib3.core.PlayState playMainAnimation(
-            net.minecraft.world.entity.LivingEntity livingEntity,
-            com.elfmcys.ysm.geckolib3.core.event.predicate.AnimationEvent<? extends com.elfmcys.ysm.client.entity.CustomHumanoidEntity<?>> event,
-            String animationName, com.elfmcys.ysm.geckolib3.core.builder.LoopType loopType) {
-        return null;
+    public static String getAnimationName(LivingEntity entity) {
+        return StringUtils.EMPTY;
     }
 
-    public static void addBinding(com.elfmcys.ysm.client.animation.molang.CtrlBinding binding) {
+    public static String animationName(Entity entity) {
+        return StringUtils.EMPTY;
+    }
+
+    @Nullable
+    public static PlayState playMainAnimation(LivingEntity entity,
+        AnimationEvent<? extends CustomHumanoidEntity<?>> event, String animationName, LoopType loopType) {
+        return null;
     }
 
     public static boolean isResharped() {

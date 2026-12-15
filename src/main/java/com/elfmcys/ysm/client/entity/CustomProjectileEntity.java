@@ -1,105 +1,90 @@
 package com.elfmcys.ysm.client.entity;
 
-import com.elfmcys.ysm.client.model.ModelRenderTarget;
-import com.elfmcys.ysm.client.model.ProjectileModelResources;
-import com.elfmcys.ysm.client.model.ClientModelService;
-import com.elfmcys.ysm.client.model.ModelRenderTargetLease;
-import com.elfmcys.ysm.client.texture.CustomTextureManager;
-import com.elfmcys.ysm.client.texture.TextureHolder;
+import com.elfmcys.ysm.model.resource.client.AnimationStore;
+import com.elfmcys.ysm.geckolib3.core.manager.AnimationData;
+import com.elfmcys.ysm.model.resource.client.ModelRenderTarget;
+import com.elfmcys.ysm.config.ClientConfig;
+
 import com.elfmcys.ysm.geckolib3.core.builder.Animation;
 import com.elfmcys.ysm.geckolib3.core.builder.controller.AnimationControllerData;
 import com.elfmcys.ysm.geckolib3.geo.render.built.GeoModel;
-import mixel.manifest.asset.RenderTargetOuterClass;
-import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
+import com.elfmcys.ysm.model.service.ClientModelService;
+import com.elfmcys.ysm.proto.mixel.manifest.asset.RenderTargetKind;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.projectile.FishingHook;
 import net.minecraft.world.entity.projectile.Projectile;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import java.util.Objects;
 
-public class CustomProjectileEntity extends CustomEntity<Projectile> {
-    private ProjectileModelResources projectileResources;
+public class CustomProjectileEntity extends AnimatableEntity<Projectile> {
 
     public CustomProjectileEntity(Projectile projectile) {
         super(projectile, true);
     }
 
     @Override
+    public float sampleHeadPitch(float partialTick) {
+        return entity instanceof FishingHook ? 0F : super.sampleHeadPitch(partialTick);
+    }
+
+    @Override
     protected String requestedRenderTargetId() {
         var hash = getModelHash();
-        return hash == null ? null : ClientModelService.instance()
-                .findRenderTarget(hash,
-                        RenderTargetOuterClass.RenderTargetKind.RENDER_TARGET_KIND_PROJECTILE,
-                        entity.getType().builtInRegistryHolder().key().identifier()).orElse(null);
+        return hash == null
+            ? isAssigned() ? ClientModelService.instance()
+                .findIntrinsicRenderTarget(RenderTargetKind.PROJECTILE,
+                    entity.getType().builtInRegistryHolder().key().identifier())
+                .orElse(null) : null
+            : ClientModelService.instance().findRenderTarget(hash, RenderTargetKind.PROJECTILE,
+                entity.getType().builtInRegistryHolder().key().identifier()).orElse(null);
     }
 
     @Override
     protected String fallbackRenderTargetId() {
-        return ClientModelService.instance()
-                .findDefaultRenderTarget(
-                        RenderTargetOuterClass.RenderTargetKind.RENDER_TARGET_KIND_PROJECTILE,
-                        entity.getType().builtInRegistryHolder().key().identifier()).orElse(null);
-    }
-
-    @Override
-    protected void onSetupAnimationController() {
-        if (projectileResources != null) {
-            projectileResources.controllerFactory().accept(this);
-        }
-    }
-
-    @Override
-    @SuppressWarnings("deprecation")
-    protected @Nullable ResourceHolder createResourceHolder(ModelRenderTargetLease lease, boolean isFallback) {
-        var model = lease.renderTarget();
-        if (!isFallback) {
-            var projectileResources = model.projectileResources();
-            if (projectileResources != null) {
-                return new ProjectileResourceHolder(lease, false, projectileResources);
-            }
-        }
         return null;
     }
 
-    /**
-     * 当前箭矢没有模型时，由于跳过渲染而不会检查模型更新，此时依赖于异步更新的机制检查。
-     */
     @Override
-    @SuppressWarnings("deprecation")
-    protected void onModelRenderTargetLoaded(ModelRenderTarget newModel) {
-        super.onModelRenderTargetLoaded(newModel);
-        projectileResources = newModel.projectileResources();
+    protected void prepareAnimationControllers(ModelRenderTarget target, AnimationData animations) {
+        Objects.requireNonNull(target.projectileResources(), "projectile resources").controllerFactory().accept(this,
+            animations);
     }
 
     @Override
-    public void resetModelRenderTarget() {
-        super.resetModelRenderTarget();
-        projectileResources = null;
+    protected boolean presentationPermission() {
+        return !ClientConfig.DISABLE_PROJECTILE_MODEL.get();
     }
 
     @Override
-    protected GeoModel getYsmGeoModel() {
-        return projectileResources.model();
+    protected AnimationControllerData resolveControllerData(ModelRenderTarget target, String name) {
+        return target.projectileResources().controllers().get(name);
+    }
+
+    @Override
+    protected GeoModel resolveGeoModel(ModelRenderTarget target, String texture) {
+        return Objects.requireNonNull(target.projectileResources(), "projectile resources").model();
     }
 
     @Override
     @NotNull
     public Identifier getTextureLocation() {
-        return ((ProjectileResourceHolder) this.getResourceHolder()).textureHolder.id().orElseGet(MissingTextureAtlasSprite::getLocation);
+        return getModelRenderTarget().textureId();
+    }
+
+    @Override
+    protected AnimationStore.View animationSource() {
+        return getModelRenderTarget().projectileResources().animations();
     }
 
     @Override
     public Animation getAnimation(String name) {
-        return projectileResources.animations().get(name);
+        return readAnimation(getModelRenderTarget().projectileResources().animations(), name);
     }
 
     @Override
     public @Nullable AnimationControllerData getAnimationControllerData(String animationControllerName) {
-        return projectileResources.controllers().get(animationControllerName);
-    }
-
-    @Override
-    public boolean isModelPresent() {
-        return super.isModelPresent() && projectileResources != null && getResourceHolder().isLoaded();
+        return getModelRenderTarget().projectileResources().controllers().get(animationControllerName);
     }
 
     @Override
@@ -112,17 +97,4 @@ public class CustomProjectileEntity extends CustomEntity<Projectile> {
         return 0.7F;
     }
 
-    private static class ProjectileResourceHolder extends ResourceHolder {
-        private final TextureHolder textureHolder;
-
-        protected ProjectileResourceHolder(ModelRenderTargetLease lease, boolean fallback, ProjectileModelResources projectileResources) {
-            super(lease, fallback);
-            textureHolder = CustomTextureManager.register(projectileResources.texture(), true);
-        }
-
-        @Override
-        public boolean isLoaded() {
-            return textureHolder.id().isPresent();
-        }
-    }
 }

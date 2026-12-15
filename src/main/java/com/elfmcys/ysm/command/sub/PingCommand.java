@@ -1,8 +1,7 @@
 package com.elfmcys.ysm.command.sub;
 
 import com.elfmcys.ysm.YesSteveModel;
-import com.elfmcys.ysm.network.NetworkHandler;
-import com.elfmcys.ysm.network.fabric.HandshakeHandler;
+import com.elfmcys.ysm.network.fabric.SessionProtocolHandler;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
@@ -22,10 +21,10 @@ public class PingCommand {
 
     private static int ping(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         var player = ctx.getSource().getPlayerOrException();
-        player.sendSystemMessage(Component.translatable("message.yes_steve_model.client.ping_result", FabricLoader.getInstance().getModContainer(YesSteveModel.MOD_ID).map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("unknown")));
-        if (!NetworkHandler.isPlayerChannelPresent(player)) {
-            HandshakeHandler.sendServerHello(player);
-        }
+        player.sendSystemMessage(Component.translatable("message.yes_steve_model.client.ping_result",
+            FabricLoader.getInstance().getModContainer(YesSteveModel.MOD_ID)
+                .map(mod -> mod.getMetadata().getVersion().getFriendlyString()).orElse("dev")));
+        SessionProtocolHandler.sendServerHello(player);
         return Command.SINGLE_SUCCESS;
     }
 }

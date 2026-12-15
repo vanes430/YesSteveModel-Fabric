@@ -1,107 +1,162 @@
 package com.elfmcys.ysm.network.fabric;
 
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
-import com.elfmcys.ysm.capability.ClientLazyCapabilityProvider;
+import com.elfmcys.ysm.capability.EntityModelInfoCapability;
+import com.elfmcys.ysm.capability.EntityModelInfoCapability.Assignment;
 import com.elfmcys.ysm.capability.ProjectileModelInfoCapability;
-import com.elfmcys.ysm.capability.VehicleModelInfoCapability;
-import com.elfmcys.ysm.client.event.EntityLoadEvent;
-import com.elfmcys.ysm.geckolib3.core.molang.util.StringPool;
-import com.elfmcys.ysm.model.domain.Hash256;
-import com.elfmcys.ysm.proto.network.protocol.v0.minecraft.MinecraftStateV0;
-import com.elfmcys.ysm.proto.network.protocol.v0.CommonV0;
+import com.elfmcys.ysm.model.domain.ModelId;
+import com.elfmcys.ysm.model.service.ClientModelService;
+import com.elfmcys.ysm.network.NetworkHandler;
+import com.elfmcys.ysm.network.NetworkTrace;
+import com.elfmcys.ysm.network.protocol.MessageDirection;
 import com.elfmcys.ysm.network.protocol.ModelReferenceCodec;
+import com.elfmcys.ysm.network.protocol.ProtocolLimits;
+import com.elfmcys.ysm.proto.network.EntityPairingProto;
+import com.elfmcys.ysm.proto.network.EntityRefProto;
+import com.elfmcys.ysm.proto.network.ModelReferenceProto;
+import com.elfmcys.ysm.proto.network.MolangVariableProto;
+import com.elfmcys.ysm.proto.network.ProjectileModelStateProto;
+import com.elfmcys.ysm.proto.network.VehicleModelStateProto;
+import com.elfmcys.ysm.util.StringPool;
 import it.unimi.dsi.fastutil.ints.Int2FloatOpenHashMap;
-import it.unimi.dsi.fastutil.objects.Object2FloatOpenHashMap;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
-import com.elfmcys.ysm.capability.fabric.EntityCapabilityHolder;
-
+import com.elfmcys.ysm.network.fabric.YsmNetContext;
+import org.jetbrains.annotations.Nullable;
+import us.hebi.quickbuf.ProtoMessage;
 
 public final class MinecraftStateHandler {
-    private MinecraftStateHandler() {
+    private MinecraftStateHandler() {}
+
+    public static void sendPairingMarker(Entity entity, ServerPlayer observer, long pairingId, boolean attachExisting) {
+        var marker = EntityPairingProto.newBuilder().setEntity(entityRef(entity.getId())).setPairingId(pairingId)
+            .setAttachExisting(attachExisting).build();
+        NetworkHandler.sendToClientPlayer(marker, observer);
     }
 
-    public static MinecraftStateV0.ProjectileModelState projectile(
-            int entityId, ProjectileModelInfoCapability capability) {
-        var message = MinecraftStateV0.ProjectileModelState.newInstance()
-                .setEntity(CommonV0.EntityRef.newInstance().setEntityId(entityId));
-        setState(message.getMutableModel(), message::addMolangVariables,
-                capability.getOwnerModelHash(), capability.getMolangVarsServerBound());
-        return message;
-    }
-
-    public static MinecraftStateV0.VehicleModelState vehicle(
-            int entityId, VehicleModelInfoCapability capability) {
-        var message = MinecraftStateV0.VehicleModelState.newInstance()
-                .setEntity(CommonV0.EntityRef.newInstance().setEntityId(entityId));
-        setState(message.getMutableModel(), message::addMolangVariables,
-                capability.getOwnerModelHash(), capability.getMolangVarsServerBound());
-        return message;
-    }
-
-    public static void handleProjectile(MinecraftStateV0.ProjectileModelState message,
-                                        YsmNetContext context) {
-        if (!message.hasEntity() || !message.hasModel()
-                || !ModelReferenceCodec.valid(message.getModel())) {
-            return;
+    public static void handlePairing(EntityPairingProto message, Supplier<YsmNetContext> contextSupplier) {
+        var context = contextSupplier.get();
+        if (validPairing(message.entity(), message.pairingId())) {
+            var source = context.getNetworkManager();
+            // The gameplay executor also handles spawn bundles and remove packets in wire order.
+            var applied = new java.util.concurrent.CompletableFuture<Void>();
+            context.enqueueWork(() -> {
+                try {
+                    ClientModelService.current().flatMap(ClientModelService::playerState)
+                        .ifPresent(owner -> owner.openEntityPairing(source, message.entity().entityId(),
+                            message.pairingId(), message.attachExisting()));
+                    applied.complete(null);
+                } catch (Throwable error) {
+                    applied.completeExceptionally(error);
+                }
+            });
+            ClientNetworkIngress.awaitHostOrder(source, applied);
+        } else {
+            NetworkTrace.dropped(NetworkHandler.receiveTrace(context), MessageDirection.SERVER_TO_CLIENT, message,
+                "invalid-entity-pairing");
         }
-        var modelHash = ModelReferenceCodec.read(message.getModel());
-        var variables = clientVariables(message.getMolangVariables());
-        context.enqueueWork(() -> EntityLoadEvent.executeOnEntity(message.getEntity().getEntityId(),
-                entity -> applyProjectile(entity, modelHash, variables)));
+        context.setPacketHandled(true);
     }
 
-    public static void handleVehicle(MinecraftStateV0.VehicleModelState message,
-                                     YsmNetContext context) {
-        if (!message.hasEntity() || !message.hasModel()
-                || !ModelReferenceCodec.valid(message.getModel())) {
-            return;
+    public static ProtoMessage<?> entityModel(int entityId, long pairingId, EntityModelInfoCapability capability) {
+        return capability instanceof ProjectileModelInfoCapability
+            ? projectile(entityId, pairingId, capability.assignment())
+            : vehicle(entityId, pairingId, capability.assignment());
+    }
+
+    static ProjectileModelStateProto projectile(int entityId, long pairingId, @Nullable Assignment assignment) {
+        var message = ProjectileModelStateProto.newBuilder().setEntity(entityRef(entityId)).setPairingId(pairingId);
+        if (assignment == null)
+            return message.setRevoked(true).build();
+        message.setModel(ModelReferenceCodec.create(assignment.model()));
+        addVariables(message::addMolangVariables, assignment);
+        return message.build();
+    }
+
+    static VehicleModelStateProto vehicle(int entityId, long pairingId, @Nullable Assignment assignment) {
+        var message = VehicleModelStateProto.newBuilder().setEntity(entityRef(entityId)).setPairingId(pairingId);
+        if (assignment == null)
+            return message.setRevoked(true).build();
+        message.setModel(ModelReferenceCodec.create(assignment.model()));
+        addVariables(message::addMolangVariables, assignment);
+        return message.build();
+    }
+
+    public static void handleProjectile(ProjectileModelStateProto message, Supplier<YsmNetContext> contextSupplier) {
+        handle(message, contextSupplier.get(), decode(message), true);
+    }
+
+    public static void handleVehicle(VehicleModelStateProto message, Supplier<YsmNetContext> contextSupplier) {
+        handle(message, contextSupplier.get(), decode(message), false);
+    }
+
+    private static void handle(ProtoMessage<?> message, YsmNetContext context, @Nullable EntityModelUpdate update,
+        boolean projectile) {
+        var trace = NetworkHandler.receiveTrace(context);
+        if (update == null) {
+            NetworkTrace.dropped(trace, MessageDirection.SERVER_TO_CLIENT, message, "invalid-entity-assignment");
+        } else {
+            ClientNetworkIngress.submit(context.getNetworkManager(),
+                protocol -> protocol.entityModels(message, trace, owner -> {
+                    if (!owner.entityModel(update.entityId(), update.pairingId(), projectile, update.revoked(),
+                        update.model(), update.variables()))
+                        NetworkTrace.dropped(trace, MessageDirection.SERVER_TO_CLIENT, message, "stale-entity-pairing");
+                }));
         }
-        var modelHash = ModelReferenceCodec.read(message.getModel());
-        var variables = clientVariables(message.getMolangVariables());
-        context.enqueueWork(() -> EntityLoadEvent.executeOnEntity(message.getEntity().getEntityId(),
-                entity -> applyVehicle(entity, modelHash, variables)));
+        context.setPacketHandled(true);
     }
 
-    private static void setState(CommonV0.ModelReference target,
-                                 java.util.function.Consumer<CommonV0.MolangVariable> variableConsumer,
-                                 Hash256 modelHash,
-                                 Object2FloatOpenHashMap<String> variables) {
-        ModelReferenceCodec.write(target, modelHash, null);
-        variables.object2FloatEntrySet().fastForEach(entry -> variableConsumer.accept(
-                CommonV0.MolangVariable.newInstance()
-                        .setName(entry.getKey())
-                        .setValue(entry.getFloatValue())));
+    static @Nullable EntityModelUpdate decode(ProjectileModelStateProto message) {
+        return decode(message.entity(), message.pairingId(), message.hasModel() ? message.model() : null,
+            message.revoked(), message.molangVariables());
     }
 
-    private static Int2FloatOpenHashMap clientVariables(
-            Iterable<CommonV0.MolangVariable> variables) {
-        var result = new Int2FloatOpenHashMap();
+    static @Nullable EntityModelUpdate decode(VehicleModelStateProto message) {
+        return decode(message.entity(), message.pairingId(), message.hasModel() ? message.model() : null,
+            message.revoked(), message.molangVariables());
+    }
+
+    private static @Nullable EntityModelUpdate decode(EntityRefProto entity, long pairingId,
+        @Nullable ModelReferenceProto model, boolean revoked, List<MolangVariableProto> variables) {
+        if (!validPairing(entity, pairingId))
+            return null;
+        if (revoked)
+            return variables.isEmpty()
+                ? new EntityModelUpdate(entity.entityId(), pairingId, true, null, new Int2FloatOpenHashMap()) : null;
+        if (!ModelReferenceCodec.valid(model) || variables.size() > ProtocolLimits.MAX_ROAMING_VARIABLES)
+            return null;
+        var values = new Int2FloatOpenHashMap(variables.size());
         for (var variable : variables) {
-            result.put(StringPool.computeIfAbsent(variable.getName()), variable.getValue());
+            var name = variable.name();
+            if (name.isBlank()
+                || name.getBytes(StandardCharsets.UTF_8).length > ProtocolLimits.MAX_ROAMING_VARIABLE_NAME_BYTES
+                || !Float.isFinite(variable.value_()))
+                return null;
+            int key = StringPool.computeIfAbsent(name);
+            if (values.containsKey(key))
+                return null;
+            values.put(key, variable.value_());
         }
-        return result;
+        return new EntityModelUpdate(entity.entityId(), pairingId, false, ModelReferenceCodec.read(model), values);
     }
 
-    @Environment(EnvType.CLIENT)
-    @SuppressWarnings("DataFlowIssue")
-    private static void applyProjectile(Entity entity, Hash256 modelHash, Int2FloatOpenHashMap variables) {
-        EntityCapabilityHolder.get(entity, ClientLazyCapabilityProvider.CAP).ifPresent(capability -> {
-            var animatable = capability.initializeProjectileAnimatable();
-            if (animatable == null) {
-                return;
-            }
-            animatable.init(modelHash);
-            animatable.initRoamingVars(variables);
-        });
+    private static EntityRefProto entityRef(int entityId) {
+        return EntityRefProto.newBuilder().setEntityId(entityId).build();
     }
 
-    @Environment(EnvType.CLIENT)
-    private static void applyVehicle(Entity entity, Hash256 modelHash, Int2FloatOpenHashMap variables) {
-        EntityCapabilityHolder.get(entity, ClientLazyCapabilityProvider.CAP).ifPresent(capability -> {
-            var animatable = capability.initializeVehicleAnimatable();
-            animatable.init(modelHash);
-            animatable.initRoamingVars(variables);
-        });
+    private static boolean validPairing(EntityRefProto entity, long pairingId) {
+        return entity.entityId() >= 0 && !entity.hasPlayerId() && pairingId > 0;
+    }
+
+    private static void addVariables(Consumer<MolangVariableProto> consumer, Assignment assignment) {
+        assignment.variables().forEach(
+            (name, value) -> consumer.accept(MolangVariableProto.newBuilder().setName(name).setValue(value).build()));
+    }
+
+    record EntityModelUpdate(int entityId, long pairingId, boolean revoked, @Nullable ModelId model,
+        Int2FloatOpenHashMap variables) {
     }
 }

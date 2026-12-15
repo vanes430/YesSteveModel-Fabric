@@ -1,3 +1,16 @@
+import com.elfmcys.gradle.releasesources.RelocationRule
+
+buildscript {
+    repositories {
+        maven { url = "https://plugins.gradle.org/m2/" }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+    dependencies {
+        classpath 'gradle.plugin.org.jetbrains.gradle.plugin.idea-ext:gradle-idea-ext:1.2'
+    }
+}
+
 plugins {
     id 'java-library'
     id 'idea'
@@ -5,15 +18,21 @@ plugins {
     id 'net.fabricmc.fabric-loom' version "${loom_version}"
     id 'com.google.protobuf' version '0.9.5'
     id 'com.gradleup.shadow' version '9.4.1'
+    id 'com.diffplug.spotless' version '8.10.4'
+    id 'com.elfmcys.release-sources'
 }
+
+apply plugin: 'org.jetbrains.gradle.plugin.idea-ext'
+apply from: 'gradle/spotless.gradle'
 
 tasks.named('wrapper', Wrapper).configure {
     distributionType = Wrapper.DistributionType.BIN
 }
 
+sourceSets { declaration }
 apply from: 'gradle/local-properties.gradle'
 apply from: 'gradle/native.gradle'
-apply from: 'gradle/schema.gradle'
+apply from: 'gradle/builtin-index.gradle'
 
 version = mod_version
 group = 'com.elfmcys.ysm'
@@ -21,7 +40,14 @@ base {
     archivesName = 'ysm'
 }
 
-java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(25)
+    withJavadocJar()
+}
+
+def traceEnvironment = ['network', 'storage', 'resource', 'entity', 'animation', 'gui']
+        .findAll { ysmLocalBooleanProperty("ysm.trace_${it}", false) }
+        .collectEntries { ["YSM_TRACE_${it.toUpperCase(Locale.ROOT)}".toString(), '1'] }
 
 loom {
     mods {
@@ -32,6 +58,7 @@ loom {
 
     runs {
         configureEach {
+            traceEnvironment.each { key, value -> environmentVariable key, value }
             vmArgs "-XX:+IgnoreUnrecognizedVMOptions", "-XX:+AllowEnhancedClassRedefinition"
         }
 
@@ -54,58 +81,7 @@ loom {
 }
 
 sourceSets.main.resources { srcDir 'src/generated/resources' }
-
-// 内置模型索引生成工具（源码在 src/builtinIndexTool）
-sourceSets {
-    builtinIndexTool {
-        java.srcDir 'src/builtinIndexTool/java'
-        compileClasspath += sourceSets.main.output.classesDirs + sourceSets.main.compileClasspath
-        runtimeClasspath += sourceSets.main.output.classesDirs + configurations.runtimeClasspath
-    }
-}
-
-def ysmNativeLib = layout.projectDirectory.file('native/ysm.dll')
-def builtinRoot = layout.projectDirectory.dir('src/main/resources/assets/ysm/builtin')
-def builtinIndexWork = layout.buildDirectory.dir('builtinIndex')
-def builtinDefaultContract = layout.buildDirectory.file('builtinIndex/default-contract.json')
-def builtinAnimationHistory = layout.projectDirectory.file('src/generated/resources/assets/ysm/builtin-animation-history.json')
-def builtinIndexFile = layout.projectDirectory.file('src/generated/resources/assets/ysm/builtin-index.json')
-
-tasks.register('generateBuiltinDefaultContract', JavaExec) {
-    dependsOn 'compileBuiltinIndexToolJava'
-    inputs.dir(builtinRoot.dir('default'))
-    inputs.file(ysmNativeLib)
-    outputs.file(builtinDefaultContract)
-    classpath = sourceSets.builtinIndexTool.runtimeClasspath
-    mainClass = 'com.elfmcys.ysm.tool.BuiltinModelIndexTool'
-    args 'generate-default-contract',
-            ysmNativeLib.asFile.absolutePath,
-            builtinRoot.dir('default').asFile.absolutePath,
-            builtinDefaultContract.get().asFile.absolutePath,
-            builtinIndexWork.map { it.dir('work-default').asFile.absolutePath }.get()
-}
-
-tasks.register('generateBuiltinModelIndex', JavaExec) {
-    dependsOn 'generateBuiltinDefaultContract'
-    inputs.dir(builtinRoot)
-    inputs.file(ysmNativeLib)
-    inputs.file(builtinDefaultContract)
-    if (builtinAnimationHistory.asFile.exists()) {
-        inputs.file(builtinAnimationHistory)
-    }
-    outputs.file(builtinIndexFile)
-    classpath = sourceSets.builtinIndexTool.runtimeClasspath
-    mainClass = 'com.elfmcys.ysm.tool.BuiltinModelIndexTool'
-    args 'generate-index',
-            ysmNativeLib.asFile.absolutePath,
-            builtinRoot.asFile.absolutePath,
-            builtinIndexFile.asFile.absolutePath,
-            builtinIndexWork.map { it.dir('work-index').asFile.absolutePath }.get(),
-            builtinDefaultContract.get().asFile.absolutePath,
-            builtinAnimationHistory.asFile.absolutePath
-}
-
-processResources.dependsOn 'generateBuiltinModelIndex'
+apply from: 'gradle/declaration.gradle'
 
 processResources {
     inputs.property "mod_version", project.version
@@ -121,6 +97,9 @@ processResources {
 
 repositories {
     mavenCentral()
+    flatDir {
+        dir 'libs'
+    }
     maven {
         name = 'Sponge'
         url = 'https://repo.spongepowered.org/repository/maven-public/'
@@ -138,50 +117,93 @@ repositories.withType(MavenArtifactRepository).configureEach { repo ->
 }
 
 configurations {
-    processorAsm {
-        canBeConsumed = false
-        canBeResolved = true
-    }
     ysmImplementation
     implementation.extendsFrom ysmImplementation
 }
 
-def relocateProcessorAsmTask = tasks.register(
-        'relocateProcessorAsm',
-        com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar) {
-    group = 'build setup'
-    description = 'Relocates the ASM implementation embedded for the annotation processor.'
-    configurations = [project.configurations.processorAsm]
-    archiveFileName = 'ysm-processor-asm.jar'
-    destinationDirectory = layout.buildDirectory.dir('processor-libs')
-    relocate 'org.objectweb.asm', 'com.elfmcys.ysm.api.internal.processor.asm'
-}
+ext.ysmBundledExpressionLibraries = Collections.unmodifiableMap([
+        'dev.semaweave:semaweave-engine:0.1.0-SNAPSHOT':
+                file('libs/semaweave-engine-0.1.0-SNAPSHOT.jar'),
+        'org.codehaus.janino:janino:3.1.12-semaweave': file('libs/janino-3.1.12-semaweave.jar')
+])
+
+def quickBuffersRuntime = layout.projectDirectory.file('libs/quickbuf-runtime-1.4.1-ysm.jar')
 
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
-    processorAsm 'org.ow2.asm:asm:9.7.1'
-    processorAsm 'org.ow2.asm:asm-tree:9.7.1'
-
-    compileOnly files(relocateProcessorAsmTask.flatMap { it.archiveFile })
-
-    // 26.x 无混淆，Mixin AP 无法定位映射且非必需；运行时再校验 mixin 目标
     compileOnly 'io.github.llamalad7:mixinextras-common:0.3.6'
+    compileOnly 'org.jetbrains:annotations:26.0.2'
+    compileOnly 'org.ow2.asm:asm:9.10.1'
+    compileOnly 'org.ow2.asm:asm-tree:9.10.1'
+    compileOnly 'it.unimi.dsi:fastutil:8.5.9'
 
-    compileOnly 'org.jetbrains:annotations:26.0.1'
-
-    ysmImplementation 'us.hebi.quickbuf:quickbuf-runtime:1.4'
+    ysmImplementation files(quickBuffersRuntime)
+    ysmImplementation 'org.jetbrains:annotations:26.0.2'
+    ysmImplementation files(ysmBundledExpressionLibraries.values())
+    ysmImplementation 'org.codehaus.janino:commons-compiler:3.1.12'
     ysmImplementation 'org.apache.maven:maven-artifact:3.9.9'
     implementation 'org.yaml:snakeyaml:2.2'
 
     testImplementation platform('org.junit:junit-bom:5.11.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testRuntimeOnly 'org.apache.logging.log4j:log4j-core:2.25.2'
+    testRuntimeOnly('org.apache.logging.log4j:log4j-api:2.25.2') {
+        version { strictly '2.25.2' }
+    }
+    testImplementation 'org.xerial:sqlite-jdbc:3.54.1.0'
+    testImplementation 'com.google.protobuf:protobuf-java:3.21.12'
+    testImplementation files(tasks.named('relocateProcessorAsm', Jar).flatMap { it.archiveFile })
+    testImplementation 'com.google.code.gson:gson:2.10.1'
+    testImplementation 'org.ow2.asm:asm:9.10.1'
+    testImplementation 'org.ow2.asm:asm-tree:9.10.1'
+}
+
+sourceSets {
+    test {
+        java.setSrcDirs(['src/verification/test/java', 'src/verification/shared/java', 'src/verification/compiler-fixtures/java'])
+        resources.setSrcDirs(['src/verification/test/resources'])
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+    }
 }
 
 tasks.withType(Test).configureEach {
     useJUnitPlatform()
+    maxHeapSize = '1g'
+}
+
+tasks.named('test', Test) {
+    useJUnitPlatform {
+        excludeTags 'mock', 'storage-process'
+    }
+}
+
+tasks.register('serverMockTest', Test) {
+    description = 'Runs the 100-player simulated-transport server mock contract tests.'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform {
+        includeTags 'mock'
+    }
+}
+
+def storageProcessTest = tasks.register('storageProcessTest', Test) {
+    description = 'Runs the shared-storage scenarios that launch independent JVMs.'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform {
+        includeTags 'storage-process'
+    }
+}
+
+tasks.named('check') {
+    dependsOn storageProcessTest
 }
 
 jar {
@@ -193,28 +215,110 @@ jar {
     archiveClassifier = "raw"
 }
 
+def releaseRelocations = [
+        new RelocationRule('us.hebi.quickbuf', 'com.elfmcys.quickbuf'),
+        new RelocationRule('dev.semaweave', 'com.elfmcys.ysm.internal.expression.semaweave'),
+        new RelocationRule('org.codehaus.janino', 'com.elfmcys.ysm.internal.expression.janino'),
+        new RelocationRule('org.codehaus.commons.compiler', 'com.elfmcys.ysm.internal.expression.commonscompiler'),
+        new RelocationRule('org.apache.maven.artifact', 'com.elfmcys.maven.artifact')
+]
+
 tasks.named('shadowJar') {
-    dependsOn relocateProcessorAsmTask
-    from(relocateProcessorAsmTask.flatMap { it.archiveFile }.map { archive ->
+    dependsOn tasks.named('relocateProcessorAsm')
+    from(sourceSets.declaration.output) {
+        exclude 'META-INF/services/javax.annotation.processing.Processor'
+    }
+    from(tasks.named('relocateProcessorAsm', Jar).flatMap { it.archiveFile }.map { archive ->
         project.zipTree(archive.asFile)
     })
-    // 可选嵌入原生核心库：将 YesSteveModel-Native 构建产出的 ysm.dll 放入 native/ 目录
     from(layout.projectDirectory.dir('native')) {
         into 'META-INF/native'
     }
     configurations = [project.configurations.ysmImplementation]
     archiveClassifier = ''
+    addMultiReleaseAttribute = true
+    mergeServiceFiles()
     exclude '**/*.proto'
-    relocate 'us.hebi.quickbuf', 'com.elfmcys.quickbuf'
-    relocate 'org.apache.maven.artifact', 'com.elfmcys.maven.artifact'
+    exclude '/META-INF/maven/**'
+    exclude '/META-INF/native-image/*'
+    exclude '/META-INF/proguard/*'
+    releaseRelocations.each { rule -> relocate rule.sourcePackage(), rule.targetPackage() }
 }
+
+def primaryCompilation = tasks.named('compileJava', JavaCompile)
+def bootstrapCompilation = tasks.named('compileDeclarationJava', JavaCompile)
+
+releaseSources {
+    relocations.set(releaseRelocations)
+    javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
+    mainArchive.set(tasks.named('shadowJar', Jar).flatMap { it.archiveFile })
+    primaryArchive.set(tasks.named('jar', Jar).flatMap { it.archiveFile })
+    bootstrapArchive.set(tasks.named('declarationProcessorJar', Jar).flatMap { it.archiveFile })
+    privateDependency.set(tasks.named('relocateProcessorAsm', Jar).flatMap { it.archiveFile })
+    bundledDependencies.from(configurations.ysmImplementation)
+    hostOutputs.from(sourceSets.main.output, sourceSets.declaration.output)
+
+    primaryJava.sources.from(primaryCompilation.map { it.source },
+            primaryCompilation.flatMap { it.options.generatedSourceOutputDirectory })
+    primaryJava.classes.from(primaryCompilation.flatMap { it.destinationDirectory })
+    primaryJava.classpath.from(primaryCompilation.map { it.classpath })
+    bootstrapJava.sources.from(bootstrapCompilation.map { it.source })
+    bootstrapJava.classes.from(bootstrapCompilation.flatMap { it.destinationDirectory })
+    bootstrapJava.classpath.from(bootstrapCompilation.map { it.classpath })
+
+    sourcedDependency.set(quickBuffersRuntime)
+    dependencySources.set(layout.projectDirectory.file('libs/quickbuf-runtime-1.4.1-ysm-sources.jar'))
+    dependencyPairing.set(layout.projectDirectory.file('libs/quickbuf-runtime-1.4.1-ysm-pairing.properties'))
+    sourcedDependencyClasspath.from(configurations.detachedConfiguration(
+            dependencies.create('it.unimi.dsi:fastutil:8.5.9'),
+            dependencies.create('org.jetbrains:annotations:26.0.2')))
+}
+
+apply from: 'gradle/release-documentation.gradle'
+
+tasks.register('verifyVerificationPackaging') {
+    description = 'Verifies verification, benchmark, and legacy mock classes are absent from release archives.'
+    group = 'verification'
+    dependsOn tasks.named('jar'), tasks.named('shadowJar')
+    def archives = providers.provider {
+        [tasks.named('jar').get().archiveFile.get().asFile,
+         tasks.named('shadowJar').get().archiveFile.get().asFile]
+    }
+    inputs.files(archives)
+    doLast {
+        def forbidden = [
+                'com/elfmcys/ysm/verification/',
+                'com/elfmcys/ysm/benchmark/',
+                'com/elfmcys/ysm/mock/'
+        ]
+        archives.get().each { archive ->
+            def leaked = zipTree(archive).matching {
+                forbidden.each { prefix -> include "${prefix}**" }
+            }.files
+            if (!leaked.isEmpty()) {
+                throw new GradleException("Verification-only classes leaked into ${archive}: ${leaked}")
+            }
+        }
+    }
+}
+
+apply from: 'gradle/expression-verification.gradle'
+apply from: 'gradle/sound-verification.gradle'
+apply from: 'gradle/expression-compatibility.gradle'
+apply from: 'gradle/catalog-links-verification.gradle'
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
     options.compilerArgs += [
             '-Xlint:-removal',
-            '-Xmaxerrs', '10000'
+            '-parameters',
+            '-Xmaxerrs', '200'
     ]
+}
+
+tasks.withType(Javadoc).configureEach {
+    options.encoding = 'UTF-8'
+    options.addStringOption('Xdoclint:none', '-quiet')
 }
 
 idea {
@@ -223,3 +327,6 @@ idea {
         downloadJavadoc = true
     }
 }
+
+apply from: 'gradle/benchmark.gradle'
+apply from: 'gradle/schema.gradle'

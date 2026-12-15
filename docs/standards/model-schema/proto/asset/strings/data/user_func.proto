@@ -3,7 +3,9 @@ syntax = "proto3";
 
 package mixel.asset.strings.data;
 
+import "expression/program.proto";
+
 message UserFunction {
   string name = 1;
-  string content = 2;
+  expression.program.EncodedProgram body = 2;
 }

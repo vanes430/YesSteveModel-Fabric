@@ -1,17 +1,36 @@
 # 格式、Schema 与编解码已知问题
 
-本页记录当前实现与[格式一致性要求](../../standards/conformance.md)之间的重要缺口，不修改标准本身。
+格式与版本规范以[一致性要求](../../standards/conformance.md)为准。
 
 ## 一致性与转换
 
-- Asset Container 与 Model Schema 均缺跨实现 portable binary golden；同一实现自产自读不能证明互操作。
-- verified preamble 的精确结束、固定字符串 ASCII、图像 payload 长度及 metadata 一致性仍有严格校验偏差。
-- raw 几何转换会误写 visible bounds offset，可能使转换后的模型范围信息错误。
+### 已知缺陷
+
+- Raw 几何转换误写 visible bounds offset，可能导致转换后模型的包围盒范围信息出错。
+- 固定字符串 ASCII 校验、图像 payload 长度以及 metadata 一致性仍存在严格校验偏差。
+- 当前 Java 导入器将 Raw 和 v3 的 Molang 源码转换为 Portable Program v1 字节码，程序读取器也要求字节码。含程序的容器与[模型 Schema 的源码 profile](../../standards/model-schema/README.md#标准边界)不一致。v3 的 JNI 交接和写入流程见[历史输入转换](../../architecture/asset-pipeline/overview.md#冻结输入与单向转换)。
+
+### 未实现范围
+
+- 不支持 ED25519 verification；当前已接线的 `hash`、`signLength` 与不透明 `sign` 不提供作者身份、授权或抗篡改保证。
+
+### 未验证缺口
+
+- Asset Container、Model Schema 与 Canonicalizer 缺少跨实现可移植二进制 golden（同实现自产自读不能证明跨实现互操作）。
+- Direct 与内部来源的缺图准入矩阵缺少完整产品入口与跨平台媒体组合的端到端验收（规则见[来源准入](../../architecture/asset-pipeline/overview.md#预览取得与生成)）。
 
 ## Codec、导入与平台
 
-- `ZTX` 是未冻结的私有图像格式；PNG、JPEG、WebP、AVIF 与各运行平台的 encode / decode 组合尚未系统验证。
-- legacy v1/v2 只有 archive 到统一 raw parser 的迁移路径，缺真实模型端到端验证；v3 加密模型尚无导入路径，兼容范围仅包括独立的单向导入边缘。
-- Codec 与 archive 验证尚未覆盖全部产品平台；存在 native 构建目标或库文件不等于产品入口已经接通或验收。
+### 已知缺陷
 
-Model Schema 快照保留音频字段与 `stream-N` 资源表面，但当前 Java 生产端不写入、消费端不读取，底层 Ogg / Opus 组件也未接入资产与播放生命周期；这不构成音频或流式能力。全部明确不支持项见[当前支持状态](../support-and-verification.md)。
+- 当前 native 源码在 MSVC fresh Release 构建时会因 GNU 风格的 `asm volatile` 报错失败。
+
+### 未实现范围
+
+- `ZTX` 为未冻结的私有图像格式；不支持 JPEG XL。
+- Codec 与归档支持尚未覆盖全部目标平台。
+
+### 未验证缺口
+
+- PNG、JPEG、WebP、AVIF 在各目标平台上的编解码完整组合。
+- Legacy v1/v2/v3 单向导入及模型音频（见[音频 profile](../../standards/model-schema/assets-and-validation.md#common-stringssettings-与音频)）在远端传输、实际游戏与 OpenAL 设备、headless 转换、其他平台与听测上的端到端验收。

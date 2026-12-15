@@ -14,19 +14,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityEffectMixin {
     @Inject(method = "addEffect(Lnet/minecraft/world/effect/MobEffectInstance;Lnet/minecraft/world/entity/Entity;)Z",
-            at = @At("RETURN"))
+        at = @At("RETURN"))
     private void ysm$onEffectAdded(MobEffectInstance effectInstance, Entity source,
-                                   CallbackInfoReturnable<Boolean> cir) {
+        CallbackInfoReturnable<Boolean> cir) {
         if (cir.getReturnValue()) {
-            MobEffectSyncEvent.onAdded((LivingEntity) (Object) this, effectInstance);
+            MobEffectSyncEvent.onAdded((LivingEntity)(Object)this, effectInstance);
         }
     }
 
     @Inject(method = "removeEffectNoUpdate", at = @At("RETURN"))
-    private void ysm$onEffectRemoved(Holder<MobEffect> effect,
-                                     CallbackInfoReturnable<MobEffectInstance> cir) {
+    private void ysm$onEffectRemoved(Holder<MobEffect> effect, CallbackInfoReturnable<MobEffectInstance> cir) {
         if (cir.getReturnValue() != null) {
-            MobEffectSyncEvent.onRemoved((LivingEntity) (Object) this, effect);
+            MobEffectSyncEvent.onRemoved((LivingEntity)(Object)this, effect);
         }
     }
 }

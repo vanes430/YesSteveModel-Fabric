@@ -21,7 +21,8 @@ public class RenderModelEvent extends YsmEvent {
     private final int overlay;
     private final int color;
 
-    public RenderModelEvent(Object target, TargetKind targetKind, GeoRenderData renderData, SubmitNodeCollector collector, RenderType renderType, PoseStack poseStack, int light, int overlay, int color) {
+    public RenderModelEvent(Object target, TargetKind targetKind, GeoRenderData renderData,
+        SubmitNodeCollector collector, RenderType renderType, PoseStack poseStack, int light, int overlay, int color) {
         this.target = target;
         this.targetKind = targetKind;
         this.renderData = renderData;

@@ -8,24 +8,41 @@ import com.elfmcys.ysm.natives.NativeObject;
 import com.elfmcys.ysm.util.ExposedShortArrayList;
 import it.unimi.dsi.fastutil.shorts.ShortList;
 
-import java.nio.ByteOrder;
+import java.lang.ref.Reference;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.ShortBuffer;
+import java.util.function.Function;
 
+/**
+ * Owns one mutable native frame publication and its reusable storage.
+ *
+ * <p>
+ * Invariant: valid means that native extraction and Java view/count publication both completed. Invalid state has no
+ * consumable publication; zero counts alone do not identify a valid empty result.
+ *
+ * <p>
+ * Execution: the owner serializes extract, view consumption, rendering, invalidate, and close for this instance.
+ * Different instances may extract concurrently. Reachability fences do not provide this exclusion.
+ *
+ * <p>
+ * Ownership: pose, index, and locator views borrow this state until its next extract, invalidate, or close. Consumers
+ * retain the state and must not modify the borrowed data. Extraction borrows attributes only for the call and retains
+ * the baked backing in native state.
+ *
+ * <p>
+ * Seam: implements the [frame publication and borrow contract](docs/architecture/rendering/overview.md#帧状态发布与借用).
+ */
 public final class NativeModelState extends NativeObject {
     private static final int BONE_INFO_INT_COUNT = 8;
     private static final int CUBE_INFO_HEADER_INT_COUNT = 2;
     private static final int CUBE_INFO_INT_COUNT = 2;
 
-    private static final ByteBuffer EMPTY_NATIVE_BUFFER =
-            ByteBuffer.allocateDirect(0);
+    private static final ByteBuffer EMPTY_NATIVE_BUFFER = ByteBuffer.allocateDirect(0);
     private static final ShortBuffer EMPTY_SHORT_BUFFER =
-            ByteBuffer.allocateDirect(0).order(ByteOrder.nativeOrder()).asShortBuffer();
-    private static final ThreadLocal<int[]> BONE_INFO_BUFFER =
-            ThreadLocal.withInitial(() -> new int[0]);
-    private static final ThreadLocal<int[]> CUBE_INFO_BUFFER =
-            ThreadLocal.withInitial(() -> new int[0]);
+        ByteBuffer.allocateDirect(0).order(ByteOrder.nativeOrder()).asShortBuffer();
+    private static final ThreadLocal<int[]> BONE_INFO_BUFFER = ThreadLocal.withInitial(() -> new int[0]);
+    private static final ThreadLocal<int[]> CUBE_INFO_BUFFER = ThreadLocal.withInitial(() -> new int[0]);
 
     private final ExposedShortArrayList locatorBoneIndices = new ExposedShortArrayList(0);
     private final long[] extractOutput = new long[4];
@@ -38,46 +55,108 @@ public final class NativeModelState extends NativeObject {
 
     private boolean valid;
 
-    private NativeModelState(long ptr) {
-        super(ptr);
+    private NativeModelState(State state) {
+        super(state);
     }
 
+    /**
+     * @return a new invalid state, owned and eventually closed by the caller
+     * @throws RuntimeException if native state creation fails
+     */
     public static NativeModelState create() {
+        Function<State, NativeModelState> factory = NativeModelState::new;
         var ptr = nCreate();
         if (ptr == 0) {
             throw new RuntimeException("Failed to create ModelState");
         }
-        return new NativeModelState(ptr);
+        return adopt(ptr, factory);
     }
 
+    /**
+     * <p>
+     * Requires: bakedModel is open. boneAttributes contains one complete AnimatedGeoModel.BONE_ATTRIBUTE_COUNT record
+     * per baked bone, in the baked bone order. The caller excludes input mutation and release during this synchronous
+     * call.
+     *
+     * <p>
+     * Failure: false means native extraction failed. Exceptions during Java result construction propagate. Both
+     * outcomes revoke the previous publication and leave this state invalid.
+     *
+     * @return true after publishing all views and counts, including a valid empty result
+     */
     @Borrowed
-    // Result and BonePoseView are reused by this state. Consume them before
-    // the next extract call or close.
-    public boolean extract(NativeBakedModel bakedModel,
-                                 float[] boneAttributes) {
-        var expectedBoneCount = boneAttributes.length / AnimatedGeoModel.BONE_ATTRIBUTE_COUNT;
-        if (locatorBoneIndices.size() < expectedBoneCount) {
-            locatorBoneIndices.size(expectedBoneCount);
-        }
-
-        invalidate();
-        if (!nExtract(get(), bakedModel.get(), boneAttributes,
-                locatorBoneIndices.getUnderlyingArray(), extractOutput)) {
-            return false;
-        }
-
-        bonePoses = new BonePoseView(extractOutput[0], expectedBoneCount);
-        var renderBoneCount = Math.toIntExact(extractOutput[2] & 0xFFFFFFFFL);
-        renderBoneIndices = borrowShortBuffer(extractOutput[1], renderBoneCount);
-        locatorCount = Math.toIntExact(extractOutput[2] >>> 32);
-        totalVertexCount = Math.toIntExact(extractOutput[3] & 0xFFFFFFFFL);
-        translucentVertexCount = Math.toIntExact(extractOutput[3] >>> 32);
-
-        valid = true;
-        return true;
+    public boolean extract(NativeBakedModel bakedModel, float[] boneAttributes) {
+        return extract(bakedModel, boneAttributes, false, 0);
     }
 
+    /**
+     * Uses the extract contract with a local root and the same complete attribute array. External ancestors do not
+     * contribute transforms or visibility. Only poses referenced by the resulting render or locator indices may be
+     * consumed.
+     *
+     * @param rootIndex a bone index in the baked order, in [0, baked bone count)
+     * @return true after complete local publication; native rejection revokes the result and returns false
+     */
+    @Borrowed
+    public boolean extractSubtree(NativeBakedModel bakedModel, float[] boneAttributes, int rootIndex) {
+        return extract(bakedModel, boneAttributes, true, rootIndex);
+    }
+
+    private boolean extract(NativeBakedModel bakedModel, float[] boneAttributes, boolean local, int rootIndex) {
+        clearResult();
+        var statePtr = get();
+        try {
+            var expectedBoneCount = boneAttributes.length / AnimatedGeoModel.BONE_ATTRIBUTE_COUNT;
+            if (locatorBoneIndices.size() < expectedBoneCount) {
+                locatorBoneIndices.size(expectedBoneCount);
+            }
+            var success = local
+                ? nExtractSubtree(statePtr, bakedModel.get(), boneAttributes, locatorBoneIndices.getUnderlyingArray(),
+                    extractOutput, rootIndex)
+                : nExtract(statePtr, bakedModel.get(), boneAttributes, locatorBoneIndices.getUnderlyingArray(),
+                    extractOutput);
+            if (!success) {
+                return false;
+            }
+
+            var renderBoneCount = Math.toIntExact(extractOutput[2] & 0xFFFFFFFFL);
+            var nextLocatorCount = Math.toIntExact(extractOutput[2] >>> 32);
+            var nextVertexCount = Math.toIntExact(extractOutput[3] & 0xFFFFFFFFL);
+            var nextTranslucentCount = Math.toIntExact(extractOutput[3] >>> 32);
+            if (renderBoneCount > expectedBoneCount || nextLocatorCount > expectedBoneCount
+                || nextTranslucentCount > nextVertexCount) {
+                throw new IllegalStateException("Invalid native ModelState counts");
+            }
+            var nextPoses = new BonePoseView(extractOutput[0], expectedBoneCount);
+            var nextIndices = borrowShortBuffer(extractOutput[1], renderBoneCount);
+            bonePoses = nextPoses;
+            renderBoneIndices = nextIndices;
+            locatorCount = nextLocatorCount;
+            totalVertexCount = nextVertexCount;
+            translucentVertexCount = nextTranslucentCount;
+            valid = true;
+            return true;
+        } finally {
+            if (!valid) {
+                clearResult();
+                nInvalidate(statePtr);
+            }
+            Reference.reachabilityFence(this);
+            Reference.reachabilityFence(bakedModel);
+        }
+    }
+
+    /** Revokes both publications and all outstanding views; native storage capacity may remain allocated. */
     public void invalidate() {
+        clearResult();
+        try {
+            nInvalidate(get());
+        } finally {
+            Reference.reachabilityFence(this);
+        }
+    }
+
+    private void clearResult() {
         bonePoses = null;
         renderBoneIndices = null;
         locatorCount = 0;
@@ -86,15 +165,19 @@ public final class NativeModelState extends NativeObject {
         valid = false;
     }
 
+    /** @return the borrowed pose view, or null when no publication is valid */
     public BonePoseView getBonePoses() {
         return bonePoses;
     }
 
-    /// Direct
+    /**
+     * @return borrowed direct indices, or null when invalid; shorts encode unsigned baked bone indices
+     */
     public ShortBuffer getRenderBoneIndices() {
         return renderBoneIndices;
     }
 
+    /** @return borrowed unsigned bone indices; callers must not mutate this list */
     public ShortList getLocatorBoneIndices() {
         return locatorBoneIndices.subList(0, locatorCount);
     }
@@ -111,25 +194,52 @@ public final class NativeModelState extends NativeObject {
         return valid;
     }
 
-    // 获取需要渲染的所有 bone 在最终 vertex buffer 内的位置
-    // 返回的 View 借用 thread-local carrier；同一线程再次调用本方法后不可继续使用旧 View。
+    /**
+     * <p>
+     * Requires: this state has a valid publication.
+     *
+     * <p>
+     * Ownership: borrows a thread-local carrier. The next call to this method on the same thread, even for another
+     * state, ends the view's lifetime. State invalidation also ends its use.
+     *
+     * @return ranges in vertex units relative to this publication's final vertex buffer
+     * @throws RuntimeException if native range extraction fails
+     */
     public BoneInfoView calculateRenderBoneInfo() {
-        var requiredSize = checkedArraySize(renderBoneIndices.capacity(),
-                BONE_INFO_INT_COUNT, 0);
+        var requiredSize = checkedArraySize(renderBoneIndices.capacity(), BONE_INFO_INT_COUNT, 0);
         var data = getIntBuffer(BONE_INFO_BUFFER, requiredSize);
-        if (!nCalculateRenderBoneInfo(get(), data)) {
+        final boolean success;
+        try {
+            success = nCalculateRenderBoneInfo(get(), data);
+        } finally {
+            Reference.reachabilityFence(this);
+        }
+        if (!success) {
             throw new RuntimeException("Failed to get ModelState bone info");
         }
         return new BoneInfoView(data, renderBoneIndices.capacity());
     }
 
-    // 获取需要渲染的所有 cube 在最终 vertex buffer 内的位置
-    // 返回的 View 仅为借用；同一线程再次调用本方法后不可继续使用旧 View。
+    /**
+     * <p>
+     * Requires: this state has a valid publication.
+     *
+     * <p>
+     * Ownership: borrows a separate thread-local carrier until this method is called again on the same thread, even for
+     * another state. State invalidation also ends its use.
+     *
+     * @return cube ranges in vertex units relative to this publication's final vertex buffer
+     * @throws RuntimeException if native range extraction or result decoding fails
+     */
     public CubeInfoView calculateRenderCubeInfo() {
-        var headerIntCount = checkedArraySize(renderBoneIndices.capacity(),
-                CUBE_INFO_HEADER_INT_COUNT, 0) + 1;
+        var headerIntCount = checkedArraySize(renderBoneIndices.capacity(), CUBE_INFO_HEADER_INT_COUNT, 0) + 1;
         var data = CUBE_INFO_BUFFER.get();
-        var result = nCalculateRenderCubeInfo(get(), data);
+        final int[] result;
+        try {
+            result = nCalculateRenderCubeInfo(get(), data);
+        } finally {
+            Reference.reachabilityFence(this);
+        }
         if (result == null) {
             throw new RuntimeException("Failed to get ModelState cube info");
         }
@@ -137,8 +247,7 @@ public final class NativeModelState extends NativeObject {
             CUBE_INFO_BUFFER.set(result);
         }
 
-        return new CubeInfoView(data, renderBoneIndices.capacity(), result[0],
-                headerIntCount);
+        return new CubeInfoView(result, renderBoneIndices.capacity(), result[0], headerIntCount);
     }
 
     private static int checkedArraySize(int count, int stride, int header) {
@@ -148,8 +257,7 @@ public final class NativeModelState extends NativeObject {
         return Math.addExact(header, Math.multiplyExact(count, stride));
     }
 
-    private static int[] getIntBuffer(ThreadLocal<int[]> buffer,
-                                      int requiredSize) {
+    private static int[] getIntBuffer(ThreadLocal<int[]> buffer, int requiredSize) {
         var data = buffer.get();
         if (data.length < requiredSize) {
             data = new int[requiredSize];
@@ -160,8 +268,7 @@ public final class NativeModelState extends NativeObject {
 
     private static void checkIndex(int index, int count, String name) {
         if (index < 0 || index >= count) {
-            throw new IndexOutOfBoundsException(
-                    name + " index " + index + " out of bounds for " + count);
+            throw new IndexOutOfBoundsException(name + " index " + index + " out of bounds for " + count);
         }
     }
 
@@ -172,7 +279,7 @@ public final class NativeModelState extends NativeObject {
         if (ptr == 0) {
             throw new IllegalStateException("Native buffer pointer is null");
         }
-        return NativeBuffer.borrow(NativeHeapBuffer.nWrap(ptr, size));
+        return NativeBuffer.borrow(org.lwjgl.system.MemoryUtil.memByteBuffer(ptr, size));
     }
 
     private static ShortBuffer borrowShortBuffer(long ptr, int size) {
@@ -182,32 +289,34 @@ public final class NativeModelState extends NativeObject {
         if (ptr == 0) {
             throw new IllegalStateException("Native short buffer pointer is null");
         }
-        return NativeHeapBuffer.nWrap(ptr, size * 2).order(ByteOrder.nativeOrder()).asShortBuffer();
+        return org.lwjgl.system.MemoryUtil.memByteBuffer(ptr, size * 2).order(ByteOrder.nativeOrder()).asShortBuffer();
     }
 
+    /** Revokes all views before releasing this state's handle; consumers must already have finished. */
     @Override
     public void close() {
-        invalidate();
+        clearResult();
         super.close();
     }
 
     private static native long nCreate();
 
-    private static native boolean nExtract(long state, long bakedModel,
-                                           float[] boneAttributes,
-                                           short[] locatorBoneIndices,
-                                           long[] output);
+    private static native void nInvalidate(long state);
+
+    private static native boolean nExtract(long state, long bakedModel, float[] boneAttributes,
+        short[] locatorBoneIndices, long[] output);
+
+    private static native boolean nExtractSubtree(long state, long bakedModel, float[] boneAttributes,
+        short[] locatorBoneIndices, long[] output, int rootIndex);
 
     private static native boolean nCalculateRenderBoneInfo(long state, int[] dst);
 
     private static native int[] nCalculateRenderCubeInfo(long state, int[] dst);
 
-    // 相对于最终 vertex buffer 的 offset；以及根据是否剔除和是否为负尺寸块计算的最大顶点数量。
+    /** Vertex offset and reserved vertex capacity; these are not byte counts or committed consumer counts. */
     public record VertexRange(long vertexOffset, long expectedVertexCount) {
         public static VertexRange unpack(int[] data, int offset) {
-            return new VertexRange(
-                    Integer.toUnsignedLong(data[offset]),
-                    Integer.toUnsignedLong(data[offset + 1]));
+            return new VertexRange(Integer.toUnsignedLong(data[offset]), Integer.toUnsignedLong(data[offset + 1]));
         }
     }
 
@@ -242,8 +351,7 @@ public final class NativeModelState extends NativeObject {
 
         private VertexRange get(int boneIndex, int partitionOffset) {
             checkIndex(boneIndex, boneCount, "bone");
-            return VertexRange.unpack(data,
-                    boneIndex * BONE_INFO_INT_COUNT + partitionOffset);
+            return VertexRange.unpack(data, boneIndex * BONE_INFO_INT_COUNT + partitionOffset);
         }
     }
 
@@ -253,8 +361,7 @@ public final class NativeModelState extends NativeObject {
         private final int cubeCount;
         private final int headerIntCount;
 
-        private CubeInfoView(int[] data, int boneCount, int cubeCount,
-                             int headerIntCount) {
+        private CubeInfoView(int[] data, int boneCount, int cubeCount, int headerIntCount) {
             this.data = data;
             this.boneCount = boneCount;
             this.cubeCount = cubeCount;
@@ -262,8 +369,7 @@ public final class NativeModelState extends NativeObject {
 
             var parsedCubeCount = 0;
             for (var boneIndex = 0; boneIndex < boneCount; ++boneIndex) {
-                parsedCubeCount = Math.addExact(parsedCubeCount,
-                        getBoneCubeCountUnchecked(boneIndex));
+                parsedCubeCount = Math.addExact(parsedCubeCount, getBoneCubeCountUnchecked(boneIndex));
             }
             if (parsedCubeCount != cubeCount) {
                 throw new IllegalStateException("Invalid native cube info");
@@ -306,30 +412,24 @@ public final class NativeModelState extends NativeObject {
             return get(boneIndex, 2, cubeIndex);
         }
 
-        public VertexRange getTranslucentCulling(int boneIndex,
-                                                 int cubeIndex) {
+        public VertexRange getTranslucentCulling(int boneIndex, int cubeIndex) {
             return get(boneIndex, 3, cubeIndex);
         }
 
-        private VertexRange get(int boneIndex, int partition,
-                                int cubeIndex) {
+        private VertexRange get(int boneIndex, int partition, int cubeIndex) {
             checkIndex(boneIndex, boneCount, "bone");
-            var partitionCubeCount =
-                    getPartitionCubeCountInternal(boneIndex, partition);
+            var partitionCubeCount = getPartitionCubeCountInternal(boneIndex, partition);
             checkIndex(cubeIndex, partitionCubeCount, "cube");
 
             var packedCubeIndex = 0;
             for (var index = 0; index < boneIndex; ++index) {
-                packedCubeIndex = Math.addExact(packedCubeIndex,
-                        getBoneCubeCountUnchecked(index));
+                packedCubeIndex = Math.addExact(packedCubeIndex, getBoneCubeCountUnchecked(index));
             }
             for (var index = 0; index < partition; ++index) {
-                packedCubeIndex = Math.addExact(packedCubeIndex,
-                        getPartitionCubeCountInternal(boneIndex, index));
+                packedCubeIndex = Math.addExact(packedCubeIndex, getPartitionCubeCountInternal(boneIndex, index));
             }
             packedCubeIndex = Math.addExact(packedCubeIndex, cubeIndex);
-            return VertexRange.unpack(data,
-                    headerIntCount + packedCubeIndex * CUBE_INFO_INT_COUNT);
+            return VertexRange.unpack(data, headerIntCount + packedCubeIndex * CUBE_INFO_INT_COUNT);
         }
 
         private int getPartitionCubeCount(int boneIndex, int partition) {
@@ -337,22 +437,17 @@ public final class NativeModelState extends NativeObject {
             return getPartitionCubeCountInternal(boneIndex, partition);
         }
 
-        private int getPartitionCubeCountInternal(int boneIndex,
-                                                  int partition) {
+        private int getPartitionCubeCountInternal(int boneIndex, int partition) {
             var headerOffset = boneIndex * CUBE_INFO_HEADER_INT_COUNT + 1;
             var packedCount = data[headerOffset + partition / 2];
-            return partition % 2 == 0 ?
-                    packedCount & 0xffff : packedCount >>> 16;
+            return partition % 2 == 0 ? packedCount & 0xffff : packedCount >>> 16;
         }
 
         private int getBoneCubeCountUnchecked(int boneIndex) {
             return Math.addExact(
-                    Math.addExact(
-                            getPartitionCubeCountInternal(boneIndex, 0),
-                            getPartitionCubeCountInternal(boneIndex, 1)),
-                    Math.addExact(
-                            getPartitionCubeCountInternal(boneIndex, 2),
-                            getPartitionCubeCountInternal(boneIndex, 3)));
+                Math.addExact(getPartitionCubeCountInternal(boneIndex, 0), getPartitionCubeCountInternal(boneIndex, 1)),
+                Math.addExact(getPartitionCubeCountInternal(boneIndex, 2),
+                    getPartitionCubeCountInternal(boneIndex, 3)));
         }
     }
 }

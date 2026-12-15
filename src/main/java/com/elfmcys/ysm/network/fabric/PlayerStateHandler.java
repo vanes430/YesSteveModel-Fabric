@@ -1,345 +1,272 @@
 package com.elfmcys.ysm.network.fabric;
 
-import com.elfmcys.ysm.capability.ModelInfoCapability;
-import com.elfmcys.ysm.capability.ModelInfoCapabilityProvider;
-import com.elfmcys.ysm.capability.ModelInfoSyncAssembler;
-import com.elfmcys.ysm.capability.ModelSelectionService;
-import com.elfmcys.ysm.capability.PlayerAnimatableCapabilityProvider;
+import com.elfmcys.ysm.capability.fabric.EntityCapabilityHolder;
+import com.elfmcys.ysm.capability.*;
 import com.elfmcys.ysm.config.ServerConfig;
-import com.elfmcys.ysm.geckolib3.core.molang.util.StringPool;
-import com.elfmcys.ysm.model.domain.Hash256;
-import com.elfmcys.ysm.network.protocol.ModelReferenceCodec;
-import com.elfmcys.ysm.model.server.ServerModelService;
+import com.elfmcys.ysm.diagnostics.TraceCategory;
+import com.elfmcys.ysm.diagnostics.TraceContext;
+import com.elfmcys.ysm.event.CapabilityEvent;
+import com.elfmcys.ysm.model.domain.PublishedModelId;
+import com.elfmcys.ysm.model.service.ServerModelService;
+import com.elfmcys.ysm.model.service.ServerModelService.SelectionNotice;
+import com.elfmcys.ysm.model.session.server.ServerModelSession;
 import com.elfmcys.ysm.network.NetworkHandler;
-import com.elfmcys.ysm.network.protocol.PlayerStateSection;
-import com.elfmcys.ysm.network.protocol.PlayerStateValidator;
-import com.elfmcys.ysm.proto.network.protocol.v0.CommonV0;
-import com.elfmcys.ysm.proto.network.protocol.v0.PlayerStateV0;
-import it.unimi.dsi.fastutil.ints.Int2FloatOpenHashMap;
-import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap;
-import it.unimi.dsi.fastutil.objects.Object2FloatOpenHashMap;
-import net.minecraft.client.Minecraft;
+import com.elfmcys.ysm.network.protocol.*;
+import com.elfmcys.ysm.proto.network.*;
+import java.util.UUID;
+import java.util.function.Supplier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
+import com.elfmcys.ysm.network.fabric.YsmNetContext;
+import org.jetbrains.annotations.Nullable;
+import us.hebi.quickbuf.ProtoMessage;
 
-import java.util.HashSet;
-import com.elfmcys.ysm.capability.fabric.EntityCapabilityHolder;
+import static com.elfmcys.ysm.network.fabric.ServerGameplayIngress.dropped;
+import static com.elfmcys.ysm.network.fabric.ServerGameplayIngress.enqueue;
 
+/** State admission and publication run in the original player's server owner window. */
 public final class PlayerStateHandler {
-    private static final int MAX_ROAMING_VARIABLES = 64;
-    private static final int MAX_VARIABLE_NAME_BYTES = 32;
-    private static final int MAX_ANIMATION_ID_BYTES = 256;
-    private static final Int2LongOpenHashMap CLIENT_REVISIONS = new Int2LongOpenHashMap();
+    private PlayerStateHandler() {}
 
-    private PlayerStateHandler() {
-    }
-
-    public static PlayerStateV0.PlayerStateUpdate newFull(ServerPlayer player,
-                                                           ModelInfoCapability capability) {
-        return PlayerStateV0.PlayerStateUpdate.newInstance()
-                .setSubject(serverEntityRef(player.getId()))
-                .setRevision(capability.nextStateRevision())
-                .setMode(CommonV0.StateWriteMode.STATE_WRITE_MODE_FULL);
-    }
-
-    public static PlayerStateV0.PlayerStateUpdate newDelta(ServerPlayer player) {
-        var update = PlayerStateV0.PlayerStateUpdate.newInstance()
-                .setSubject(serverEntityRef(player.getId()))
-                .setMode(CommonV0.StateWriteMode.STATE_WRITE_MODE_DELTA);
-//        EntityCapabilityHolder.get(player, ModelInfoCapabilityProvider.MODEL_INFO_CAP)
-//                .ifPresent(capability -> update.setRevision(capability.nextStateRevision()));
-        return update;
-    }
-
-    private static PlayerStateV0.PlayerStateUpdate newDelta(ServerPlayer player,
-                                                             ModelInfoCapability capability) {
-        return PlayerStateV0.PlayerStateUpdate.newInstance()
-                .setSubject(serverEntityRef(player.getId()))
-              //  .setRevision(capability.nextStateRevision())
-                .setMode(CommonV0.StateWriteMode.STATE_WRITE_MODE_DELTA);
-    }
-
-    public static void broadcast(ServerPlayer player, PlayerStateV0.PlayerStateUpdate update) {
-        if (update.getRevision() != 0) {
-            NetworkHandler.broadcastToVisiblePlayersAndSelf(update, player);
-        }
-    }
-
-    public static void handleReport(PlayerStateV0.PlayerStateReport report,
-                                    YsmNetContext context) {
-        var sender = context.sender();
-        if (sender == null) {
+    public static void handleSelectionChange(SelectionChangeProto message, Supplier<YsmNetContext> source) {
+        var context = source.get();
+        if (context.getDirection() == MessageDirection.SERVER_TO_CLIENT) {
+            ClientPlayerStateHandler.selection(message, context);
             return;
         }
-        var stateSession = GameServerPlayerStateSession.active(context.connection()).orElse(null);
-        if (stateSession == null) {
+        var trace = NetworkHandler.receiveTrace(context);
+        var peer = NetworkHandler.serverPeer(context);
+        var sender = context.getSender();
+        if (sender == null || !message.hasSelection()) {
+            dropped(trace, peer, message, "missing-sender-or-selection");
             return;
         }
-        if (!PlayerStateValidator.validReport(report)
-                || !validServerReportHeader(report, sender)) {
-            stateSession.warnRejected(sender, "invalid report structure or subject");
-            return;
-        }
-        if (!stateSession.acceptsProjection(report)) {
-            stateSession.warnRejected(sender, "report contains sections outside the negotiated policy");
-            return;
-        }
-        context.enqueueWork(() -> EntityCapabilityHolder.get(sender, ModelInfoCapabilityProvider.MODEL_INFO_CAP)
-                .ifPresent(capability -> applyReport(sender, capability, stateSession, report)));
-    }
-
-    public static void handleUpdate(PlayerStateV0.PlayerStateUpdate update,
-                                    YsmNetContext context) {
-        if (!PlayerStateValidator.validUpdate(update)) {
-            return;
-        }
-        context.enqueueWork(() -> applyClientUpdate(update));
-    }
-
-    public static void removeClientEntity(int entityId) {
-        CLIENT_REVISIONS.remove(entityId);
-    }
-
-    public static void resetClientState() {
-        CLIENT_REVISIONS.clear();
-    }
-
-    public static boolean sendAuthoritativeFull(ServerPlayer player, boolean broadcast) {
-        var capability = EntityCapabilityHolder.get(player, ModelInfoCapabilityProvider.MODEL_INFO_CAP)
-                .orElse(null);
-        if (capability == null) {
-            return false;
-        }
-        if (broadcast) {
-            capability.getPropertiesTracker().tick(player, false,
-                    ServerConfig.LOW_BANDWIDTH_USAGE.get());
-        }
-        var update = buildAuthoritativeFull(player, capability).orElse(null);
-        if (update == null) {
-            capability.markDirty();
-            return false;
-        }
-        if (broadcast) {
-            capability.clearDirty();
-            NetworkHandler.broadcastToVisiblePlayersAndSelf(update, player);
-        } else {
-            NetworkHandler.sendToClientPlayer(update, player);
-        }
-        return true;
-    }
-
-    private static boolean validServerReportHeader(PlayerStateV0.PlayerStateReport report,
-                                                   ServerPlayer sender) {
-        return report.hasSubject()
-                && !report.getSubject().hasPlayerId()
-                && report.getSubject().getEntityId() == sender.getId()
-                && report.getSequence() != 0;
-    }
-
-    private static void applyReport(ServerPlayer sender, ModelInfoCapability capability,
-                                    GameServerPlayerStateSession stateSession,
-                                    PlayerStateV0.PlayerStateReport report) {
-        var full = report.getMode() == CommonV0.StateWriteMode.STATE_WRITE_MODE_FULL;
-        if (full) {
-            var snapshot = ServerModelService.current().flatMap(ServerModelService::snapshot).orElse(null);
-            if (snapshot == null || ModelSelectionService.resolve(capability, snapshot).isEmpty()) {
-                stateSession.warnRejected(sender, "authoritative model state is temporarily unavailable");
+        enqueue(context, sender, trace, peer, message, session -> {
+            var capability =
+                EntityCapabilityHolder.get(sender, ModelInfoCapabilityProvider.MODEL_INFO_CAP).orElse(null);
+            if (capability == null) {
+                dropped(trace, peer, message, "missing-capability");
                 return;
             }
-        }
-        if (report.hasAnimation() && report.getAnimation().hasAnimationId()
-                && !isAnimationAllowed(capability, report.getAnimation().getAnimationId())) {
-            stateSession.warnRejected(sender, "animation is not available on the selected model");
-            return;
-        }
-        if (report.hasRoaming() && !validRoaming(capability, report.getRoaming())) {
-            stateSession.warnRejected(sender, "roaming state does not match the selected model");
-            return;
-        }
-        var sections = stateSession.policy().stateReportPolicy().requestedSections();
-        if (full && sections.contains(PlayerStateSection.ROAMING)
-                && !report.hasRoaming() && capability.getModelId() == null) {
-            stateSession.warnRejected(sender, "full roaming reset has no authoritative model");
-            return;
-        }
-        if (!stateSession.canAcceptSequence(report.getSequence(), full)) {
-            stateSession.warnRejected(sender, "report sequence is stale or the first report is not FULL");
-            return;
-        }
-
-        PlayerStateV0.AnimationState animation = null;
-        if (sections.contains(PlayerStateSection.ANIMATION)) {
-            if (report.hasAnimation()) {
-                animation = report.getAnimation().hasStopped()
-                        ? PlayerStateV0.AnimationState.newInstance().setStopped(true)
-                        : PlayerStateV0.AnimationState.newInstance()
-                        .setAnimationId(report.getAnimation().getAnimationId());
-            } else if (full) {
-                animation = PlayerStateV0.AnimationState.newInstance().setStopped(true);
-            }
-        }
-
-        Object2FloatOpenHashMap<String> roamingVariables = null;
-        var roamingKey = 0;
-        if (sections.contains(PlayerStateSection.ROAMING) && (report.hasRoaming() || full)) {
-            roamingKey = report.hasRoaming() ? report.getRoaming().getModelKey()
-                    : capability.getModelId().roamingHash();
-            roamingVariables = new Object2FloatOpenHashMap<>(
-                    report.hasRoaming() ? report.getRoaming().getVariables().length() : 0);
-        }
-        if (report.hasRoaming()) {
-            if (roamingVariables == null) {
-                stateSession.warnRejected(sender, "roaming state is outside the negotiated projection");
-                return;
-            }
-            for (var variable : report.getRoaming().getVariables()) {
-                roamingVariables.put(variable.getName(), variable.getValue());
-            }
-        }
-
-        if (animation != null) {
-            capability.applyClientAnimation(animation.hasStopped() ? "" : animation.getAnimationId());
-        }
-        if (roamingVariables != null) {
-            capability.applyClientRoaming(roamingKey, roamingVariables, full);
-        }
-
-        final PlayerStateV0.PlayerStateUpdate update;
-        if (full) {
-            capability.getPropertiesTracker().tick(sender, false,
-                    !sections.contains(PlayerStateSection.ROAMING));
-            update = buildAuthoritativeFull(sender, capability).orElse(null);
-            if (update == null) {
-                capability.markDirty();
-                stateSession.warnRejected(sender, "authoritative FULL state is temporarily unavailable");
-                return;
-            }
-        } else {
-            update = newDelta(sender, capability);
-            if (animation != null) {
-                update.setAnimation(animation);
-            }
-            if (roamingVariables != null) {
-                var roaming = PlayerStateV0.RoamingState.newInstance().setModelKey(roamingKey);
-                roamingVariables.object2FloatEntrySet().fastForEach(entry -> roaming.addVariables(
-                        CommonV0.MolangVariable.newInstance()
-                                .setName(entry.getKey()).setValue(entry.getFloatValue())));
-                update.setRoaming(roaming);
-            }
-        }
-        stateSession.commitSequence(report.getSequence(), full);
-        if (full) {
-            capability.clearDirty();
-        }
-        broadcast(sender, update);
-    }
-
-    private static boolean isAnimationAllowed(ModelInfoCapability capability, String animationId) {
-        if (animationId.isBlank() || animationId.getBytes(java.nio.charset.StandardCharsets.UTF_8).length
-                > MAX_ANIMATION_ID_BYTES || capability.getModelId() == null) {
-            return false;
-        }
-        return ServerModelService.current().flatMap(ServerModelService::snapshot)
-                .flatMap(snapshot -> snapshot.find(capability.getModelId()))
-                .map(model -> {
-                    var settings = model.view().getManifest().getInfo().getSettings();
-                    if (settings.hasExtraAnimation()) {
-                        for (var animation : settings.getExtraAnimation()) {
-                            if (animationId.equals(animation.getKey())) return true;
-                        }
-                    }
-                    if (settings.hasExtraAnimationClassify()) {
-                        for (var classification : settings.getExtraAnimationClassify()) {
-                            if (!classification.hasExtraAnimation()) {
-                                continue;
-                            }
-                            for (var animation : classification.getExtraAnimation()) {
-                                if (animationId.equals(animation.getKey())) return true;
-                            }
-                        }
-                    }
-                    return false;
-                }).orElse(false);
-    }
-
-    private static boolean validRoaming(ModelInfoCapability capability, PlayerStateV0.RoamingState roaming) {
-        if (capability.getModelId() == null || capability.getModelId().roamingHash() != roaming.getModelKey()
-                || roaming.getVariables().length() > MAX_ROAMING_VARIABLES) {
-            return false;
-        }
-        var names = new HashSet<String>();
-        for (var variable : roaming.getVariables()) {
-            if (!Float.isFinite(variable.getValue()) || variable.getName().isBlank()
-                    || variable.getName().getBytes(java.nio.charset.StandardCharsets.UTF_8).length
-                    > MAX_VARIABLE_NAME_BYTES || !names.add(variable.getName())) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static void applyClientUpdate(PlayerStateV0.PlayerStateUpdate update) {
-        var entityId = update.getSubject().getEntityId();
-        var level = Minecraft.getInstance().level;
-        if (level == null || !(level.getEntity(entityId) instanceof Player player)) {
-            return;
-        }
-        if (CLIENT_REVISIONS.containsKey(entityId)
-                && Long.compareUnsigned(update.getRevision(), CLIENT_REVISIONS.get(entityId)) <= 0) {
-            return;
-        }
-        EntityCapabilityHolder.get(player, PlayerAnimatableCapabilityProvider.CAP).ifPresent(capability -> {
-            var full = update.getMode() == CommonV0.StateWriteMode.STATE_WRITE_MODE_FULL;
-            if (full) {
-                capability.getStateTracker().reset();
-            }
-            if (update.hasModel()) {
-                var model = update.getModel();
-                Hash256 hash = ModelReferenceCodec.read(model.getModel());
-                capability.updateModelAndTexture(hash, model.getTextureId());
-                capability.setDisabled(model.getDisabled());
-            }
-            capability.getStateTracker().updateProtocolState(
-                    update.hasGameplay() ? update.getGameplay() : null,
-                    update.hasEffects() ? update.getEffects() : null,
-                    full);
-            if (update.hasAnimation()) {
-                if (update.getAnimation().hasStopped()) {
-                    capability.stopExtraAnimation();
-                } else {
-                    capability.playExtraAnimation(update.getAnimation().getAnimationId());
-                }
-            } else if (full) {
-                capability.stopExtraAnimation();
-            }
-            if (update.hasRoaming()) {
-                var values = new Int2FloatOpenHashMap(update.getRoaming().getVariables().length());
-                for (var variable : update.getRoaming().getVariables()) {
-                    values.put(StringPool.computeIfAbsent(variable.getName()), variable.getValue());
-                }
-                if (full) {
-                    capability.resetRoamingVars(update.getRoaming().getModelKey(), values);
-                } else {
-                    capability.updateRemoteRoamingVars(update.getRoaming().getModelKey(), values);
-                }
-            }
-            CLIENT_REVISIONS.put(entityId, update.getRevision());
-            if (full && player == Minecraft.getInstance().player) {
-                var modelHash = ModelReferenceCodec.read(update.getModel().getModel());
-                ClientProtocolGateway.acceptAuthoritativeFull(modelHash,
-                        update.hasRoaming() ? update.getRoaming().getModelKey() : null);
+            boolean committed = receiveSelection(sender.getId(), ServerPlayerBinding.instanceId(sender), session,
+                capability, message, ServerConfig.CAN_SWITCH_MODEL.get(), trace, peer);
+            if (committed) {
+                var notice =
+                    capability.selection().intentId() == 0 ? SelectionNotice.ASSIGNMENT : SelectionNotice.PRODUCER;
+                ServerModelService.instance().publishPlayerSelection(sender, capability, notice);
+                if (!message.directiveResponse() && notice == SelectionNotice.PRODUCER && sender.getVehicle() != null
+                    && sender.getVehicle().getFirstPassenger() == sender)
+                    CapabilityEvent.onVehicleSetModel(sender.getVehicle(), sender);
             }
         });
     }
 
-    private static java.util.Optional<PlayerStateV0.PlayerStateUpdate> buildAuthoritativeFull(
-            ServerPlayer player, ModelInfoCapability capability) {
-        return ServerModelService.current().flatMap(ServerModelService::snapshot)
-                .flatMap(snapshot -> ModelInfoSyncAssembler.build(
-                        player, capability, snapshot));
+    static boolean receiveSelection(int entityId, long playerInstanceId, ServerModelSession session,
+        ModelInfoCapability capability, SelectionChangeProto message, boolean canSwitch) {
+        return receiveSelection(entityId, playerInstanceId, session, capability, message, canSwitch, null, null);
     }
 
-    private static CommonV0.EntityRef serverEntityRef(int entityId) {
-        return CommonV0.EntityRef.newInstance().setEntityId(entityId);
+    private static boolean receiveSelection(int entityId, long playerInstanceId, ServerModelSession session,
+        ModelInfoCapability capability, SelectionChangeProto message, boolean canSwitch, @Nullable TraceContext trace,
+        @Nullable UUID peer) {
+        if (message.hasObservedSelectionIntentId()) {
+            dropped(trace, peer, message, "server-selection-order");
+            return false;
+        }
+        if (playerInstanceId <= 0 || message.playerInstanceId().orElse(0) != playerInstanceId) {
+            dropped(trace, peer, message, "retired-player-instance");
+            return false;
+        }
+        final CommittedSelection next;
+        try {
+            next = SelectionCodec.read(message.selectionUnsafe(), session);
+        } catch (IllegalArgumentException invalid) {
+            dropped(trace, peer, message, "invalid-selection");
+            return false;
+        }
+        if (message.selectionUnsafe().entityId() != entityId || !session.observeSelectionRequest(next.intentId())) {
+            dropped(trace, peer, message, "subject-or-intent");
+            return false;
+        }
+        var response = message.directiveResponse();
+        var previous = capability.selection();
+        if (response && (previous == null || !previous.model().equals(next.model())
+            || !previous.texture().equals(next.texture()))) {
+            dropped(trace, peer, message, "directive-target");
+            return false;
+        }
+        boolean allowed = response || canSwitch || next.model().isIntrinsicDefault();
+        var decision =
+            allowed ? session.validateSelection(next.selection()) : ServerModelSession.SelectionResult.INVALID_REQUEST;
+        if (decision == ServerModelSession.SelectionResult.ACCEPTED) {
+            var location =
+                response ? capability.selectionLocation() : next.model() instanceof PublishedModelId.Model model
+                    ? session.authority().catalog().byModelId().get(model.hash()).location() : null;
+            capability.commitSelection(next, location);
+        } else if (response) {
+            dropped(trace, peer, message, "directive-" + decision.name());
+            return false;
+        } else {
+            capability.forceIntrinsicDefault();
+        }
+        if (trace != null && trace.enabled(TraceCategory.ENTITY)) {
+            var result = decision == ServerModelSession.SelectionResult.ACCEPTED ? "committed" : "default";
+            trace.info(TraceCategory.ENTITY,
+                "server-selection subject=" + entityId + " model=" + next.model() + " intent=" + next.intentId()
+                    + " result=" + result + " reason=" + (allowed ? decision.name() : "switch-disabled"));
+        }
+        return true;
     }
+
+    public static void handleSelectionState(SelectionStateSyncProto message, Supplier<YsmNetContext> source) {
+        var context = source.get();
+        if (context.getDirection() == MessageDirection.SERVER_TO_CLIENT) {
+            ClientPlayerStateHandler.selectionState(message, context);
+            return;
+        }
+        var trace = NetworkHandler.receiveTrace(context);
+        var peer = NetworkHandler.serverPeer(context);
+        if (!PlayerStateValidator.validSyncShape(message)) {
+            dropped(trace, peer, message, "invalid-sync");
+            return;
+        }
+        var sender = context.getSender();
+        if (sender == null || message.entityId() != sender.getId() || message.intentId() <= 0) {
+            dropped(trace, peer, message, "subject-or-intent");
+            return;
+        }
+        enqueue(context, sender, trace, peer, message, session -> {
+            var capability =
+                EntityCapabilityHolder.get(sender, ModelInfoCapabilityProvider.MODEL_INFO_CAP).orElse(null);
+            var selection = capability == null ? null : capability.selection();
+            if (selection == null || !selection.accepts(session, message.intentId())) {
+                dropped(trace, peer, message, "selection-or-session");
+                return;
+            }
+            if (acceptSelectionState(selection, session, message, ServerConfig.CAN_SWITCH_MODEL.get(), trace, peer))
+                broadcast(sender, message);
+        });
+    }
+
+    static boolean acceptSelectionState(CommittedSelection selection, ServerModelSession session,
+        SelectionStateSyncProto message, boolean canSwitch, @Nullable TraceContext trace, @Nullable UUID peer) {
+        if (!message.hasState())
+            return true;
+        var state = message.state();
+        if (state.hasRoaming() && !session.syncRoaming()) {
+            dropped(trace, peer, message, "roaming-disabled");
+            return false;
+        }
+        if (!canSwitch && !selection.model().isIntrinsicDefault() && state.hasTextureId()
+            && !selection.texture().equals(state.textureIdUnsafe())) {
+            dropped(trace, peer, message, "switch-disabled");
+            return false;
+        }
+        try {
+            SelectionCodec.apply(selection, state);
+            return true;
+        } catch (IllegalArgumentException invalid) {
+            dropped(trace, peer, message, "invalid-state");
+            return false;
+        }
+    }
+
+    public static void handleEntityState(EntityStateSyncProto message, Supplier<YsmNetContext> source) {
+        var context = source.get();
+        if (context.getDirection() == MessageDirection.SERVER_TO_CLIENT)
+            ClientPlayerStateHandler.entityState(message, context);
+        else
+            dropped(NetworkHandler.receiveTrace(context), NetworkHandler.serverPeer(context), message,
+                "server-authority");
+        // Every field currently belongs to the game server; splitting packets grants no new C2S authority.
+    }
+
+    public static void handleTrack(EntityTrackProto message, Supplier<YsmNetContext> source) {
+        ClientPlayerStateHandler.track(message, source.get());
+    }
+
+    public static void handleFlags(PlayerFlagsProto message, Supplier<YsmNetContext> source) {
+        ClientPlayerStateHandler.flags(message, source.get());
+    }
+
+    public static void handleServerFlags(ServerFlagsProto message, Supplier<YsmNetContext> source) {
+        ClientPlayerStateHandler.serverFlags(message, source.get());
+    }
+
+    public static void handleDirective(SelectionDirectiveProto message, Supplier<YsmNetContext> source) {
+        ClientPlayerStateHandler.directive(message, source.get());
+    }
+
+    public static EntityStateSyncProto.Builder newDelta(int entityId) {
+        return EntityStateSyncProto.newBuilder().setEntityId(entityId);
+    }
+
+    public static void broadcast(ServerPlayer subject, ProtoMessage<?> message) {
+        ServerModelService.current().ifPresent(service -> service.sendTrackedState(subject, message));
+    }
+
+    public static void send(ProtoMessage<?> message, Player observer) {
+        if (!(observer instanceof ServerPlayer player))
+            return;
+        ServerModelService.current().ifPresent(service -> service.sendState(player, message));
+    }
+
+    public static boolean publishSelection(ServerPlayer player) {
+        var capability = EntityCapabilityHolder.get(player, ModelInfoCapabilityProvider.MODEL_INFO_CAP).orElse(null);
+        if (capability == null || capability.selection() == null)
+            return false;
+        var service = ServerModelService.current().orElse(null);
+        if (service != null)
+            service.publishPlayerSelection(player, capability, SelectionNotice.OBSERVERS);
+        return true;
+    }
+
+    public static SelectionChangeProto committedUpdate(int entityId, ModelInfoCapability capability) {
+        capability.consumeDirty();
+        return SelectionChangeProto.newBuilder().setSelection(SelectionCodec.write(entityId, capability.selection()))
+            .build();
+    }
+
+    public static SelectionChangeProto forcedDefault(SelectionChangeProto appearance, long playerInstanceId,
+        long observedSelectionIntentId) {
+        return SelectionChangeProto.newBuilder().setSelection(appearance.selectionUnsafe())
+            .setPlayerInstanceId(playerInstanceId).setObservedSelectionIntentId(observedSelectionIntentId).build();
+    }
+
+    public static EntityStateSyncProto entityInitial(ServerPlayer player) {
+        return EntityStateSyncProto.newBuilder().setEntityId(player.getId()).setState(java.util.Objects
+            .requireNonNull(EntityCapabilityHolder.get(player, ModelInfoCapabilityProvider.MODEL_INFO_CAP).orElse(null))
+            .getPropertiesTracker().snapshot(player)).build();
+    }
+
+    public static void sendEntityInitial(ServerPlayer player) {
+        send(entityInitial(player), player);
+    }
+
+    public static PlayerFlagsProto flags(ServerPlayer player) {
+        var capability = EntityCapabilityHolder.get(player, ModelInfoCapabilityProvider.MODEL_INFO_CAP).orElse(null);
+        return PlayerFlagsProto.newBuilder().setEntityId(player.getId())
+            .setState(
+                PlayerFlagsStateProto.newBuilder().setDisabled(capability != null && capability.isDisabled()).build())
+            .build();
+    }
+
+    public static ServerFlagsProto serverFlags() {
+        return ServerFlagsProto.newBuilder().setCanSwitchModel(ServerConfig.CAN_SWITCH_MODEL.get()).build();
+    }
+
+    public static void sendFlags(ServerPlayer subject, Player observer) {
+        send(flags(subject), observer);
+    }
+
+    public static void broadcastFlags(ServerPlayer subject) {
+        broadcast(subject, flags(subject));
+    }
+
+    public static SelectionDirectiveProto directive(PublishedModelId model, String texture, long playerInstanceId,
+        long observedSelectionIntentId) {
+        return SelectionDirectiveProto.newBuilder().setModel(ModelReferenceCodec.create(model)).setTextureId(texture)
+            .setPlayerInstanceId(playerInstanceId).setObservedSelectionIntentId(observedSelectionIntentId).build();
+    }
+
 }

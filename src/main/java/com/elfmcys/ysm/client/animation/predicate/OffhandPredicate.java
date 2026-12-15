@@ -7,7 +7,6 @@ import com.elfmcys.ysm.client.entity.IPreviewEntity;
 import com.elfmcys.ysm.geckolib3.core.PlayState;
 import com.elfmcys.ysm.geckolib3.core.builder.LoopType;
 import com.elfmcys.ysm.geckolib3.core.event.predicate.AnimationEvent;
-import com.elfmcys.ysm.molang.runtime.ExpressionEvaluator;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.CrossbowItem;
@@ -19,7 +18,7 @@ import static com.elfmcys.ysm.client.animation.predicate.IAnimationPredicate.pla
 
 public class OffhandPredicate implements IAnimationPredicate<CustomHumanoidEntity<?>> {
     @Override
-    public PlayState test(AnimationEvent<CustomHumanoidEntity<?>> event, ExpressionEvaluator<?> evaluator) {
+    public PlayState test(AnimationEvent<CustomHumanoidEntity<?>> event) {
         LivingEntity entity = event.getAnimatableEntity().getEntity();
         if (entity == null || event.getAnimatableEntity() instanceof IPreviewEntity) {
             return PlayState.STOP;
@@ -29,11 +28,9 @@ public class OffhandPredicate implements IAnimationPredicate<CustomHumanoidEntit
             return PlayState.PAUSE;
         }
 
-        int formatVer = event.getAnimatableEntity().getModelRenderTarget().info().formatVer();
-
         ItemStack offhandItem = entity.getItemInHand(InteractionHand.OFF_HAND);
         if (offhandItem.is(Items.CROSSBOW) && CrossbowItem.isCharged(offhandItem)) {
-            return playCompatAnimation(event, "hold_offhand:charged_crossbow", LoopType.LOOP, formatVer);
+            return playCompatAnimation(event, "hold_offhand:charged_crossbow", LoopType.LOOP);
         }
 
         var tracker = event.getAnimatableEntity().getStateTracker();
@@ -46,7 +43,7 @@ public class OffhandPredicate implements IAnimationPredicate<CustomHumanoidEntit
         if (conditionalHold != null) {
             String name = conditionalHold.doTest(entity, InteractionHand.OFF_HAND);
             if (StringUtils.isNoneBlank(name)) {
-                return playCompatAnimation(event, name, LoopType.LOOP, formatVer);
+                return playCompatAnimation(event, name, LoopType.LOOP);
             }
         }
 

@@ -1,13 +1,10 @@
 /*
- * Copyright (c) 2020.
- * Author: Bernie G. (Gecko)
+ * Copyright (c) 2020. Author: Bernie G. (Gecko)
  */
 
 package com.elfmcys.ysm.geckolib3.core.keyframe.point;
 
-import com.elfmcys.ysm.geckolib3.core.molang.context.AnimationContext;
-import com.elfmcys.ysm.geckolib3.core.molang.context.MolangContext;
-import com.elfmcys.ysm.molang.runtime.ExpressionEvaluator;
+import com.elfmcys.ysm.expression.aot.EntityExpressionRuntime;
 import org.joml.Vector3f;
 
 public abstract class AnimationPoint {
@@ -19,26 +16,27 @@ public abstract class AnimationPoint {
      * 当前关键帧总长度
      */
     public final float totalTick;
-    /**
-     * 与动画相关的 molang 上下文
-     */
-    private final AnimationContext context;
-
     public Vector3f lastLerpResult;
 
-    public AnimationPoint(float currentTick, float totalTick, AnimationContext context) {
+    public AnimationPoint(float currentTick, float totalTick) {
         this.currentTick = currentTick;
         this.totalTick = totalTick;
-        this.context = context;
     }
 
     public float getPercentCompleted() {
         return totalTick == 0 ? 1 : (currentTick / totalTick);
     }
 
-    protected void setupAnimationContext(ExpressionEvaluator<MolangContext<?>> evaluator) {
-        evaluator.entity().setAnimationContext(context);
-    }
+    public abstract Vector3f getLerpPoint(EntityExpressionRuntime.Evaluation evaluation, Vector3f dest);
 
-    public abstract Vector3f getLerpPoint(ExpressionEvaluator<MolangContext<?>> evaluator);
+    protected final Vector3f remember(EntityExpressionRuntime.Evaluation evaluation, Vector3f value) {
+        if (!evaluation.recordsAnimationHistory())
+            return value;
+        // Transitions on the main timeline need a snapshot independent of the caller's scratch buffer.
+        if (lastLerpResult == null)
+            lastLerpResult = new Vector3f(value);
+        else
+            lastLerpResult.set(value);
+        return value;
+    }
 }

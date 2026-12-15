@@ -10,16 +10,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 public final class ModelIdUtil {
-    private static final Set<String> KNOWN_EXT = Sets.newHashSet(
-            ".zip",
-            ".7z",
-            ".ysm",
-            ".mxc"
-    );
-
-    public static int getModelHashShort(String modelHash) {
-        return Integer.parseUnsignedInt(modelHash.substring(0, 8), 16);
-    }
+    private static final Set<String> KNOWN_EXT = Sets.newHashSet(".zip", ".7z", ".ysm", ".mxc");
 
     /**
      * "dir1/dir2/id" -> {"id", "dir1/dir2/"}
@@ -74,9 +65,10 @@ public final class ModelIdUtil {
                 if (tagId == null) {
                     continue;
                 }
-                var tagKey = net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ENTITY_TYPE, tagId);
-                BuiltInRegistries.ENTITY_TYPE.get(tagKey).ifPresent(named -> named.forEach(type ->
-                        set.add(type.unwrapKey().orElseThrow().identifier())));
+                var tagKey =
+                    net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ENTITY_TYPE, tagId);
+                BuiltInRegistries.ENTITY_TYPE.get(tagKey)
+                    .ifPresent(named -> named.forEach(type -> set.add(type.unwrapKey().orElseThrow().identifier())));
             } else {
                 var entityId = Identifier.tryParse(match);
                 if (entityId == null) {

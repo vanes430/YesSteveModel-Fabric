@@ -1,5 +1,7 @@
 package com.elfmcys.ysm;
 
+import com.elfmcys.ysm.api.internal.event.ExtensionEventHandlerLoader;
+import com.elfmcys.ysm.client.event.ClientCommandHandler;
 import com.elfmcys.ysm.client.event.ClientLoggedEvent;
 import com.elfmcys.ysm.client.event.ClientSetupEvent;
 import com.elfmcys.ysm.client.event.ClientTickEvent;
@@ -22,7 +24,6 @@ import com.elfmcys.ysm.model.ModelRuntime;
 import com.elfmcys.ysm.network.NetworkHandler;
 import com.elfmcys.ysm.util.NativeLibUtil;
 import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.api.EnvType;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
 import org.apache.logging.log4j.LogManager;
@@ -45,12 +46,13 @@ public class YesSteveModel implements ModInitializer, ClientModInitializer {
         }
         if (!NativeLibUtil.isAvailable()) {
             LOGGER.error("YSM native library unavailable, mod features are disabled");
-        } else {
-            ModelRuntime.initialize();
+            return;
         }
+        ModelRuntime.initialize();
+        com.elfmcys.ysm.command.CommandArguments.init();
+        ExtensionEventHandlerLoader.attach();
 
         NetworkHandler.init();
-
         ModSounds.init();
         CapabilityEvent.register();
         LoginEvent.register();
@@ -65,6 +67,7 @@ public class YesSteveModel implements ModInitializer, ClientModInitializer {
         NetworkHandler.initClient();
 
         ClientLoggedEvent.register();
+        ClientCommandHandler.register();
         ClientTickEvent.register();
         EntityLoadEvent.register();
         PlayerMoveEvent.register();
@@ -75,6 +78,10 @@ public class YesSteveModel implements ModInitializer, ClientModInitializer {
         ClientSetupEvent.registerKeyMappings();
         ClientSetupEvent.registerGuiOverlays();
         ClientSetupEvent.onClientSetup();
+    }
+
+    public static void registerEventHandler(Object handler) {
+        YsmEventBus.registerHandler(handler);
     }
 
     public static boolean postEvent(YsmEvent event) {

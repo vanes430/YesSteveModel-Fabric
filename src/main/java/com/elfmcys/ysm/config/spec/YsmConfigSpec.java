@@ -21,8 +21,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Fabric 侧轻量配置框架，API 形态对齐 ForgeConfigSpec 以最小化调用点改动。
- * 存储为 JSON 文件（config 目录下），注释仅保留在代码中。
+ * Fabric 侧轻量配置框架，API 形态对齐 ForgeConfigSpec 以最小化调用点改动。 存储为 JSON 文件（config 目录下），注释仅保留在代码中。
  */
 public final class YsmConfigSpec {
     private static final Logger LOGGER = LogManager.getLogger("ysm/config");
@@ -73,7 +72,7 @@ public final class YsmConfigSpec {
         @SuppressWarnings("unchecked")
         void read(JsonObject root, String dottedPath) {
             JsonElement leaf = lookup(root, dottedPath);
-            ((ConfigValue<Object>) value).set(parse(leaf, value));
+            ((ConfigValue<Object>)value).set(parse(leaf, value));
         }
 
         void write(JsonObject root, String dottedPath) {
@@ -122,7 +121,7 @@ public final class YsmConfigSpec {
                     }
                     String name = leaf.getAsString();
                     for (Object constant : def.getClass().getEnumConstants()) {
-                        if (((Enum) constant).name().equalsIgnoreCase(name)) {
+                        if (((Enum)constant).name().equalsIgnoreCase(name)) {
                             return constant;
                         }
                     }

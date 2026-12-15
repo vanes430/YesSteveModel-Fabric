@@ -2,7 +2,7 @@ package com.elfmcys.ysm.geckolib3.util;
 
 import java.util.List;
 
-public class OrderedSegmentSearcher<T> {
+public class OrderedSegmentSearcher<T> implements SegmentCursor<T> {
     private final List<T> segments;
     private final float leftBound;
     private final float rightBound;
@@ -26,6 +26,7 @@ public class OrderedSegmentSearcher<T> {
         }
     }
 
+    @Override
     public T search(final float point) {
         if (segments.size() == 1) {
             return segments.get(0);
@@ -65,7 +66,7 @@ public class OrderedSegmentSearcher<T> {
         }
 
         float left = currentRight;
-        for (int index = currentIndex + 1; ; ++index) {
+        for (int index = currentIndex + 1;; ++index) {
             var segment = segments.get(index);
             var right = rightBoundGetter.apply(segment);
             if (left > right) {

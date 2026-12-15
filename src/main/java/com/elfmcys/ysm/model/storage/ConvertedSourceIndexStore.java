@@ -1,230 +1,171 @@
 package com.elfmcys.ysm.model.storage;
 
-import com.elfmcys.ysm.model.catalog.CatalogRootIdentity;
-import com.elfmcys.ysm.model.catalog.CatalogRootKind;
-import com.elfmcys.ysm.model.catalog.ModelSourceKey;
-import com.elfmcys.ysm.model.catalog.ModelSourceKind;
-import com.elfmcys.ysm.model.catalog.SourceStamp;
-import com.elfmcys.ysm.model.domain.Hash256;
-import com.elfmcys.ysm.model.domain.ModelPath;
-
-import java.io.BufferedOutputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.ByteArrayInputStream;
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
+import com.elfmcys.ysm.natives.storage.NativeCacheCatalog;
+import com.elfmcys.ysm.natives.storage.CacheStorageTypes.*;
+import com.elfmcys.ysm.natives.storage.StorageResult;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
-/** Profile-scoped persistent source-to-object hints. */
+/** Scope source facts and converted ownership. The root gate orders mutations with retention and deletion. */
 public final class ConvertedSourceIndexStore {
-    private static final int MAGIC = 0x59534D49;
-    private static final int VERSION = 1;
-
-    private final SharedCachePaths paths;
+    private final ConvertedScope scope;
     private final AtomicSharedCache cache;
-    private final ConversionProfileId profile;
-    private final ConvertedCacheLifecycle lifecycle;
+    private final CacheDatabase<NativeCacheCatalog> index;
+    private final String key;
 
-    public ConvertedSourceIndexStore(SharedCachePaths paths, AtomicSharedCache cache,
-                                     ConversionProfileId profile) {
-        this(paths, cache, profile, null);
+    public ConvertedSourceIndexStore(ConvertedScope scope, AtomicSharedCache cache) {
+        this.scope = Objects.requireNonNull(scope);
+        this.cache = Objects.requireNonNull(cache);
+        index = cache.catalog();
+        key = java.util.Base64.getEncoder().encodeToString(
+            scope.dataIdentity().getBytes(java.nio.charset.StandardCharsets.UTF_8)) + ":" + scope.version()
+            + ":directory-inline-6:" + com.elfmcys.ysm.format.schema.model.ModelFileConstant.CURRENT_VERSION;
     }
 
-    public ConvertedSourceIndexStore(SharedCachePaths paths, AtomicSharedCache cache,
-                                     ConversionProfileId profile,
-                                     ConvertedCacheLifecycle lifecycle) {
-        this.paths = Objects.requireNonNull(paths, "paths");
-        this.cache = Objects.requireNonNull(cache, "cache");
-        this.profile = Objects.requireNonNull(profile, "profile");
-        this.lifecycle = lifecycle;
+    public ConvertedScope scope() {
+        return scope;
     }
 
-    public Optional<ConvertedSourceIndex> read(ModelSourceKey key) throws IOException {
-        requireShared();
-        var path = path(key);
-        if (!Files.isRegularFile(path)) {
+    public Path root() {
+        return cache.root();
+    }
+
+    public String cacheVersion() {
+        return scope.version();
+    }
+
+    public String key() {
+        return key;
+    }
+
+    public Optional<ConvertedSourceIndex> find(String source) throws IOException {
+        var canonical = ConvertedSourceIndex.normalizeRawRelativePath(source);
+        return cache.coordinator().acquire(() -> {
+            var result = StorageIndex.require(index.read((db, token) -> db.lookupSource(key, canonical, token)));
+            for (var value : result.rows()) {
+                if (value.converted().isEmpty())
+                    continue;
+                var entry = entry(value);
+                cache.coordinator().retainUnderAccess(Pool.CONVERTED, entry.location());
+                return Optional.of(entry);
+            }
             return Optional.empty();
-        }
+        });
+    }
+
+    private ConvertedSourceIndex entry(Source value) {
+        var object = value.converted().orElseThrow();
+        return new ConvertedSourceIndex(value.identity(), value.source(), object.cacheVersion(), object.location(),
+            cache.path(Pool.CONVERTED, object.location().fileId()), value.observation(), value.metadata());
+    }
+
+    public Map<String, ConvertedSourceIndex> read() throws IOException {
+        return cache.coordinator().acquire(() -> {
+            var entries = new LinkedHashMap<String, ConvertedSourceIndex>();
+            var after = "";
+            while (true) {
+                var cursor = after;
+                var result = StorageIndex.require(index.read((db, token) -> db.pageSources(key, cursor, token)));
+                if (result.rows().isEmpty())
+                    return Map.copyOf(entries);
+                for (var value : result.rows()) {
+                    if (value.converted().isPresent())
+                        entries.put(value.source(), entry(value));
+                    after = value.source();
+                }
+            }
+        });
+    }
+
+    /** Publishes only this completed production. An instance collision is an explicit invariant failure. */
+    public ConvertedSourceIndex publish(ConvertedSourceIndex value) throws IOException {
+        if (!value.cacheVersion().equals(scope.version())
+            || !value.file().equals(cache.path(Pool.CONVERTED, value.location().fileId())))
+            throw new IllegalArgumentException("Converted publication does not belong to this schema and pool");
+        return cache.coordinator().acquire(() -> {
+            cache.coordinator().retainUnderAccess(Pool.CONVERTED, value.location());
+            var object = new Converted(value.location(), key, value.cacheVersion(), value.identity(), true);
+            var source = new Source(value.rawRelativePath(), value.identity(), Optional.of(object), value.observation(),
+                value.metadata());
+            var result = StorageIndex.require(index.execute((db, token) -> db.publishSource(key, source, token)));
+            if (!result.committed())
+                throw new IOException("Converted publication was rejected: " + result);
+            return value;
+        });
+    }
+
+    public java.util.concurrent.CompletionStage<StorageResult<Void>> revokeAsync(Location location) {
         try {
-            var value = readFile(path);
-            return value.profile().equals(profile) && value.sourceKey().equals(key)
-                    ? Optional.of(value) : Optional.empty();
-        } catch (MalformedIndexException | IllegalArgumentException invalid) {
-            return Optional.empty();
+            return cache.coordinator().acquire(() -> index.submit((db, token) -> db.revokeConverted(location, token)));
+        } catch (IOException failure) {
+            return java.util.concurrent.CompletableFuture.failedFuture(failure);
         }
     }
 
-    public void write(ConvertedSourceIndex value) throws IOException {
-        requireShared();
-        if (!value.profile().equals(profile)) {
-            throw new IllegalArgumentException("Converted source index profile mismatch");
-        }
-        var path = path(value.sourceKey());
-        var key = profile + "/" + keyDigest(value.sourceKey());
-        cache.materialize("converted-index", key, path,
-                candidate -> {
-                    try {
-                        return value.equals(readFile(candidate));
-                    } catch (MalformedIndexException invalid) {
-                        return false;
-                    }
-                },
-                candidate -> writeFile(candidate, value));
-    }
-
-    public void delete(ModelSourceKey key) throws IOException {
-        requireShared();
-        var path = cache.checkedTarget(path(key));
-        cache.withKeyLock("converted-index", profile + "/" + keyDigest(key), () -> {
-            Files.deleteIfExists(path);
+    public void revoke(Location location) throws IOException {
+        cache.coordinator().acquire(() -> {
+            var result = index.execute((db, token) -> db.revokeConverted(location, token));
+            if (result.outcome() != StorageResult.Outcome.REJECTED || result.failure() != StorageResult.Failure.NONE)
+                StorageIndex.require(result);
             return null;
         });
     }
 
-    public Path path(ModelSourceKey key) {
-        return paths.convertedIndex(profile).resolve(key.root().rootKind().namespace())
-                .resolve(keyDigest(key) + ".idx");
+    public void replace(Collection<ConvertedSourceIndex> retained) throws IOException {
+        replaceScopes(Set.of("custom", "auth", "builtin"), retained);
     }
 
-    Optional<ConvertedSourceIndex> readPath(Path path) throws IOException {
-        try {
-            var value = readFile(path);
-            return value.profile().equals(profile) ? Optional.of(value) : Optional.empty();
-        } catch (MalformedIndexException | IllegalArgumentException invalid) {
-            return Optional.empty();
-        }
+    public void replaceScopes(Set<String> namespaces, Collection<ConvertedSourceIndex> retained) throws IOException {
+        var references = new LinkedHashMap<String, com.elfmcys.ysm.model.domain.ModelFileIdentity>();
+        retained.forEach(value -> references.put(value.rawRelativePath(), value.identity()));
+        replaceScopes(namespaces, retained, references);
     }
 
-    private ConvertedSourceIndex readFile(Path path) throws IOException {
-        var bytes = Files.readAllBytes(path);
-        try (var input = new DataInputStream(new ByteArrayInputStream(bytes))) {
-            if (input.readInt() != MAGIC || input.readInt() != VERSION) {
-                throw new IOException("Unsupported converted source index");
+    /** Reconciles only fully observed namespaces; other scopes and incomplete roots retain their source facts. */
+    public void replaceScopes(Set<String> namespaces, Collection<ConvertedSourceIndex> retained,
+        Map<String, com.elfmcys.ysm.model.domain.ModelFileIdentity> references) throws IOException {
+        cache.coordinator().acquire(() -> {
+            var converted = retained.stream().map(ConvertedSourceIndex::rawRelativePath)
+                .collect(java.util.stream.Collectors.toSet());
+            var batch = new ArrayList<SourceReference>(StorageResult.MAXIMUM_ROWS);
+            for (var reference : references.entrySet()) {
+                if (converted.contains(reference.getKey()))
+                    continue;
+                batch.add(new SourceReference(reference.getKey(), reference.getValue()));
+                if (batch.size() == StorageResult.MAXIMUM_ROWS) {
+                    StorageIndex.require(index.execute((db, token) -> db.publishSourceReferences(key, batch, token)));
+                    batch.clear();
+                }
             }
-            var storedProfile = new byte[Hash256.SIZE];
-            input.readFully(storedProfile);
-            var rootKind = CatalogRootKind.values()[input.readUnsignedByte()];
-            var root = new CatalogRootIdentity(rootKind, Path.of(readString(input)),
-                    readString(input));
-            var sourceKind = ModelSourceKind.values()[input.readUnsignedByte()];
-            var sourceKey = new ModelSourceKey(root, new ModelPath(readString(input)), sourceKind);
-            var stamp = readStamp(input);
-            var modelHash = new byte[Hash256.SIZE];
-            var descriptorHash = new byte[Hash256.SIZE];
-            input.readFully(modelHash);
-            input.readFully(descriptorHash);
-            if (input.read() != -1) {
-                throw new IOException("Trailing converted source index data");
+            if (!batch.isEmpty())
+                StorageIndex.require(index.execute((db, token) -> db.publishSourceReferences(key, batch, token)));
+            var obsolete = new java.util.ArrayList<String>();
+            var after = "";
+            while (true) {
+                var cursor = after;
+                var rows = StorageIndex.require(index.read((db, token) -> db.pageSources(key, cursor, token))).rows();
+                if (rows.isEmpty())
+                    break;
+                for (var value : rows) {
+                    var source = value.source();
+                    if (namespaces.contains(source.substring(0, source.indexOf('/')))
+                        && !references.containsKey(source))
+                        obsolete.add(source);
+                    after = source;
+                }
             }
-            return new ConvertedSourceIndex(sourceKey, stamp,
-                    new ConversionProfileId(new Hash256(storedProfile)),
-                    new Hash256(modelHash), new Hash256(descriptorHash));
-        } catch (IOException | IllegalArgumentException | ArrayIndexOutOfBoundsException error) {
-            throw new MalformedIndexException(error);
-        }
-    }
-
-    private static void writeFile(Path path, ConvertedSourceIndex value) throws IOException {
-        try (var output = new DataOutputStream(
-                new BufferedOutputStream(Files.newOutputStream(path)))) {
-            output.writeInt(MAGIC);
-            output.writeInt(VERSION);
-            output.write(value.profile().hash().bytes());
-            output.writeByte(value.sourceKey().root().rootKind().ordinal());
-            writeString(output, value.sourceKey().root().canonicalAbsoluteRoot().toString());
-            writeString(output, value.sourceKey().root().fileKey());
-            output.writeByte(value.sourceKey().sourceKind().ordinal());
-            writeString(output, value.sourceKey().relativePath().value());
-            writeStamp(output, value.lastObservedStamp());
-            output.write(value.modelHash().bytes());
-            output.write(value.descriptorHash().bytes());
-        }
-    }
-
-    private static void writeStamp(DataOutputStream output, SourceStamp stamp) throws IOException {
-        if (stamp instanceof SourceStamp.File file) {
-            output.writeByte(1);
-            output.writeLong(file.size());
-            output.writeLong(file.lastModifiedMillis());
-            writeString(output, file.fileKey());
-        } else if (stamp instanceof SourceStamp.RawDirectory directory) {
-            output.writeByte(2);
-            output.write(directory.metadataDigest().bytes());
-            output.writeInt(directory.fileCount());
-            output.writeLong(directory.totalBytes());
-        } else {
-            throw new IOException("Unsupported source stamp type");
-        }
-    }
-
-    private static SourceStamp readStamp(DataInputStream input) throws IOException {
-        return switch (input.readUnsignedByte()) {
-            case 1 -> new SourceStamp.File(input.readLong(), input.readLong(), readString(input));
-            case 2 -> {
-                var digest = new byte[Hash256.SIZE];
-                input.readFully(digest);
-                yield new SourceStamp.RawDirectory(new Hash256(digest), input.readInt(),
-                        input.readLong());
+            for (var start = 0; start < obsolete.size(); start += 63) {
+                var page = obsolete.subList(start, Math.min(start + 63, obsolete.size()));
+                StorageIndex.require(index.execute((db, token) -> db.finishScan(key, page, token)));
             }
-            default -> throw new IOException("Unsupported converted source stamp");
-        };
-    }
-
-    private static String keyDigest(ModelSourceKey key) {
-        try {
-            var bytes = new ByteArrayOutputStream();
-            try (var output = new DataOutputStream(bytes)) {
-                output.writeByte(key.root().rootKind().ordinal());
-                writeString(output, key.root().canonicalAbsoluteRoot().toString());
-                writeString(output, key.root().fileKey());
-                output.writeByte(key.sourceKind().ordinal());
-                writeString(output, key.relativePath().value());
-            }
-            return HexFormat.of().formatHex(sha256(bytes.toByteArray()));
-        } catch (IOException impossible) {
-            throw new AssertionError(impossible);
-        }
-    }
-
-    private static void writeString(DataOutputStream output, String value) throws IOException {
-        var bytes = value.getBytes(StandardCharsets.UTF_8);
-        output.writeInt(bytes.length);
-        output.write(bytes);
-    }
-
-    private static String readString(DataInputStream input) throws IOException {
-        var length = input.readInt();
-        if (length < 0 || length > 1024 * 1024) {
-            throw new IOException("Invalid converted source index string length");
-        }
-        return new String(input.readNBytes(length), StandardCharsets.UTF_8);
-    }
-
-    private static byte[] sha256(byte[] value) {
-        try {
-            return MessageDigest.getInstance("SHA-256").digest(value);
-        } catch (NoSuchAlgorithmException error) {
-            throw new AssertionError(error);
-        }
-    }
-
-    private void requireShared() {
-        if (lifecycle != null) {
-            lifecycle.requireShared();
-        }
-    }
-
-    private static final class MalformedIndexException extends IOException {
-        private MalformedIndexException(Throwable cause) {
-            super("Malformed converted source index", cause);
-        }
+            return null;
+        });
     }
 }

@@ -1,12 +1,12 @@
 package com.elfmcys.ysm.client.input;
 
+import net.minecraft.client.input.KeyEvent;
 import com.elfmcys.ysm.YesSteveModel;
 import com.elfmcys.ysm.capability.PlayerAnimatableCapabilityProvider;
 import com.elfmcys.ysm.capability.fabric.EntityCapabilityHolder;
 import com.elfmcys.ysm.client.event.PlayerMoveEvent;
 import com.elfmcys.ysm.client.gui.AnimationRouletteScreen;
-import com.elfmcys.ysm.info.ModelProperties;
-import com.elfmcys.ysm.network.fabric.ClientProtocolGateway;
+import com.elfmcys.ysm.model.service.ClientModelActions;
 import com.elfmcys.ysm.util.InputCheckUtil;
 import com.google.common.collect.Lists;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -29,10 +29,8 @@ public class ExtraAnimationKey {
         }
         for (int i = 0; i <= 7; i++) {
             String name = String.format("key.yes_steve_model.extra_animation.%d.desc", i);
-            KeyMapping keyMapping = new KeyMapping(name,
-                    InputConstants.Type.KEYSYM,
-                    GLFW.GLFW_KEY_UNKNOWN,
-                    YsmKeyCategories.YSM);
+            KeyMapping keyMapping =
+                new KeyMapping(name, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, YsmInputDispatcher.CATEGORY);
             KeyMappingHelper.registerKeyMapping(keyMapping);
             EXTRA_ANIMATION_KEYS.add(keyMapping);
         }
@@ -48,30 +46,30 @@ public class ExtraAnimationKey {
         }
         LocalPlayer player = Minecraft.getInstance().player;
         for (KeyMapping key : EXTRA_ANIMATION_KEYS) {
-            if (event.getAction() == GLFW.GLFW_PRESS && InputCheckUtil.keyIsMatch(event, key)
-                && player != null && !PlayerMoveEvent.isMoveKey(player)) {
+            if (event.getAction() == GLFW.GLFW_PRESS && InputCheckUtil.keyIsMatch(event, key) && player != null
+                && !PlayerMoveEvent.isMoveKey(player)) {
                 EntityCapabilityHolder.get(player, PlayerAnimatableCapabilityProvider.CAP).ifPresent(cap -> {
+                    var source = ClientModelActions.animationSource(cap);
                     var model = cap.getModelRenderTarget();
+                    if (model == null)
+                        return;
                     int index = EXTRA_ANIMATION_KEYS.indexOf(key);
-                    ModelProperties properties = model.info().properties();
-                    var animationMap = properties.extraAnimationOrderMap();
-                    if (animationMap.size() > index) {
-                        String keyName = animationMap.getKeyAt(index);
+                    var info = model.info();
+                    var animations = info.getExtraAnimations();
+                    if (animations.size() > index) {
+                        String keyName = animations.get(index).key();
                         if ("#return".equals(keyName)) {
                             // #return 为停止播放轮盘动画
-                            ClientProtocolGateway.stopSelfAnimation();
-                        } else if (keyName.startsWith("#") && properties.extraAnimationClassifyMap().containsKey(keyName.substring(1))) {
+                            ClientModelActions.stopSelfAnimation(source);
+                        } else if (keyName.startsWith("#")
+                            && info.getExtraAnimationClassifications().containsKey(keyName.substring(1))) {
                             addRootClassify(keyName.substring(1));
-                            AnimationRouletteScreen screen = new AnimationRouletteScreen(
-                                    properties.extraAnimationButtonsMap(),
-                                    properties.extraAnimationClassifyMap(),
-                                    model, cap
-                            );
-                            YsmInputDispatcher.openScreen(screen);
+                            AnimationRouletteScreen screen =
+                                new AnimationRouletteScreen(info.getExtraAnimationButtons(),
+                                    info.getExtraAnimationClassifications(), model, source);
+                            Minecraft.getInstance().setScreen(screen);
                         } else {
-                            // 本地先播，避免等服务端往返
-                            cap.playExtraAnimation(keyName);
-                            ClientProtocolGateway.playSelfAnimation(keyName);
+                            ClientModelActions.playSelfAnimation(source, keyName);
                         }
                     }
                 });

@@ -1,32 +1,26 @@
 package com.elfmcys.ysm.client.gui;
 
+import com.elfmcys.ysm.util.RenderUtil;
 import com.elfmcys.ysm.YesSteveModel;
-import com.elfmcys.ysm.capability.PlayerAnimatableCapabilityProvider;
-import com.elfmcys.ysm.client.animation.molang.CustomMolangParser;
 import com.elfmcys.ysm.client.event.PlayerMoveEvent;
 import com.elfmcys.ysm.client.gui.button.*;
 import com.elfmcys.ysm.client.input.AnimationRouletteKey;
 import com.elfmcys.ysm.client.input.ExtraAnimationKey;
 import com.elfmcys.ysm.client.lang.LanguageManager;
-import com.elfmcys.ysm.client.model.ModelRenderTarget;
+import com.elfmcys.ysm.model.resource.client.ModelRenderTarget;
 import com.elfmcys.ysm.config.ClientConfig;
-import com.elfmcys.ysm.config.ServerConfig;
-import com.elfmcys.ysm.geckolib3.core.molang.value.IValue;
-import com.elfmcys.ysm.geckolib3.model.AnimatableEntity;
-import com.elfmcys.ysm.info.ModelProperties;
-import com.elfmcys.ysm.info.roulette.ExtraAnimationButton;
-import com.elfmcys.ysm.info.roulette.forms.CheckboxForms;
-import com.elfmcys.ysm.info.roulette.forms.ConfigForms;
-import com.elfmcys.ysm.info.roulette.forms.RadioForms;
-import com.elfmcys.ysm.info.roulette.forms.RangeForms;
-import com.elfmcys.ysm.molang.parser.ParseException;
-import com.elfmcys.ysm.network.NetworkHandler;
-import com.elfmcys.ysm.network.fabric.ClientProtocolGateway;
-import com.elfmcys.ysm.util.FifoHashMap;
+import com.elfmcys.ysm.client.entity.AnimatableEntity;
+import com.elfmcys.ysm.info.roulette.forms.ConfigActionRoute;
+import com.elfmcys.ysm.model.service.ClientModelActions;
 import com.google.common.collect.Lists;
-import com.elfmcys.ysm.mixin.client.ScreenAccessor;
-import com.elfmcys.ysm.util.RenderUtil;
-import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.*;
+import it.unimi.dsi.fastutil.objects.ObjectList;
+import com.elfmcys.ysm.proto.mixel.common.StringPairProto;
+import com.elfmcys.ysm.proto.mixel.manifest.info.ConfigFormsProto;
+import com.elfmcys.ysm.proto.mixel.manifest.info.ExtraAnimationButtonProto;
+import com.elfmcys.ysm.proto.mixel.manifest.info.ExtraAnimationClassifyProto;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -35,6 +29,7 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -49,11 +44,9 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
-import org.apache.commons.lang3.BooleanUtils;
+import org.joml.Matrix4f;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.commons.lang3.tuple.MutablePair;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
@@ -63,8 +56,6 @@ import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Consumer;
-import com.elfmcys.ysm.capability.fabric.EntityCapabilityHolder;
 
 public class AnimationRouletteScreen extends Screen {
     private static final String SPEC_PREFIX = "#";
@@ -73,9 +64,9 @@ public class AnimationRouletteScreen extends Screen {
     /**
      * 配置文本的国际化 key 模板
      */
-    private static final String CONFIG_TITLE = "properties.extra_animation_buttons.%s.config_forms.%d.title";
-    private static final String CONFIG_DESC = "properties.extra_animation_buttons.%s.config_forms.%d.description";
-    private static final String CONFIG_LABELS = "properties.extra_animation_buttons.%s.config_forms.%d.labels.%d";
+    private static final String CONFIG_TITLE = "properties.extra_animation_buttons.%s.config_forms.%s.title";
+    private static final String CONFIG_DESC = "properties.extra_animation_buttons.%s.config_forms.%s.description";
+    private static final String CONFIG_LABELS = "properties.extra_animation_buttons.%s.config_forms.%s.labels.%s";
 
     private static final int MAX_ROULETTE_COUNT = 8;
 
@@ -92,7 +83,7 @@ public class AnimationRouletteScreen extends Screen {
     private int y;
     private int selectId = -1;
     private int hoverConfigId = -1;
-    private ExtraAnimationButton configButtons = null;
+    private ExtraAnimationButtonProto configButtons = null;
     private Pair<String, Integer> current;
 
     /**
@@ -111,42 +102,47 @@ public class AnimationRouletteScreen extends Screen {
     @Nullable
     private FlatColorButton scrollConfigDownBtn;
 
-    private final FifoHashMap<String, String> extraAnimationMap;
-    private final Map<String, ExtraAnimationButton> buttonMap;
-    private final Map<String, FifoHashMap<String, String>> classifyMap;
-    private final ModelProperties modelProperties;
+    private final ObjectList<StringPairProto> extraAnimations;
+    private final Map<String, ExtraAnimationButtonProto> buttonMap;
+    private final Map<String, ExtraAnimationClassifyProto> classifyMap;
     private final AnimatableEntity<?> animatableEntity;
     private final ModelRenderTarget model;
+    private final long expressionGeneration;
+    private final ClientModelActions.AnimationSource animationSource;
+    private final List<Runnable> configRefreshers = new LinkedList<>();
 
-    public AnimationRouletteScreen(Map<String, ExtraAnimationButton> buttonMap,
-                                   Map<String, FifoHashMap<String, String>> classifyMap,
-                                   ModelRenderTarget clientModel, AnimatableEntity<?> animatableEntity) {
+    public AnimationRouletteScreen(Map<String, ExtraAnimationButtonProto> buttonMap,
+        Map<String, ExtraAnimationClassifyProto> classifyMap, ModelRenderTarget clientModel,
+        ClientModelActions.AnimationSource animationSource) {
         super(Component.literal("Animation Roulette GUI"));
         this.model = clientModel;
-        this.modelProperties = clientModel.info().properties();
-        this.animatableEntity = animatableEntity;
+        this.animationSource = animationSource;
+        this.animatableEntity = animationSource.player();
+        this.expressionGeneration = animationSource.generation();
         this.classifyMap = classifyMap;
         this.buttonMap = buttonMap;
 
         // 缓存的读取
         this.current = CACHE.peekLast();
         if (this.current != null && this.classifyMap.containsKey(current.getLeft())) {
-            this.extraAnimationMap = this.classifyMap.get(current.getLeft());
+            this.extraAnimations = this.classifyMap.get(current.getLeft()).extraAnimation();
         } else {
-            this.extraAnimationMap = this.modelProperties.extraAnimationOrderMap();
+            this.extraAnimations = clientModel.info().getExtraAnimations();
             CACHE.clear();
             CACHE.add(MutablePair.of(StringUtils.EMPTY, this.current == null ? 0 : this.current.getRight()));
             this.current = CACHE.peekLast();
         }
     }
 
-    public AnimationRouletteScreen(String modelId, ModelRenderTarget model, AnimatableEntity<?> animatableEntity) {
+    public AnimationRouletteScreen(String modelId, ModelRenderTarget model,
+        ClientModelActions.AnimationSource animationSource) {
         super(Component.literal("Animation Roulette GUI"));
         this.model = model;
-        this.modelProperties = model.info().properties();
-        this.animatableEntity = animatableEntity;
-        this.classifyMap = this.modelProperties.extraAnimationClassifyMap();
-        this.buttonMap = this.modelProperties.extraAnimationButtonsMap();
+        this.animationSource = animationSource;
+        this.animatableEntity = animationSource.player();
+        this.expressionGeneration = animationSource.generation();
+        this.classifyMap = model.info().getExtraAnimationClassifications();
+        this.buttonMap = model.info().getExtraAnimationButtons();
 
         // 如果 ID 和缓存的不一致，重置轮盘缓存
         if (!MODEL_ID.equals(modelId)) {
@@ -159,9 +155,9 @@ public class AnimationRouletteScreen extends Screen {
         }
         this.current = CACHE.peekLast();
         if (this.classifyMap.containsKey(current.getLeft())) {
-            this.extraAnimationMap = this.classifyMap.get(current.getLeft());
+            this.extraAnimations = this.classifyMap.get(current.getLeft()).extraAnimation();
         } else {
-            this.extraAnimationMap = this.modelProperties.extraAnimationOrderMap();
+            this.extraAnimations = model.info().getExtraAnimations();
             CACHE.clear();
             CACHE.add(MutablePair.of(StringUtils.EMPTY, this.current.getRight()));
             this.current = CACHE.peekLast();
@@ -171,19 +167,26 @@ public class AnimationRouletteScreen extends Screen {
     @Override
     protected void init() {
         this.clearWidgets();
+        this.configRefreshers.clear();
+
+        if (expressionGeneration <= 0 || animatableEntity.getExpressionRuntime().generation() != expressionGeneration) {
+            onClose();
+            return;
+        }
 
         this.x = width / 2 - 70;
         this.y = height / 2 - 8;
-        if (this.extraAnimationMap.size() < (current.getRight() * MAX_ROULETTE_COUNT + 1)) {
+        if (this.extraAnimations.size() < (current.getRight() * MAX_ROULETTE_COUNT + 1)) {
             current.setValue(0);
         }
-        if (this.extraAnimationMap.size() <= this.selectId) {
+        if (this.extraAnimations.size() <= this.selectId) {
             this.selectId = 0;
         }
 
         if (this.animatableEntity.getEntity() instanceof Player) {
             // 如果是玩家，那么添加锁定按钮
-            this.addRenderableWidget(new FlatColorButton(this.x - 20, this.y - 10, 40, 20, Component.empty(), b -> PlayerMoveEvent.switchLock()) {
+            this.addRenderableWidget(new FlatColorButton(this.x - 20, this.y - 10, 40, 20, Component.empty(),
+                b -> PlayerMoveEvent.switchLock()) {
                 @Override
                 @NotNull
                 public Component getMessage() {
@@ -193,96 +196,82 @@ public class AnimationRouletteScreen extends Screen {
                     return Component.translatable("gui.yes_steve_model.roulette.lock_off");
                 }
             });
-        } else {
-            // 否则是停止播放轮盘动画按钮
-            this.addRenderableWidget(new FlatColorButton(this.x - 20, this.y - 10, 40, 20, Component.translatable("gui.yes_steve_model.roulette.stop"), b -> {
-                Entity entity = this.animatableEntity.getEntity();
-                if (entity instanceof Player) ClientProtocolGateway.stopSelfAnimation();
-                else ClientProtocolGateway.stopMaidAnimation(entity.getId());
-                this.onClose();
-            }));
         }
 
         // 翻页按钮
-        this.addRenderableWidget(new FlatColorButton(this.x + 125, this.y - 102, 30, 30, Component.literal("<"), b -> this.pageUp()));
-        this.addRenderableWidget(new FlatColorButton(this.x + 240, this.y - 102, 30, 30, Component.literal(">"), b -> this.pageDown()));
+        this.addRenderableWidget(
+            new FlatColorButton(this.x + 125, this.y - 102, 30, 30, Component.literal("<"), b -> this.pageUp()));
+        this.addRenderableWidget(
+            new FlatColorButton(this.x + 240, this.y - 102, 30, 30, Component.literal(">"), b -> this.pageDown()));
 
         // 添加返回按钮
         Component name = Component.translatable("gui.yes_steve_model.model.return");
-        this.addRenderableWidget(new FlatColorButton(this.x + 125, this.y - 70, 145, 22, name, b -> this.clickReturn()));
+        this.addRenderableWidget(
+            new FlatColorButton(this.x + 125, this.y - 70, 145, 22, name, b -> this.clickReturn()));
 
         // 配置按钮
         if (configButtons != null) {
             // 配置上下滚动按钮
-            this.scrollConfigUpBtn = new FlatColorButton(this.x + 242, this.y - 46, 28, 60, Component.literal("↑"), b -> {
-                this.configScrollUp(50);
-                if (this.configScrollY == 0 && this.scrollConfigUpBtn != null) {
-                    this.scrollConfigUpBtn.active = false;
-                }
-                if (this.scrollConfigDownBtn != null) {
-                    this.scrollConfigDownBtn.active = true;
-                }
-            });
-            this.scrollConfigDownBtn = new FlatColorButton(this.x + 242, this.y + 50, 28, 60, Component.literal("↓"), b -> {
-                this.configScrollDown(50);
-                if (this.configScrollY == this.maxScrollY && this.scrollConfigDownBtn != null) {
-                    this.scrollConfigDownBtn.active = false;
-                }
-                if (this.scrollConfigUpBtn != null) {
-                    this.scrollConfigUpBtn.active = true;
-                }
-            });
+            this.scrollConfigUpBtn =
+                new FlatColorButton(this.x + 242, this.y - 46, 28, 60, Component.literal("↑"), b -> {
+                    this.configScrollUp(50);
+                    if (this.configScrollY == 0 && this.scrollConfigUpBtn != null) {
+                        this.scrollConfigUpBtn.active = false;
+                    }
+                    if (this.scrollConfigDownBtn != null) {
+                        this.scrollConfigDownBtn.active = true;
+                    }
+                });
+            this.scrollConfigDownBtn =
+                new FlatColorButton(this.x + 242, this.y + 50, 28, 60, Component.literal("↓"), b -> {
+                    this.configScrollDown(50);
+                    if (this.configScrollY == this.maxScrollY && this.scrollConfigDownBtn != null) {
+                        this.scrollConfigDownBtn.active = false;
+                    }
+                    if (this.scrollConfigUpBtn != null) {
+                        this.scrollConfigUpBtn.active = true;
+                    }
+                });
             this.addRenderableWidget(this.scrollConfigUpBtn);
             this.addRenderableWidget(this.scrollConfigDownBtn);
 
             final int[] yOffset = {-46};
             final int[] index = {0};
-            for (ConfigForms configForm : configButtons.getConfigForms()) {
+            for (ConfigFormsProto configForm : configButtons.configForms()) {
                 this.addConfigForms(configForm, yOffset, index);
             }
         }
     }
 
-    private void addConfigForms(ConfigForms configForm, int[] yOffset, int[] index) {
-        if (configForm instanceof CheckboxForms checkboxForms) {
-            this.executeMolang(configForm.value(), result -> {
-                minecraft.execute(() -> {
-                    FlatCheckbox checkbox = getFlatCheckbox(checkboxForms, result, yOffset, index);
-                    this.addRenderableWidget(checkbox);
-                    yOffset[0] += 14;
-                    index[0]++;
-                    // 最终和 110 的差就是最大滚动高度
-                    this.maxScrollY = Math.max(0, yOffset[0] - 110);
-                });
-            });
+    private void addConfigForms(ConfigFormsProto configForm, int[] yOffset, int[] index) {
+        var route = new ConfigActionRoute(configButtons.id(), index[0]);
+        if (configForm.type().equals("checkbox")) {
+            var result = animatableEntity.readConfigBoolean(expressionGeneration, route);
+            this.addRenderableWidget(getFlatCheckbox(configForm, route, result, yOffset, index));
+            yOffset[0] += 14;
+            index[0]++;
+            this.maxScrollY = Math.max(0, yOffset[0] - 110);
         }
 
-        if (configForm instanceof RangeForms rangeForms) {
-            this.executeMolang(configForm.value(), result -> {
-                minecraft.execute(() -> {
-                    FlatSlider slider = getFlatSlider(rangeForms, result, yOffset, index);
-                    this.addRenderableWidget(slider);
-                    yOffset[0] += 17;
-                    index[0]++;
-                    // 最终和 110 的差就是最大滚动高度
-                    this.maxScrollY = Math.max(0, yOffset[0] - 110);
-                });
-            });
+        if (configForm.type().equals("range")) {
+            var result = animatableEntity.readConfigFloat(expressionGeneration, route);
+            this.addRenderableWidget(getFlatSlider(configForm, route, result, yOffset, index));
+            yOffset[0] += 17;
+            index[0]++;
+            this.maxScrollY = Math.max(0, yOffset[0] - 110);
         }
 
-        if (configForm instanceof RadioForms radioForms) {
-            this.executeMolang(configForm.value(), result -> {
-                minecraft.execute(() -> {
-                    addRatioButtons(radioForms, result, yOffset, index);
-                });
-            });
+        if (configForm.type().equals("radio")) {
+            var result = animatableEntity.readConfigFloat(expressionGeneration, route);
+            addRatioButtons(configForm, route, result, yOffset, index);
         }
     }
 
-    private void addRatioButtons(RadioForms radioForms, String result, int[] yOffset, int[] index) {
-        int selectedIndex = Math.round(transformNumber(result));
+    private void addRatioButtons(ConfigFormsProto radioForms, ConfigActionRoute route, float result, int[] yOffset,
+        int[] index) {
+        int selectedIndex = Math.round(result);
         var labels = radioForms.labels();
-        if (selectedIndex < 0 || labels.size() < selectedIndex) {
+        if (selectedIndex < 0 || labels.size() <= selectedIndex) {
             selectedIndex = 0;
         }
 
@@ -290,8 +279,9 @@ public class AnimationRouletteScreen extends Screen {
         // 遍历获取最长的行的长度
         int lineMaxWidth = 0;
         int labelsIndex = 0;
-        for (String labelName : labels.keyList()) {
-            String labelStr = LanguageManager.getI18n(this.model, CONFIG_LABELS.formatted(this.configButtons.getId(), index[0], labelsIndex), labelName);
+        for (var label : labels) {
+            String labelStr = LanguageManager.getI18n(this.model,
+                CONFIG_LABELS.formatted(this.configButtons.id(), index[0], labelsIndex), label.name());
             lineMaxWidth = Math.max(lineMaxWidth, font.width(labelStr) + 16);
             labelsIndex++;
         }
@@ -300,8 +290,10 @@ public class AnimationRouletteScreen extends Screen {
         }
         int countPerLine = Math.max(1, 115 / lineMaxWidth);
 
-        String titleStr = LanguageManager.getI18n(this.model, CONFIG_TITLE.formatted(this.configButtons.getId(), index[0]), radioForms.title());
-        String descStr = LanguageManager.getI18n(this.model, CONFIG_DESC.formatted(this.configButtons.getId(), index[0]), radioForms.description());
+        String titleStr = LanguageManager.getI18n(this.model, CONFIG_TITLE.formatted(this.configButtons.id(), index[0]),
+            radioForms.title());
+        String descStr = LanguageManager.getI18n(this.model, CONFIG_DESC.formatted(this.configButtons.id(), index[0]),
+            radioForms.description());
 
         Component title = Component.literal(titleStr);
         Tooltip description = Tooltip.create(Component.literal(descStr));
@@ -311,26 +303,43 @@ public class AnimationRouletteScreen extends Screen {
         this.addRenderableOnly(ratioBox);
 
         // 遍历添加每个 label
+        var buttons = new java.util.ArrayList<FlatCheckbox>();
+        Runnable refresh = () -> {
+            int selected = Math.round(animatableEntity.readConfigFloat(expressionGeneration, route));
+            if (selected < 0 || selected >= labels.size()) {
+                selected = 0;
+            }
+            for (int button = 0; button < buttons.size(); button++) {
+                buttons.get(button).setStateTriggered(button == selected);
+            }
+        };
+        configRefreshers.add(refresh);
         int tempYOffset = yOffset[0] + 14;
         for (int i = 0; i < labels.size(); i++) {
-            String labelStr = LanguageManager.getI18n(this.model, CONFIG_LABELS.formatted(this.configButtons.getId(), index[0], i), labels.getKeyAt(i));
+            var label = labels.get(i);
+            String labelStr = LanguageManager.getI18n(this.model,
+                CONFIG_LABELS.formatted(this.configButtons.id(), index[0], i), label.name());
 
             Component labelName = Component.literal(labelStr);
-            String labelValue = labels.getValueAt(i);
+            int labelIndex = i;
+            String labelValue = label.name();
             boolean isSelected = selectedIndex == i;
 
             int perWidth = Math.round(110f / countPerLine);
             int xOffset = this.x + 127 + perWidth * (i % countPerLine);
 
             FlatCheckbox checkbox = new FlatCheckbox(xOffset, this.y + tempYOffset, perWidth, labelName, data -> {
-                executeMolang(labelValue, null);
-                if (!CustomMolangParser.hasOnlyRoamingAssignment(labelValue) && NetworkHandler.isRemoteChannelPresent() && !ServerConfig.LOW_BANDWIDTH_USAGE.get()) {
-                    // 同步到周围的玩家
-                    ClientProtocolGateway.submitRouletteExpression(this.animatableEntity.getEntity(), labelValue);
+                try {
+                    ClientModelActions.submitConfigLabel(animatableEntity, expressionGeneration, route, labelValue,
+                        labelIndex);
+                } catch (RuntimeException exception) {
+                    YesSteveModel.LOGGER.error(exception);
+                } finally {
+                    refresh.run();
                 }
-                this.init();
             });
             checkbox.setStateTriggered(isSelected);
+            buttons.add(checkbox);
 
             this.addRenderableWidget(checkbox);
 
@@ -349,78 +358,77 @@ public class AnimationRouletteScreen extends Screen {
     }
 
     @NotNull
-    private FlatSlider getFlatSlider(RangeForms rangeForms, String result, int[] yOffset, int[] index) {
-        String titleStr = LanguageManager.getI18n(this.model, CONFIG_TITLE.formatted(this.configButtons.getId(), index[0]), rangeForms.title());
-        String descStr = LanguageManager.getI18n(this.model, CONFIG_DESC.formatted(this.configButtons.getId(), index[0]), rangeForms.description());
+    private FlatSlider getFlatSlider(ConfigFormsProto rangeForms, ConfigActionRoute route, float result, int[] yOffset,
+        int[] index) {
+        String titleStr = LanguageManager.getI18n(this.model, CONFIG_TITLE.formatted(this.configButtons.id(), index[0]),
+            rangeForms.title());
+        String descStr = LanguageManager.getI18n(this.model, CONFIG_DESC.formatted(this.configButtons.id(), index[0]),
+            rangeForms.description());
 
         Component title = Component.literal(titleStr);
         Tooltip description = Tooltip.create(Component.literal(descStr));
-        float number = transformNumber(result);
-
-        FlatSlider slider = new FlatSlider(this.x + 125, this.y + yOffset[0], title, number, this.animatableEntity, rangeForms.value(), rangeForms.step(), rangeForms.min(), rangeForms.max());
+        FlatSlider slider = new FlatSlider(this.x + 125, this.y + yOffset[0], title, result, this.animatableEntity,
+            expressionGeneration, route, rangeForms.step(), rangeForms.min(), rangeForms.max());
         slider.setTooltip(description);
 
         return slider;
     }
 
     @NotNull
-    private FlatCheckbox getFlatCheckbox(CheckboxForms checkboxForms, String result, int[] yOffset, int[] index) {
-        String titleStr = LanguageManager.getI18n(this.model, CONFIG_TITLE.formatted(this.configButtons.getId(), index[0]), checkboxForms.title());
-        String descStr = LanguageManager.getI18n(this.model, CONFIG_DESC.formatted(this.configButtons.getId(), index[0]), checkboxForms.description());
+    private FlatCheckbox getFlatCheckbox(ConfigFormsProto checkboxForms, ConfigActionRoute route, boolean result,
+        int[] yOffset, int[] index) {
+        String titleStr = LanguageManager.getI18n(this.model, CONFIG_TITLE.formatted(this.configButtons.id(), index[0]),
+            checkboxForms.title());
+        String descStr = LanguageManager.getI18n(this.model, CONFIG_DESC.formatted(this.configButtons.id(), index[0]),
+            checkboxForms.description());
 
         Component title = Component.literal(titleStr);
         Tooltip description = Tooltip.create(Component.literal(descStr));
 
-        float number = transformNumber(result);
-
         FlatCheckbox checkbox = new FlatCheckbox(this.x + 125, this.y + yOffset[0], title, data -> {
-            // 手动拼接 molang 字符串进行赋值操作
-            String value = data ? "1" : "0";
-            String molang = checkboxForms.value() + "=" + value;
-            executeMolang(molang, null);
-            if (!CustomMolangParser.hasOnlyRoamingAssignment(molang) && NetworkHandler.isRemoteChannelPresent() && !ServerConfig.LOW_BANDWIDTH_USAGE.get()) {
-                // 同步到周围的玩家
-                ClientProtocolGateway.submitRouletteExpression(this.animatableEntity.getEntity(), molang);
+            try {
+                ClientModelActions.submitConfigBoolean(animatableEntity, expressionGeneration, route, data);
+            } catch (RuntimeException exception) {
+                YesSteveModel.LOGGER.error(exception);
             }
         }) {
             // 给单选框加上背景
             @Override
-            public void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
-                graphics.fill(this.getX(), this.getY(), this.getX() + this.getWidth(), this.getY() + getHeight(), 0xef_434242);
+            protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY,
+                float partialTicks) {
+                graphics.fill(this.getX(), this.getY(), this.getX() + this.getWidth(), this.getY() + getHeight(),
+                    0xef_434242);
                 super.extractWidgetRenderState(graphics, mouseX, mouseY, partialTicks);
             }
         };
-        checkbox.setStateTriggered(number > 0);
+        checkbox.setStateTriggered(result);
         checkbox.setTooltip(description);
 
         return checkbox;
     }
 
-    private float transformNumber(String result) {
-        float number;
-        if ("null".equals(result)) {
-            number = 0;
-        } else if (NumberUtils.isParsable(result)) {
-            number = Float.parseFloat(result);
-        } else if (BooleanUtils.toBooleanObject(result) != null) {
-            number = BooleanUtils.toBoolean(result) ? 1 : 0;
-        } else {
-            number = 0;
+    @Override
+    public void tick() {
+        if (animatableEntity.getExpressionRuntime().generation() != expressionGeneration) {
+            onClose();
+            return;
         }
-        return number;
+        configRefreshers.forEach(Runnable::run);
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         String patText = StringUtils.joinWith(" > ", CACHE.stream().map(Pair::getLeft).toArray());
-        graphics.centeredText(font, Component.translatable("gui.yes_steve_model.roulette.path", patText), this.x + 195, this.y - 100, 0xFFFFFFFF);
+        RenderUtil.drawCenteredString(graphics, font,
+            Component.translatable("gui.yes_steve_model.roulette.path", patText), this.x + 195, this.y - 100, 0xFFFFFF);
 
         this.drawRouletteBg(graphics, mouseX, mouseY);
         this.drawRouletteText(graphics);
         this.drawPageText(graphics);
 
         // 普通按钮正常渲染
-        for (Renderable renderable : ((ScreenAccessor) this).ysm$renderables()) {
+        for (Renderable renderable : children().stream().filter(Renderable.class::isInstance)
+            .map(Renderable.class::cast).toList()) {
             if (!(renderable instanceof IConfigFormsButton)) {
                 renderable.extractRenderState(graphics, mouseX, mouseY, partialTick);
             }
@@ -436,7 +444,8 @@ public class AnimationRouletteScreen extends Screen {
         }
         graphics.pose().pushMatrix();
         graphics.pose().translate(0, -this.configScrollY);
-        for (Renderable renderable : ((ScreenAccessor) this).ysm$renderables()) {
+        for (Renderable renderable : children().stream().filter(Renderable.class::isInstance)
+            .map(Renderable.class::cast).toList()) {
             if (renderable instanceof IConfigFormsButton) {
                 renderable.extractRenderState(graphics, mouseX, mouseY, partialTick);
             }
@@ -448,8 +457,8 @@ public class AnimationRouletteScreen extends Screen {
     }
 
     private void drawTooltips(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-        if (-1 < selectId && selectId < extraAnimationMap.size()) {
-            String key = extraAnimationMap.getKeyAt(selectId);
+        if (-1 < selectId && selectId < extraAnimations.size()) {
+            String key = extraAnimations.get(selectId).key();
             String descKey = "properties.extra_animation.%s.desc".formatted(key);
             String desc = LanguageManager.getI18n(this.model, descKey, StringUtils.EMPTY);
             if (StringUtils.isNotBlank(desc)) {
@@ -459,19 +468,12 @@ public class AnimationRouletteScreen extends Screen {
         }
     }
 
-    private void executeMolang(String molang, @Nullable Consumer<String> resultConsumer) {
-        try {
-            IValue parsed = CustomMolangParser.parseSingleExpressionUnsafe(molang);
-            this.animatableEntity.executeMolangExp(parsed, true, false, resultConsumer);
-        } catch (ParseException exception) {
-            YesSteveModel.LOGGER.error(exception);
-        }
-    }
-
     private void drawPageText(GuiGraphicsExtractor graphics) {
         graphics.fill(this.x + 157, this.y - 87, this.x + 238, this.y - 72, 0xCF000000);
-        String pageText = String.format("%d/%d", current.getRight() + 1, (this.extraAnimationMap.size() - 1) / MAX_ROULETTE_COUNT + 1);
-        graphics.centeredText(font, pageText, this.x + 197, this.y - 83, 0xFF000000 | ChatFormatting.AQUA.getColor());
+        String pageText =
+            String.format("%d/%d", current.getRight() + 1, (this.extraAnimations.size() - 1) / MAX_ROULETTE_COUNT + 1);
+        RenderUtil.drawCenteredString(graphics, font, pageText, this.x + 197, this.y - 83,
+            ChatFormatting.AQUA.getColor());
     }
 
     @Override
@@ -504,7 +506,7 @@ public class AnimationRouletteScreen extends Screen {
 
     private void pageDown() {
         int page = (current.getRight() + 1) * MAX_ROULETTE_COUNT;
-        if (this.extraAnimationMap.size() > page) {
+        if (this.extraAnimations.size() > page) {
             current.setValue(current.getRight() + 1);
         }
     }
@@ -522,10 +524,11 @@ public class AnimationRouletteScreen extends Screen {
         double mouseX = event.x();
         double mouseY = event.y();
         int button = event.button();
-        if (-1 < selectId && selectId < extraAnimationMap.size()) {
+        if (-1 < selectId && selectId < extraAnimations.size()) {
             // 点击普通界面
-            this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
-            String selectKey = extraAnimationMap.getKeyAt(selectId);
+            Minecraft.getInstance().getSoundManager()
+                .play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+            String selectKey = extraAnimations.get(selectId).key();
             if (SPEC_RETURN.equals(selectKey)) {
                 // 如果是 #return，那么就是自定义的返回按钮
                 this.clickReturn();
@@ -536,11 +539,11 @@ public class AnimationRouletteScreen extends Screen {
                 // 否则执行默认行为
                 this.clickDefault(selectKey);
             }
-        } else if (-1 < hoverConfigId && hoverConfigId < extraAnimationMap.size()) {
+        } else if (-1 < hoverConfigId && hoverConfigId < extraAnimations.size()) {
             // 点击配置按钮
             this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
             // 以防万一，再检查一次
-            String selectValue = extraAnimationMap.getValueAt(hoverConfigId);
+            String selectValue = extraAnimations.get(hoverConfigId).value_();
             if (selectValue.startsWith(SPEC_PREFIX)) {
                 selectValue = selectValue.substring(SPEC_PREFIX.length());
                 if (this.buttonMap.containsKey(selectValue)) {
@@ -555,7 +558,8 @@ public class AnimationRouletteScreen extends Screen {
             if (listener instanceof IConfigFormsButton) {
                 mouseYOffset = mouseY + this.configScrollY;
             }
-            if (listener.mouseClicked(new MouseButtonEvent(mouseX, mouseYOffset, new MouseButtonInfo(button, 0)), false)) {
+            if (listener.mouseClicked(new MouseButtonEvent(mouseX, mouseYOffset, new MouseButtonInfo(button, 0)),
+                false)) {
                 this.setFocused(listener);
                 if (button == 0) {
                     this.setDragging(true);
@@ -585,26 +589,10 @@ public class AnimationRouletteScreen extends Screen {
 
     private void clickDefault(String selectKey) {
         LocalPlayer player = this.minecraft.player;
-        // 乐观播放：本地立刻开始，不等服务端往返（否则要等状态同步回来才播，体感很慢）；
-        // 服务端的权威状态稍后到达，内容一致
-        playLocally(selectKey);
-        if (NetworkHandler.isRemoteChannelPresent()) {
-            var peekLast = CACHE.peekLast();
-            String classifyId = "";
-            if (peekLast != null && StringUtils.isNotBlank(peekLast.getLeft())) {
-                classifyId = peekLast.getLeft();
-            }
-            Entity entity = animatableEntity.getEntity();
-            if (entity instanceof Player) {
-                ClientProtocolGateway.playSelfAnimation(selectKey);
-            } else {
-                ClientProtocolGateway.playMaidAnimation(entity.getId(), selectId, classifyId);
-            }
-        } else if (player != null) {
-            EntityCapabilityHolder.get(player, PlayerAnimatableCapabilityProvider.CAP).ifPresent(cap -> cap.playExtraAnimation(selectKey));
-        }
-        if (player != null && ClientConfig.PRINT_ANIMATION_ROULETTE_MSG.get()) {
-            MutableComponent component = Component.translatable("message.yes_steve_model.model.animation_roulette.play", selectKey);
+        boolean acted = ClientModelActions.playSelfAnimation(animationSource, selectKey);
+        if (acted && player != null && ClientConfig.PRINT_ANIMATION_ROULETTE_MSG.get()) {
+            MutableComponent component =
+                Component.translatable("message.yes_steve_model.model.animation_roulette.play", selectKey);
             player.sendSystemMessage(component);
         }
         this.minecraft.setScreen(null);
@@ -613,7 +601,7 @@ public class AnimationRouletteScreen extends Screen {
     /** 本地立即播放（仅本地玩家实体），服务端同步到达后一致 */
     private void playLocally(String animationName) {
         if (this.animatableEntity instanceof com.elfmcys.ysm.client.entity.CustomPlayerEntity playerEntity
-                && playerEntity.getEntity() == this.minecraft.player) {
+            && playerEntity.getEntity() == this.minecraft.player) {
             playerEntity.playExtraAnimation(animationName);
         }
     }
@@ -628,19 +616,20 @@ public class AnimationRouletteScreen extends Screen {
             return;
         }
         String key = selectKey.substring(SPEC_PREFIX.length());
-        FifoHashMap<String, String> map = classifyMap.get(key);
-        if (map != null) {
+        if (classifyMap.containsKey(key)) {
             CACHE.addLast(MutablePair.of(key, 0));
-            AnimationRouletteScreen screen = new AnimationRouletteScreen(this.buttonMap, this.classifyMap, this.model, this.animatableEntity);
-            this.minecraft.setScreen(screen);
+            AnimationRouletteScreen screen =
+                new AnimationRouletteScreen(this.buttonMap, this.classifyMap, this.model, this.animationSource);
+            Minecraft.getInstance().setScreen(screen);
         }
     }
 
     private void clickReturn() {
         if (CACHE.size() > 1) {
             CACHE.removeLast();
-            AnimationRouletteScreen screen = new AnimationRouletteScreen(this.buttonMap, this.classifyMap, this.model, this.animatableEntity);
-            this.minecraft.setScreen(screen);
+            AnimationRouletteScreen screen =
+                new AnimationRouletteScreen(this.buttonMap, this.classifyMap, this.model, this.animationSource);
+            Minecraft.getInstance().setScreen(screen);
         } else {
             this.minecraft.setScreen(null);
         }
@@ -659,43 +648,44 @@ public class AnimationRouletteScreen extends Screen {
 
     private void drawRouletteText(GuiGraphicsExtractor graphics) {
         float startDeg = Mth.PI / MAX_ROULETTE_COUNT;
-        int remainSize = extraAnimationMap.size() - current.getRight() * MAX_ROULETTE_COUNT;
+        int remainSize = extraAnimations.size() - current.getRight() * MAX_ROULETTE_COUNT;
         int radius = 65;
 
         for (int i = 0; i < Math.min(MAX_ROULETTE_COUNT, remainSize); i++) {
             int index = i + current.getRight() * 8;
-            int xPos = (int) (x + radius * Mth.cos(startDeg));
-            int yPos = (int) (y + radius * Mth.sin(startDeg) - font.lineHeight / 2f);
-            String animationValue = extraAnimationMap.getValueAt(index);
+            int xPos = (int)(x + radius * Mth.cos(startDeg));
+            int yPos = (int)(y + radius * Mth.sin(startDeg) - font.lineHeight / 2f);
+            var animation = extraAnimations.get(index);
+            String animationValue = animation.value_();
 
-            boolean isClassify = extraAnimationMap.getKeyAt(index).startsWith(SPEC_PREFIX);
+            boolean isClassify = animation.key().startsWith(SPEC_PREFIX);
             boolean hasConfig = animationValue.startsWith(SPEC_PREFIX);
 
             // 如果含有配置
             if (hasConfig) {
                 String configValue = animationValue.substring(SPEC_PREFIX.length());
                 if (buttonMap.containsKey(configValue)) {
-                    ExtraAnimationButton button = buttonMap.get(configValue);
-                    animationValue = button.getName();
+                    ExtraAnimationButtonProto button = buttonMap.get(configValue);
+                    animationValue = button.name();
 
                     int configR = 35;
-                    int configIconX = (int) (x + configR * Mth.cos(startDeg));
-                    int configIconY = (int) (y + configR * Mth.sin(startDeg) - font.lineHeight / 2f);
-                    graphics.centeredText(font, Component.literal("⚙").withStyle(ChatFormatting.BOLD, ChatFormatting.GOLD), configIconX, configIconY, 0xFFFFFFFF);
+                    int configIconX = (int)(x + configR * Mth.cos(startDeg));
+                    int configIconY = (int)(y + configR * Mth.sin(startDeg) - font.lineHeight / 2f);
+                    RenderUtil.drawCenteredString(graphics, font,
+                        Component.literal("⚙").withStyle(ChatFormatting.BOLD, ChatFormatting.GOLD), configIconX,
+                        configIconY, 0xFFFFFF);
                 }
             }
 
             // 绘制文本
             if (StringUtils.isNoneBlank(animationValue)) {
-                String key = LanguageManager.getI18n(this.model, "properties.extra_animation.%s".formatted(extraAnimationMap.getKeyAt(index)), animationValue);
-                if (i < 3) {
-                }
+                String key = LanguageManager.getI18n(this.model,
+                    "properties.extra_animation.%s".formatted(animation.key()), animationValue);
                 MutableComponent name = Component.literal(key);
                 this.drawAnimationName(graphics, name, xPos, yPos, isClassify);
             } else {
-                String key = LanguageManager.getI18n(this.model, "properties.extra_animation.%s".formatted(extraAnimationMap.getKeyAt(index)), String.valueOf(index));
-                if (i < 3) {
-                }
+                String key = LanguageManager.getI18n(this.model,
+                    "properties.extra_animation.%s".formatted(animation.key()), String.valueOf(index));
                 MutableComponent name = Component.literal(key);
                 graphics.centeredText(font, name, xPos, yPos - 8, 0xFFF3EFE0);
             }
@@ -720,7 +710,8 @@ public class AnimationRouletteScreen extends Screen {
         graphics.centeredText(font, keyText, xPos, yPos + 4, 0xFFF3EFE0);
     }
 
-    private void drawAnimationName(GuiGraphicsExtractor graphics, MutableComponent name, int xPos, int yPos, boolean isClassify) {
+    private void drawAnimationName(GuiGraphicsExtractor graphics, MutableComponent name, int xPos, int yPos,
+        boolean isClassify) {
         int maxLength = 50;
         int lineHeight = font.lineHeight;
 
@@ -742,13 +733,14 @@ public class AnimationRouletteScreen extends Screen {
     }
 
     private void drawRouletteBg(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-        // extraAnimationMap 可能为空
-        if (this.extraAnimationMap.isEmpty()) {
+        // extraAnimations 可能为空
+        if (this.extraAnimations.isEmpty()) {
             return;
         }
 
         List<FanSlice> slices = new ObjectArrayList<>();
-        int count = 8;        float theta = (float) Mth.atan2(mouseY - y, mouseX - x);
+        int count = 8;
+        float theta = (float)Mth.atan2(mouseY - y, mouseX - x);
         if (theta < 0) {
             theta = Mth.PI * 2 + theta;
         }
@@ -756,12 +748,12 @@ public class AnimationRouletteScreen extends Screen {
         boolean isSelected = false;
         boolean isConfigSelected = false;
 
-        for (int i = 0; i < Math.min(8, extraAnimationMap.size() - current.getRight() * 8); i++) {
+        for (int i = 0; i < Math.min(8, extraAnimations.size() - current.getRight() * 8); i++) {
             float spacingDeg = Mth.PI / 90;
             float startDeg = (2 * Mth.PI / count) * i + spacingDeg;
             float endDeg = (2 * Mth.PI / count) * (i + 1) - spacingDeg;
             int index = i + current.getRight() * 8;
-            boolean hasConfig = extraAnimationMap.getValueAt(index).startsWith(SPEC_PREFIX);
+            boolean hasConfig = extraAnimations.get(index).value_().startsWith(SPEC_PREFIX);
 
             isSelected = onDrawFan(slices, startDeg, theta, endDeg, distance, isSelected, hasConfig, i);
 
@@ -785,7 +777,8 @@ public class AnimationRouletteScreen extends Screen {
 
         // 26.1.2：立即模式的 Tesselator 已被移除，改为提交自定义 GUI 元素（参考官方 2.6.5）
         ScreenRectangle scissor = RenderUtil.peekScissor(graphics);
-        ScreenRectangle bounds = new ScreenRectangle(this.x, this.y, this.width, this.height);        RenderUtil.submitGuiElement(graphics, new GuiElementRenderState() {
+        ScreenRectangle bounds = new ScreenRectangle(this.x, this.y, this.width, this.height);
+        RenderUtil.submitGuiElement(graphics, new GuiElementRenderState() {
             @Override
             public void buildVertices(VertexConsumer consumer) {
                 for (FanSlice slice : slices) {
@@ -793,10 +786,14 @@ public class AnimationRouletteScreen extends Screen {
                     float red = (slice.color() >> 16 & 255) / 255.0F;
                     float green = (slice.color() >> 8 & 255) / 255.0F;
                     float blue = (slice.color() & 255) / 255.0F;
-                    consumer.addVertex(x + slice.rOut() * Mth.cos(slice.startDeg()), y + slice.rOut() * Mth.sin(slice.startDeg()), 0).setColor(red, green, blue, alpha);
-                    consumer.addVertex(x + slice.rIn() * Mth.cos(slice.startDeg()), y + slice.rIn() * Mth.sin(slice.startDeg()), 0).setColor(red, green, blue, alpha);
-                    consumer.addVertex(x + slice.rIn() * Mth.cos(slice.endDeg()), y + slice.rIn() * Mth.sin(slice.endDeg()), 0).setColor(red, green, blue, alpha);
-                    consumer.addVertex(x + slice.rOut() * Mth.cos(slice.endDeg()), y + slice.rOut() * Mth.sin(slice.endDeg()), 0).setColor(red, green, blue, alpha);
+                    consumer.addVertex(x + slice.rOut() * Mth.cos(slice.startDeg()),
+                        y + slice.rOut() * Mth.sin(slice.startDeg()), 0).setColor(red, green, blue, alpha);
+                    consumer.addVertex(x + slice.rIn() * Mth.cos(slice.startDeg()),
+                        y + slice.rIn() * Mth.sin(slice.startDeg()), 0).setColor(red, green, blue, alpha);
+                    consumer.addVertex(x + slice.rIn() * Mth.cos(slice.endDeg()),
+                        y + slice.rIn() * Mth.sin(slice.endDeg()), 0).setColor(red, green, blue, alpha);
+                    consumer.addVertex(x + slice.rOut() * Mth.cos(slice.endDeg()),
+                        y + slice.rOut() * Mth.sin(slice.endDeg()), 0).setColor(red, green, blue, alpha);
                 }
             }
 
@@ -823,13 +820,17 @@ public class AnimationRouletteScreen extends Screen {
         });
     }
 
-    private boolean onDrawFan(List<FanSlice> slices, float startDeg, float theta, float endDeg, float distance, boolean isSelected, boolean hasConfig, int i) {
+    private record FanSlice(float rIn, float rOut, float startDeg, float endDeg, int color) {
+    }
+
+    private boolean onDrawFan(List<FanSlice> slices, float startDeg, float theta, float endDeg, float distance,
+        boolean isSelected, boolean hasConfig, int i) {
         boolean hovered = startDeg < theta && theta < endDeg && 50 < distance && distance < 100;
         if (hovered) {
             isSelected = true;
             this.selectId = i + current.getRight() * 8;
         }
-        if (hovered && i < extraAnimationMap.size()) {
+        if (hovered && i < extraAnimations.size()) {
             if (hasConfig) {
                 slices.add(new FanSlice(50, 115, startDeg, endDeg, 0xf0FFB100));
                 slices.add(new FanSlice(25, 50, startDeg, endDeg, 0x90000000));
@@ -843,6 +844,4 @@ public class AnimationRouletteScreen extends Screen {
         return isSelected;
     }
 
-    private record FanSlice(float rIn, float rOut, float startDeg, float endDeg, int color) {
-    }
 }

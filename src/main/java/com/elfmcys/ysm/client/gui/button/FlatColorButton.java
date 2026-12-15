@@ -1,5 +1,6 @@
 package com.elfmcys.ysm.client.gui.button;
 
+import com.elfmcys.ysm.util.RenderUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -40,15 +41,21 @@ public class FlatColorButton extends Button {
         Minecraft minecraft = Minecraft.getInstance();
         Font font = minecraft.font;
         if (isSelect) {
-            graphics.fillGradient(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, 0xff_1E90FF, 0xff_1E90FF);
+            RenderUtil.fillGradient(graphics, this.getX(), this.getY(), this.getX() + this.width,
+                this.getY() + this.height, 0xff_1E90FF, 0xff_1E90FF);
         } else {
-            graphics.fillGradient(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, 0xff_434242, 0xff_434242);
+            RenderUtil.fillGradient(graphics, this.getX(), this.getY(), this.getX() + this.width,
+                this.getY() + this.height, 0xff_434242, 0xff_434242);
         }
         if (this.isHoveredOrFocused()) {
-            graphics.fillGradient(this.getX(), this.getY() + 1, this.getX() + 1, this.getY() + this.height - 1, 0xff_F3EFE0, 0xff_F3EFE0);
-            graphics.fillGradient(this.getX(), this.getY(), this.getX() + this.width, this.getY() + 1, 0xff_F3EFE0, 0xff_F3EFE0);
-            graphics.fillGradient(this.getX() + this.width - 1, this.getY() + 1, this.getX() + this.width, this.getY() + this.height - 1, 0xff_F3EFE0, 0xff_F3EFE0);
-            graphics.fillGradient(this.getX(), this.getY() + this.height - 1, this.getX() + this.width, this.getY() + this.height, 0xff_F3EFE0, 0xff_F3EFE0);
+            RenderUtil.fillGradient(graphics, this.getX(), this.getY() + 1, this.getX() + 1,
+                this.getY() + this.height - 1, 0xff_F3EFE0, 0xff_F3EFE0);
+            RenderUtil.fillGradient(graphics, this.getX(), this.getY(), this.getX() + this.width, this.getY() + 1,
+                0xff_F3EFE0, 0xff_F3EFE0);
+            RenderUtil.fillGradient(graphics, this.getX() + this.width - 1, this.getY() + 1, this.getX() + this.width,
+                this.getY() + this.height - 1, 0xff_F3EFE0, 0xff_F3EFE0);
+            RenderUtil.fillGradient(graphics, this.getX(), this.getY() + this.height - 1, this.getX() + this.width,
+                this.getY() + this.height, 0xff_F3EFE0, 0xff_F3EFE0);
         }
         this.extractScrollingStringOverContents(graphics.textRenderer(), this.getMessage(), 2);
     }

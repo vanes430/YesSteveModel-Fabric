@@ -1,6 +1,6 @@
 package com.elfmcys.ysm.natives.render;
 
-
+import org.lwjgl.system.MemoryUtil;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import com.elfmcys.ysm.natives.buffer.NativeHeapBuffer;
@@ -9,11 +9,25 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Objects;
 
+/**
+ * Reads the native state's borrowed, 128-byte-per-bone pose layout.
+ *
+ * <p>
+ * Requires: the consumer retains the publishing NativeModelState and finishes access before its next extract,
+ * invalidate, or close. Local extraction permits access only to published indices. This view has no owner reference and
+ * cannot detect an expired native address.
+ *
+ * <p>
+ * Ownership: scalar reads copy values. Matrix reads copy into the supplied destination; that matrix does not borrow
+ * native storage.
+ *
+ * <p>
+ * Seam: consumes the [frame view publication](docs/architecture/rendering/overview.md#资源与状态).
+ */
 public final class BonePoseView {
     static final int STRIDE = 128;
 
-    private static final ByteBuffer EMPTY_BUFFER =
-            ByteBuffer.allocateDirect(0).order(ByteOrder.nativeOrder());
+    private static final ByteBuffer EMPTY_BUFFER = ByteBuffer.allocateDirect(0).order(ByteOrder.nativeOrder());
     private static final int NORMAL_OFFSET = 64;
     private static final int UNIFORM_SCALE_OFFSET = 100;
     private static final int TANGENT_ORIENTATION_OFFSET = 104;
@@ -32,8 +46,7 @@ public final class BonePoseView {
         if (byteCount != 0 && ptr == 0) {
             throw new IllegalStateException("Native bone pose pointer is null");
         }
-        data = byteCount == 0 ? EMPTY_BUFFER :
-                NativeHeapBuffer.nWrap(ptr, byteCount);
+        data = byteCount == 0 ? EMPTY_BUFFER : MemoryUtil.memByteBuffer(ptr, byteCount);
         data.order(ByteOrder.nativeOrder());
         this.boneCount = boneCount;
     }
@@ -75,19 +88,14 @@ public final class BonePoseView {
         return light == 0xFF ? -1 : light;
     }
 
-    private static int packLightmap(int light) {
-        return light | (light << 16);
-    }
-
     public int getLightmapUv(int boneIndex) {
         var light = getLightLevel(boneIndex);
-        return light == -1 ? -1 : packLightmap(light);
+        return light == -1 ? -1 : net.minecraft.util.LightCoordsUtil.pack(light, light);
     }
 
     private int offset(int boneIndex) {
         if (boneIndex < 0 || boneIndex >= boneCount) {
-            throw new IndexOutOfBoundsException(
-                    "bone index " + boneIndex + " out of bounds for " + boneCount);
+            throw new IndexOutOfBoundsException("bone index " + boneIndex + " out of bounds for " + boneCount);
         }
         return boneIndex * STRIDE;
     }

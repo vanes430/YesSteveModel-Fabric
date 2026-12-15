@@ -1,5 +1,6 @@
 package com.elfmcys.ysm.config;
 
+import com.elfmcys.ysm.natives.NativeRuntime;
 import com.elfmcys.ysm.network.session.SessionMode;
 import com.elfmcys.ysm.config.spec.YsmConfigSpec;
 
@@ -13,11 +14,12 @@ public class ClientConfig {
     public static YsmConfigSpec.BooleanValue DISABLE_VEHICLE_MODEL;
     public static YsmConfigSpec.BooleanValue DISABLE_EXTERNAL_FIRST_PERSON_ANIM;
     public static YsmConfigSpec.BooleanValue USE_COMPATIBILITY_RENDERER;
+    public static YsmConfigSpec.BooleanValue MODEL_SCREEN_EAGER_LOADING;
+    public static YsmConfigSpec.IntValue MODEL_RETENTION_COUNT;
     public static YsmConfigSpec.DoubleValue SOUND_VOLUME;
     public static YsmConfigSpec.BooleanValue SHOW_MODEL_ID_FIRST;
     public static YsmConfigSpec.BooleanValue ENABLE_SOPHISTICATED_BACKPACK_COMPAT;
     public static YsmConfigSpec.BooleanValue ENABLE_PARCOOL_COMPAT;
-    public static YsmConfigSpec.BooleanValue PIN_ALL_SESSION_MODELS;
     public static YsmConfigSpec.EnumValue<SessionMode> NETWORK_SESSION_MODE;
 
     public static YsmConfigSpec init() {
@@ -29,6 +31,11 @@ public class ClientConfig {
     }
 
     public static void init(YsmConfigSpec.Builder builder) {
+        init(builder, NativeRuntime.deviceQuality());
+    }
+
+    static void init(YsmConfigSpec.Builder builder, NativeRuntime.DeviceQuality deviceQuality) {
+        var highEndDevice = deviceQuality == NativeRuntime.DeviceQuality.HIGH;
         builder.push("general");
 
         builder.comment("Whether to display disclaimer GUI");
@@ -58,23 +65,25 @@ public class ClientConfig {
         builder.comment("If rendering errors occur, try turning on this.");
         USE_COMPATIBILITY_RENDERER = builder.define("UseCompatibilityRenderer", false);
 
+        builder.comment("Automatically prepare locally available models for the model selection screen.");
+        MODEL_SCREEN_EAGER_LOADING = builder.define("ModelScreenEagerLoading", highEndDevice);
+
+        builder.comment("Maximum number of unused model render targets retained in memory. Zero disables retention.");
+        MODEL_RETENTION_COUNT =
+            builder.defineInRange("ModelRetentionCount", highEndDevice ? 30 : 10, 0, Integer.MAX_VALUE);
+
         builder.comment("The amount of volume when the animation is played.");
         SOUND_VOLUME = builder.defineInRange("SoundVolume", 100.0, 0.0, 100.0);
 
-        builder.comment("Whether to display model ID first in the model selection screen, instead of the model name filled in by the model author.");
+        builder.comment(
+            "Whether to display model ID first in the model selection screen, instead of the model name filled in by the model author.");
         SHOW_MODEL_ID_FIRST = builder.define("ShowModelIdFirst", false);
-
-        builder.comment("Ignore the 50-model preload limit for the current server session.");
-        builder.comment("All locally available catalog models are loaded and pinned; server models are pinned after on-demand download.");
-        builder.comment("All non-builtin pinned data is released when leaving the server.");
-        PIN_ALL_SESSION_MODELS = builder.define("PinAllSessionModels", false);
 
         builder.pop();
 
         builder.push("network");
-        builder.comment("Selects the remote player-state session. AUTO prefers a compatible game server, then a backend.");
-        builder.comment("BACKEND never joins the game-server YSM session. LOCAL_ONLY disables remote player-state synchronization.");
-        builder.comment("Local and client-configured external model sources remain available in every mode.");
+        builder.comment("AUTO uses the game-server YSM session when its channel is present.");
+        builder.comment("LOCAL declines the server session and keeps the local catalog.");
         NETWORK_SESSION_MODE = builder.defineEnum("SessionMode", SessionMode.AUTO);
         builder.pop();
 

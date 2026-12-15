@@ -1,13 +1,15 @@
 package com.elfmcys.ysm.client.gui;
 
+import com.elfmcys.ysm.model.catalog.snapshot.CatalogAccess;
+
 import com.elfmcys.ysm.client.lang.LanguageManager;
-import com.elfmcys.ysm.client.model.ModelPackInfo;
-import com.elfmcys.ysm.client.model.catalog.CatalogModelMetadata;
-import com.elfmcys.ysm.client.model.catalog.ClientCatalogEntry;
-import com.elfmcys.ysm.client.model.catalog.ClientCatalogSnapshot;
-import com.elfmcys.ysm.model.domain.Hash256;
+import com.elfmcys.ysm.model.catalog.client.ModelPackInfo;
+import com.elfmcys.ysm.model.catalog.client.entry.CatalogModelMetadata;
+import com.elfmcys.ysm.model.catalog.client.entry.ClientCatalogEntry;
+import com.elfmcys.ysm.model.catalog.client.entry.ClientFailedCatalogEntry;
+import com.elfmcys.ysm.model.session.client.ClientCatalogSnapshot;
+import com.elfmcys.ysm.model.domain.ModelId;
 import com.elfmcys.ysm.model.domain.ModelPath;
-import com.elfmcys.ysm.model.source.PackOffer;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 
@@ -18,7 +20,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.function.Predicate;
 
 final class CatalogBrowserState {
@@ -30,48 +31,66 @@ final class CatalogBrowserState {
     private final Map<String, ModelPackInfo> allPacks = new LinkedHashMap<>();
     private ClientCatalogSnapshot catalog;
     private List<ClientCatalogEntry> models = List.of();
+    private List<ClientFailedCatalogEntry> failed = List.of();
     private List<ModelPackInfo> packs = List.of();
     private Category category = Category.ALL;
     private int maxPage;
 
-    void rebuild(ClientCatalogSnapshot next, Function<PackOffer, ModelPackInfo> packFactory) {
+    void rebuild(ClientCatalogSnapshot next) {
         catalog = next;
         allPacks.clear();
-        next.packs().forEach(pack -> allPacks.putIfAbsent(pack.subject().hierarchy(), packFactory.apply(pack)));
-        next.models().values().forEach(entry ->
-                addSyntheticPacks(new ModelPath(entry.displayPath()).parentHierarchy()));
+        next.packs().forEach(pack -> allPacks.putIfAbsent(pack.hierarchy(), ModelPackInfo.from(pack)));
+        next.models().values().forEach(entry -> addSyntheticPacks(parent(entry.displayPath())));
+        next.failed().forEach(entry -> addSyntheticPacks(parent(entry.displayPath())));
         if (!currentPack.isBlank() && !allPacks.containsKey(currentPack)) {
             currentPack = "";
         }
     }
 
-    void filter(String query, String locale, Set<String> hiddenPaths,
-                Predicate<Hash256> authorized, Predicate<Hash256> starred) {
+    void filter(String query, String locale, Set<String> hiddenPaths, Predicate<ModelId> authorized,
+        Predicate<ModelId> starred) {
         var allModels = new ArrayList<>(catalog.models().values());
         var search = query.strip().toLowerCase(Locale.ENGLISH);
         allModels.removeIf(entry -> !isVisible(entry, search, locale, hiddenPaths, authorized, starred));
         allModels.sort(Comparator.comparing(ClientCatalogEntry::displayPath));
         models = List.copyOf(allModels);
 
-        if (category != Category.ALL || (!search.isBlank() && !search.startsWith(PACK_SEARCH_PREFIX))) {
+        var allFailed = new ArrayList<>(catalog.failed());
+        allFailed.removeIf(entry -> !isVisible(entry, search, hiddenPaths));
+        allFailed.sort(Comparator.comparing(ClientFailedCatalogEntry::displayPath));
+        failed = List.copyOf(allFailed);
+
+        if (category != Category.ALL) {
             packs = List.of();
         } else {
             var packSearch = search.startsWith(PACK_SEARCH_PREFIX) ? search.substring(1) : search;
             packs = allPacks.values().stream()
-                    .filter(pack -> search.isBlank() ? directChild(currentPack, pack.hierarchy())
-                            : matches(pack, packSearch))
-                    .sorted(Comparator.comparing(ModelPackInfo::hierarchy))
-                    .toList();
+                .filter(pack -> search.isBlank() ? directChild(currentPack, pack.hierarchy())
+                    : matches(pack, packSearch, locale))
+                .sorted(Comparator.comparing(ModelPackInfo::hierarchy)).toList();
         }
-        maxPage = Math.max(0, (models.size() + packs.size() - 1) / 10);
+        maxPage = Math.max(0, (models.size() + failed.size() + packs.size() - 1) / 10);
         if (page() > maxPage) {
             resetPage();
         }
     }
 
-    private boolean isVisible(ClientCatalogEntry entry, String search, String locale,
-                              Set<String> hiddenPaths, Predicate<Hash256> authorized,
-                              Predicate<Hash256> starred) {
+    private boolean isVisible(ClientFailedCatalogEntry entry, String search, Set<String> hiddenPaths) {
+        if (hiddenPaths.contains(entry.displayPath()) || category == Category.STAR) {
+            return false;
+        }
+        if (category == Category.AUTH && entry.access() != CatalogAccess.AUTHORIZED) {
+            return false;
+        }
+        if (search.isBlank()) {
+            return category != Category.ALL || parent(entry.displayPath()).equals(currentPack);
+        }
+        return !search.startsWith(PACK_SEARCH_PREFIX) && !search.startsWith(AUTHOR_SEARCH_PREFIX)
+            && entry.displayPath().toLowerCase(Locale.ENGLISH).contains(search);
+    }
+
+    private boolean isVisible(ClientCatalogEntry entry, String search, String locale, Set<String> hiddenPaths,
+        Predicate<ModelId> authorized, Predicate<ModelId> starred) {
         var metadata = CatalogModelMetadata.from(entry);
         if (hiddenPaths.contains(metadata.path())) {
             return false;
@@ -83,8 +102,7 @@ final class CatalogBrowserState {
             return false;
         }
         if (search.isBlank()) {
-            return category != Category.ALL
-                    || new ModelPath(entry.displayPath()).parentHierarchy().equals(currentPack);
+            return category != Category.ALL || parent(entry.displayPath()).equals(currentPack);
         }
         return matches(metadata, search, locale);
     }
@@ -93,7 +111,8 @@ final class CatalogBrowserState {
         if (search.startsWith(PACK_SEARCH_PREFIX)) {
             return false;
         }
-        var modelMetadata = metadata.info().metadata();
+        var info = metadata.info();
+        var modelMetadata = info.getMetadata();
         if (search.startsWith(AUTHOR_SEARCH_PREFIX)) {
             if (modelMetadata == null) {
                 return false;
@@ -101,8 +120,8 @@ final class CatalogBrowserState {
             var authorSearch = search.substring(1);
             for (var index = 0; index < modelMetadata.authors().size(); index++) {
                 var author = modelMetadata.authors().get(index);
-                if (metadata.localized(locale, "metadata.authors.%d.name".formatted(index), author.name())
-                        .toLowerCase(Locale.ENGLISH).contains(authorSearch)) {
+                if (metadata.localized(locale, LanguageManager.authorKey(index, "name"), author.name())
+                    .toLowerCase(Locale.ENGLISH).contains(authorSearch)) {
                     return true;
                 }
             }
@@ -114,27 +133,27 @@ final class CatalogBrowserState {
         if (modelMetadata == null) {
             return false;
         }
-        if (metadata.localized(locale, "metadata.name", modelMetadata.name())
-                .toLowerCase(Locale.ENGLISH).contains(search)
-                || metadata.localized(locale, "metadata.tips", modelMetadata.tips())
-                .toLowerCase(Locale.ENGLISH).contains(search)) {
+        if (metadata.localized(locale, "metadata.name", modelMetadata.name()).toLowerCase(Locale.ENGLISH)
+            .contains(search)
+            || metadata.localized(locale, "metadata.tips", modelMetadata.tips().orElse("")).toLowerCase(Locale.ENGLISH)
+                .contains(search)) {
             return true;
         }
         for (var index = 0; index < modelMetadata.authors().size(); index++) {
             var author = modelMetadata.authors().get(index);
-            if (metadata.localized(locale, "metadata.authors.%d.name".formatted(index), author.name())
-                    .toLowerCase(Locale.ENGLISH).contains(search)) {
+            if (metadata.localized(locale, LanguageManager.authorKey(index, "name"), author.name())
+                .toLowerCase(Locale.ENGLISH).contains(search)) {
                 return true;
             }
         }
         return false;
     }
 
-    private static boolean matches(ModelPackInfo pack, String search) {
+    private static boolean matches(ModelPackInfo pack, String search, String locale) {
         return pack.hierarchy().toLowerCase(Locale.ENGLISH).contains(search)
-                || LanguageManager.getI18n(pack, "name", pack.name()).toLowerCase(Locale.ENGLISH).contains(search)
-                || LanguageManager.getI18n(pack, "description", pack.desc())
-                .toLowerCase(Locale.ENGLISH).contains(search);
+            || LanguageManager.getI18n(pack, locale, "name", pack.name()).toLowerCase(Locale.ENGLISH).contains(search)
+            || LanguageManager.getI18n(pack, locale, "description", pack.desc()).toLowerCase(Locale.ENGLISH)
+                .contains(search);
     }
 
     ClientCatalogSnapshot catalog() {
@@ -143,6 +162,10 @@ final class CatalogBrowserState {
 
     List<ClientCatalogEntry> models() {
         return models;
+    }
+
+    List<ClientFailedCatalogEntry> failed() {
+        return failed;
     }
 
     List<ModelPackInfo> packs() {
@@ -167,11 +190,8 @@ final class CatalogBrowserState {
     }
 
     void backToParent() {
-        var trimmed = currentPack.endsWith("/")
-                ? currentPack.substring(0, currentPack.length() - 1) : currentPack;
-        var slash = trimmed.lastIndexOf('/');
         var previous = currentPack;
-        currentPack = slash < 0 ? "" : trimmed.substring(0, slash + 1);
+        currentPack = parent(currentPack);
         PAGE_BY_PACK.removeInt(previous);
     }
 
@@ -201,28 +221,30 @@ final class CatalogBrowserState {
     }
 
     private void addSyntheticPacks(String hierarchy) {
-        var current = new StringBuilder();
-        for (var part : hierarchy.split("/")) {
-            if (part.isBlank()) {
-                continue;
-            }
-            current.append(part).append('/');
-            var value = current.toString();
-            allPacks.putIfAbsent(value, new ModelPackInfo(value, part, "", null, Map.of()));
+        while (!hierarchy.isEmpty()) {
+            var location = com.elfmcys.ysm.model.domain.CatalogLocation.directory(hierarchy);
+            if (location.entry().isEmpty())
+                return;
+            var slash = location.entry().lastIndexOf('/');
+            var name = location.entry().substring(slash + 1);
+            allPacks.putIfAbsent(hierarchy, new ModelPackInfo(hierarchy, name, "", null, Map.of()));
+            hierarchy = parent(hierarchy);
         }
     }
 
-    private static boolean directChild(String parent, String candidate) {
-        if (parent.equals(candidate) || !candidate.startsWith(parent)) {
-            return false;
-        }
-        var remainder = candidate.substring(parent.length());
-        return remainder.indexOf('/') == remainder.length() - 1;
+    private String parent(String address) {
+        var location = com.elfmcys.ysm.model.domain.CatalogLocation.directory(address);
+        if (location.entry().isEmpty())
+            return "";
+        var parent = location.parent();
+        return parent.equals(location.root().prefix()) && !allPacks.containsKey(parent) ? "" : parent;
+    }
+
+    private boolean directChild(String parent, String candidate) {
+        return !parent.equals(candidate) && parent(candidate).equals(parent);
     }
 
     enum Category {
-        ALL,
-        AUTH,
-        STAR
+        ALL, AUTH, STAR
     }
 }

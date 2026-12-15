@@ -1,19 +1,16 @@
 package com.elfmcys.ysm.client.command.sub;
 
 import com.elfmcys.ysm.capability.PlayerAnimatableCapabilityProvider;
-import com.elfmcys.ysm.client.animation.molang.CustomMolangParser;
 import com.elfmcys.ysm.client.gui.overlay.DebugAnimationScreen;
-import com.elfmcys.ysm.geckolib3.core.molang.value.IValue;
 import com.elfmcys.ysm.geckolib3.core.processor.DebugInfo;
-import com.elfmcys.ysm.molang.parser.ParseException;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.client.Minecraft;
-import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.Commands;
+import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.minecraft.network.chat.Component;
 
 import java.util.function.Supplier;
@@ -33,18 +30,19 @@ public class SimpleWatchCommand {
     private static final String CONTROLLER_NAME = "controller";
 
     /**
-     * 简化版本
-     * ysmclient watch var <exp> 等效于 ysmclient molang watch add post <exp_name> <exp>
+     * 简化版本 ysmclient watch var <exp> 等效于 ysmclient molang watch add post <exp_name> <exp>
      */
-    public static LiteralArgumentBuilder<CommandSourceStack> get() {
-        LiteralArgumentBuilder<CommandSourceStack> watch = Commands.literal(WATCH_NAME);
+    public static LiteralArgumentBuilder<FabricClientCommandSource> get() {
+        LiteralArgumentBuilder<FabricClientCommandSource> watch = ClientCommands.literal(WATCH_NAME);
 
-        LiteralArgumentBuilder<CommandSourceStack> var = Commands.literal(VAR_NAME);
-        LiteralArgumentBuilder<CommandSourceStack> state = Commands.literal(STATE_NAME);
-        LiteralArgumentBuilder<CommandSourceStack> clear = Commands.literal(CLEAR_NAME);
+        LiteralArgumentBuilder<FabricClientCommandSource> var = ClientCommands.literal(VAR_NAME);
+        LiteralArgumentBuilder<FabricClientCommandSource> state = ClientCommands.literal(STATE_NAME);
+        LiteralArgumentBuilder<FabricClientCommandSource> clear = ClientCommands.literal(CLEAR_NAME);
 
-        Supplier<RequiredArgumentBuilder<CommandSourceStack, String>> exp = () -> Commands.argument(EXPRESSION_NAME, StringArgumentType.greedyString()).suggests(ALL_VARS);
-        Supplier<RequiredArgumentBuilder<CommandSourceStack, String>> controller = () -> Commands.argument(CONTROLLER_NAME, StringArgumentType.greedyString()).suggests(ALL_CONTROLLERS);
+        Supplier<RequiredArgumentBuilder<FabricClientCommandSource, String>> exp =
+            () -> ClientCommands.argument(EXPRESSION_NAME, StringArgumentType.greedyString()).suggests(ALL_VARS);
+        Supplier<RequiredArgumentBuilder<FabricClientCommandSource, String>> controller =
+            () -> ClientCommands.argument(CONTROLLER_NAME, StringArgumentType.greedyString()).suggests(ALL_CONTROLLERS);
 
         watch.then(var.then(exp.get().executes(SimpleWatchCommand::addExpression)));
         watch.then(state.then(controller.get().executes(SimpleWatchCommand::addControllerState)));
@@ -54,44 +52,38 @@ public class SimpleWatchCommand {
     }
 
     @SuppressWarnings("all")
-    private static int addExpression(CommandContext<CommandSourceStack> ctx) {
+    private static int addExpression(CommandContext<FabricClientCommandSource> ctx) {
         if (!isClientReady()) {
             return Command.SINGLE_SUCCESS;
         }
         Minecraft mc = Minecraft.getInstance();
         String exp = StringArgumentType.getString(ctx, EXPRESSION_NAME);
-        IValue value;
-        try {
-            value = CustomMolangParser.parseSingleExpressionUnsafe(exp);
-        } catch (ParseException e) {
-            ctx.getSource().sendFailure(Component.translatable("message.yes_steve_model.model.debug_animation.parser_error", e.getMessage()));
-            return Command.SINGLE_SUCCESS;
-        }
-        mc.execute(() -> EntityCapabilityHolder.get(mc.player, PlayerAnimatableCapabilityProvider.CAP).ifPresent(cap -> {
-            DebugAnimationScreen.getDebugInfo().add(DebugInfo.Phase.POST_ANIMATION, exp, value);
-            // 强制打开调试界面
-            if (!DebugAnimationScreen.isEnabled()) {
-                DebugAnimationScreen.enableForLocalPlayer();
-            }
-        }));
+        mc.execute(
+            () -> EntityCapabilityHolder.get(mc.player, PlayerAnimatableCapabilityProvider.CAP).ifPresent(cap -> {
+                DebugAnimationScreen.getDebugInfo().add(DebugInfo.Phase.POST_ANIMATION, exp, exp);
+                // 强制打开调试界面
+                if (!DebugAnimationScreen.isEnabled()) {
+                    DebugAnimationScreen.enableForLocalPlayer();
+                }
+            }));
 
         return Command.SINGLE_SUCCESS;
     }
 
     @SuppressWarnings("all")
-    private static int clearExpression(CommandContext<CommandSourceStack> ctx) {
+    private static int clearExpression(CommandContext<FabricClientCommandSource> ctx) {
         if (!isClientReady()) {
             return Command.SINGLE_SUCCESS;
         }
         Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> EntityCapabilityHolder.get(mc.player, PlayerAnimatableCapabilityProvider.CAP)
-                .ifPresent(cap -> DebugAnimationScreen.getDebugInfo().clear()));
+            .ifPresent(cap -> DebugAnimationScreen.getDebugInfo().clear()));
         DebugAnimationScreen.clearDebugController();
         return Command.SINGLE_SUCCESS;
     }
 
     @SuppressWarnings("all")
-    private static int addControllerState(CommandContext<CommandSourceStack> ctx) {
+    private static int addControllerState(CommandContext<FabricClientCommandSource> ctx) {
         if (!isClientReady()) {
             return Command.SINGLE_SUCCESS;
         }

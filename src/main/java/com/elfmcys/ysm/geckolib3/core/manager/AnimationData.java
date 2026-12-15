@@ -1,11 +1,11 @@
 /*
- * Copyright (c) 2020.
- * Author: Bernie G. (Gecko)
+ * Copyright (c) 2020. Author: Bernie G. (Gecko)
  */
 
 package com.elfmcys.ysm.geckolib3.core.manager;
 
 import com.elfmcys.ysm.geckolib3.core.controller.IAnimationController;
+import com.elfmcys.ysm.util.CleanupFailures;
 import it.unimi.dsi.fastutil.objects.Object2ReferenceOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ReferenceArrayList;
 
@@ -16,14 +16,12 @@ public class AnimationData {
     public static final float DEFAULT_ENDING_TRANSITION_LENGTH = 3;
 
     private final List<IAnimationController> animationControllers = new ReferenceArrayList<>(0);
-    private final Object2ReferenceOpenHashMap<String, IAnimationController> animationControllersMap = new Object2ReferenceOpenHashMap<>(0);
-    public float lastTick;
-    public float startTick = -1;
+    private final Object2ReferenceOpenHashMap<String, IAnimationController> animationControllersMap =
+        new Object2ReferenceOpenHashMap<>(0);
     // 全局尾过渡动画的长度，一定不能小于 1
     private float resetTickLength = DEFAULT_ENDING_TRANSITION_LENGTH;
 
-    public AnimationData() {
-    }
+    public AnimationData() {}
 
     public void addAnimationController(IAnimationController value) {
         animationControllers.add(value);
@@ -56,13 +54,20 @@ public class AnimationData {
     }
 
     public void reset() {
-        lastTick = 0;
-        startTick = -1;
         resetTickLength = DEFAULT_ENDING_TRANSITION_LENGTH;
+        Throwable failure = null;
         for (var controller : animationControllers) {
-            controller.clear();
+            try {
+                controller.clear();
+            } catch (RuntimeException | Error next) {
+                failure = CleanupFailures.merge(failure, next);
+            }
         }
         animationControllers.clear();
         animationControllersMap.clear();
+        if (failure instanceof RuntimeException error)
+            throw error;
+        if (failure instanceof Error error)
+            throw error;
     }
 }

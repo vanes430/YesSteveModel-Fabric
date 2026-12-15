@@ -20,9 +20,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class LevelRendererMixin {
     @Inject(method = "renderLevel", at = @At(value = "HEAD"))
     private void beforeRenderLevel(GraphicsResourceAllocator allocator, DeltaTracker deltaTracker,
-                                   boolean renderBlockOutline, CameraRenderState cameraState,
-                                   Matrix4fc modelViewMatrix, GpuBufferSlice shaderFog, Vector4f fogColor,
-                                   boolean renderSky, ChunkSectionsToRender sections, CallbackInfo ci) {
+        boolean renderBlockOutline, CameraRenderState cameraState, Matrix4fc modelViewMatrix, GpuBufferSlice shaderFog,
+        Vector4f fogColor, boolean renderSky, ChunkSectionsToRender sections, CallbackInfo ci) {
         if (YesSteveModel.isAvailable()) {
             RenderUtil.setRenderingLevel(true);
             AnimationParallelTicker.scheduleAll(deltaTracker.getGameTimeDeltaPartialTick(true));
@@ -31,9 +30,8 @@ public class LevelRendererMixin {
 
     @Inject(method = "renderLevel", at = @At(value = "RETURN"))
     private void afterRenderEntities(GraphicsResourceAllocator allocator, DeltaTracker deltaTracker,
-                                     boolean renderBlockOutline, CameraRenderState cameraState,
-                                     Matrix4fc modelViewMatrix, GpuBufferSlice shaderFog, Vector4f fogColor,
-                                     boolean renderSky, ChunkSectionsToRender sections, CallbackInfo ci) {
+        boolean renderBlockOutline, CameraRenderState cameraState, Matrix4fc modelViewMatrix, GpuBufferSlice shaderFog,
+        Vector4f fogColor, boolean renderSky, ChunkSectionsToRender sections, CallbackInfo ci) {
         if (YesSteveModel.isAvailable()) {
             AnimationParallelTicker.waitAll();
             RenderUtil.setRenderingLevel(false);

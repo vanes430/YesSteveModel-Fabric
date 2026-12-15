@@ -16,8 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.util.Map;
 
 /**
- * NeoForge 版通过 RegisterPictureInPictureRenderersEvent 注册自定义 PiP 渲染器，
- * Fabric 没有对应事件，直接在 GuiRenderer 构造完成后向注册表 Map 中追加。
+ * NeoForge 版通过 RegisterPictureInPictureRenderersEvent 注册自定义 PiP 渲染器， Fabric 没有对应事件，直接在 GuiRenderer 构造完成后向注册表 Map 中追加。
  */
 @Mixin(GuiRenderer.class)
 public abstract class GuiRendererMixin {

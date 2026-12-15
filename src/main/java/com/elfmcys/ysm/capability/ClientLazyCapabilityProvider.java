@@ -5,11 +5,9 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.loader.api.FabricLoader;
 
 public class ClientLazyCapabilityProvider {
-    public static final YsmCapability<ClientLazyCapability> CAP = YsmCapability.register(
-            "client_lazy",
-            entity -> FabricLoader.getInstance().getEnvironmentType() == EnvType.CLIENT && entity.level().isClientSide()
-                    ? new ClientLazyCapability(entity) : null);
+    public static final YsmCapability<ClientLazyCapability> CAP = YsmCapability.register("client_lazy",
+        entity -> FabricLoader.getInstance().getEnvironmentType() == EnvType.CLIENT && entity.level().isClientSide()
+            ? new ClientLazyCapability(entity) : null);
 
-    private ClientLazyCapabilityProvider() {
-    }
+    private ClientLazyCapabilityProvider() {}
 }

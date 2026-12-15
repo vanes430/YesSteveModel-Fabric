@@ -1,23 +1,23 @@
 package com.elfmcys.ysm.client.entity;
 
+import com.elfmcys.ysm.model.resource.client.AnimationStore;
+import com.elfmcys.ysm.model.service.ClientModelService;
+import com.elfmcys.ysm.model.resource.client.ModelRenderTarget;
+import com.elfmcys.ysm.model.resource.client.PlayerModelVariant;
+import com.elfmcys.ysm.model.resource.client.ResourceLease;
+
 import com.elfmcys.ysm.client.animation.condition.ConditionManager;
-import com.elfmcys.ysm.client.animation.molang.MolangEventWrapper;
-import com.elfmcys.ysm.client.model.*;
-import com.elfmcys.ysm.client.texture.CustomTextureManager;
-import com.elfmcys.ysm.client.texture.TextureHolder;
+import com.elfmcys.ysm.client.model.locator.PlayerLocator;
 import com.elfmcys.ysm.geckolib3.core.builder.Animation;
 import com.elfmcys.ysm.geckolib3.core.builder.controller.AnimationControllerData;
 import com.elfmcys.ysm.geckolib3.core.event.predicate.AnimationEvent;
-import com.elfmcys.ysm.geckolib3.core.molang.value.IValue;
+import com.elfmcys.ysm.expression.aot.EntityExpressionRuntime;
 import com.elfmcys.ysm.geckolib3.geo.GeoRenderData;
 import com.elfmcys.ysm.geckolib3.geo.render.built.GeoModel;
-import com.elfmcys.ysm.geckolib3.model.AnimatableEntity;
+import com.elfmcys.ysm.client.entity.AnimatableEntity;
 import com.elfmcys.ysm.geckolib3.model.AnimatedGeoModel;
-import com.elfmcys.ysm.model.domain.Hash256;
-import it.unimi.dsi.fastutil.booleans.BooleanArrayList;
-import it.unimi.dsi.fastutil.booleans.BooleanList;
+import com.elfmcys.ysm.model.domain.ModelId;
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
-import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.LivingEntity;
 import org.jetbrains.annotations.NotNull;
@@ -25,22 +25,16 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Math;
 import org.joml.Vector2f;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Objects;
 
 /**
  * 使用玩家模型的实体
  */
-public abstract class CustomHumanoidEntity<T extends LivingEntity> extends CustomEntity<T> {
-    protected String textureName;
-    @Nullable
-    private PlayerModelVariant modelVariant;
+public abstract class CustomHumanoidEntity<T extends LivingEntity> extends AnimatableEntity<T> {
 
     private final FloatArrayList headRotBackup = new FloatArrayList(2);
+    private AnimatedGeoModel headOwner;
     private boolean fireInitEvent = false;
-    private IValue wrappedUpdateHandler = null;
-    private final BooleanList updateHandlerArgs = new BooleanArrayList(1);
 
     /**
      * 用于禁用 YSM 模型，因为有玩家想强制显示原版玩家模型
@@ -53,14 +47,18 @@ public abstract class CustomHumanoidEntity<T extends LivingEntity> extends Custo
     private boolean tacGunAnimationNeedReload = false;
 
     protected CustomHumanoidEntity(T entity, boolean asyncUpdate) {
-        super(entity, asyncUpdate);
-        updateHandlerArgs.size(1);
+        this(entity, asyncUpdate, new EntityModelBinding());
+    }
+
+    CustomHumanoidEntity(T entity, boolean asyncUpdate, EntityModelBinding modelBinding) {
+        super(entity, asyncUpdate, modelBinding);
     }
 
     @Override
     protected void codeAnimation(AnimationEvent<? extends AnimatableEntity<T>> animationEvent, boolean shouldUpdate) {
         var model = getLoadedGeoModel();
         if (model != null) {
+            prepareHeadHistory(model);
             // 更新头部旋转
             var heads = model.locatorGroup(PlayerLocator.get().head);
             var headRotBak = headRotBackup;
@@ -87,15 +85,16 @@ public abstract class CustomHumanoidEntity<T extends LivingEntity> extends Custo
     }
 
     @Override
-    protected void extractRenderData(AnimationEvent<?> event, GeoRenderData data) {
-        super.extractRenderData(event, data);
+    protected void updateRenderData(AnimationEvent<?> event, GeoRenderData data) {
+        super.updateRenderData(event, data);
         data.renderLayersFirst = renderLayersFirst();
     }
 
     @Override
-    protected void recoverLastCodedAnimation(boolean lastFrameUpdated) {
+    protected void recoverLastCodedAnimation() {
         var model = getLoadedGeoModel();
         if (model != null) {
+            prepareHeadHistory(model);
             var heads = model.locatorGroup(PlayerLocator.get().head);
             var headRotBak = headRotBackup;
             for (var i = 0; i < heads.size(); i++) {
@@ -112,33 +111,48 @@ public abstract class CustomHumanoidEntity<T extends LivingEntity> extends Custo
     }
 
     @Override
+    protected AnimationStore.View animationSource() {
+        return getModelRenderTarget().playerResources().animations();
+    }
+
+    @Override
     public HumanoidStateTracker<T> getStateTracker() {
-        return (HumanoidStateTracker<T>) super.getStateTracker();
+        return (HumanoidStateTracker<T>)super.getStateTracker();
     }
 
     public void updateTextureName(String textureName) {
-        this.textureName = textureName;
-        updateTexture(true);
+        rejectNewUse();
+        waitForAsyncUpdate();
+        selectModel(getModelHash(), textureName, selectionOperation() == null ? new Object() : selectionOperation());
     }
 
-    public void updateModelAndTexture(Hash256 modelHash, String textureName) {
-        setInitialized();
-        this.textureName = textureName;
-        updateModelHash(modelHash);
-        updateTexture(true);
+    public void updateModelAndTexture(ModelId modelHash, String textureName) {
+        rejectNewUse();
+        waitForAsyncUpdate();
+        var same = isAssigned() && Objects.equals(modelHash, getModelHash());
+        selectModel(modelHash, textureName, same ? selectionOperation() : new Object());
     }
 
     public void updateModelAndTexture(String modelPath, String textureName) {
         ClientModelService.instance().resolvePath(modelPath)
-                .ifPresent(hash -> updateModelAndTexture(hash, textureName));
+            .ifPresent(modelId -> updatePublishedModelAndTexture(modelId, textureName));
+    }
+
+    public void updatePublishedModelAndTexture(com.elfmcys.ysm.model.domain.PublishedModelId modelId,
+        String textureName) {
+        updateModelAndTexture(
+            modelId instanceof com.elfmcys.ysm.model.domain.PublishedModelId.Model model ? model.hash() : null,
+            textureName);
     }
 
     @Override
     protected String requestedTextureName() {
-        return textureName == null ? "" : textureName;
+        return selectedTexture();
     }
 
     public void setDisabled(boolean disabled) {
+        rejectCandidateMutation();
+        waitForAsyncUpdate();
         this.disabled = disabled;
     }
 
@@ -146,32 +160,15 @@ public abstract class CustomHumanoidEntity<T extends LivingEntity> extends Custo
         return disabled;
     }
 
-    public boolean isInitializedAndEnabled() {
-        return isInitialized() && !disabled;
+    @Override
+    protected boolean presentationPermission() {
+        return !disabled;
     }
 
-    @Override
-    protected void onModelRenderTargetLoaded(ModelRenderTarget newModel) {
-        super.onModelRenderTargetLoaded(newModel);
-        updateTexture(false);
-        var updateHandlers = newModel.assets().eventHandlers().get(MolangEventWrapper.PLAYER_UPDATE);
-        if (updateHandlers != null) {
-            wrappedUpdateHandler = MolangEventWrapper.wrap(updateHandlers, updateHandlerArgs);
-        } else {
-            wrappedUpdateHandler = null;
-        }
-    }
-
-    @Override
-    protected void resetModelRenderTarget() {
-        super.resetModelRenderTarget();
-        modelVariant = null;
-        wrappedUpdateHandler = null;
-    }
-
-    @Override
-    protected void onLoadGeoModel(AnimatedGeoModel model) {
-        super.onLoadGeoModel(model);
+    private void prepareHeadHistory(AnimatedGeoModel model) {
+        if (headOwner == model)
+            return;
+        headOwner = model;
         var heads = model.locatorGroup(PlayerLocator.get().head);
         var headRot = headRotBackup;
         headRot.size(heads.size() * 2);
@@ -184,72 +181,56 @@ public abstract class CustomHumanoidEntity<T extends LivingEntity> extends Custo
     }
 
     @Override
-    protected void resetGeoModel() {
-        super.resetGeoModel();
+    protected void onModelEnded() {
+        super.onModelEnded();
+        if (hasInstalledModel())
+            return;
         headRotBackup.clear();
+        headOwner = null;
         tacGunAnimationNeedReload = false;
-        fireInitEvent = true;
+        fireInitEvent = false;
     }
 
     @Override
-    public void reset() {
-        super.reset();
-        textureName = null;
-        disabled = false;
+    protected Runnable prepareRoleInstallation(ModelRenderTarget target,
+        EntityExpressionRuntime.PreparedInstallation prepared) {
+        return () -> {
+            headRotBackup.clear();
+            headOwner = null;
+            tacGunAnimationNeedReload = false;
+            fireInitEvent = true;
+        };
     }
 
     @Override
-    protected void preAnimationSetup(float seekTime, boolean shouldTick) {
-        super.preAnimationSetup(seekTime, shouldTick);
-        if (fireInitEvent) {
+    protected void dispatchAnimationEvents(EntityExpressionRuntime.Evaluation evaluation, boolean shouldTick) {
+        if (shouldTick && fireInitEvent) {
             fireInitEvent = false;
-            var initEvent = getEventHandler(MolangEventWrapper.PLAYER_INIT);
-            if (initEvent != null) {
-                executeMolangExp(MolangEventWrapper.wrap(initEvent), true, true, null);
-            }
+            evaluation.dispatchPlayerInit();
         }
-        if (wrappedUpdateHandler != null) {
-            updateHandlerArgs.set(0, shouldTick);
-            executeMolangExp(wrappedUpdateHandler, true, true, null);
-        }
+        evaluation.dispatchPlayerUpdate(shouldTick);
     }
 
     public ConditionManager getConditionManager() {
         return getModelRenderTarget().playerResources().conditionManager();
     }
 
-    @SuppressWarnings("unchecked")
-    private void updateTexture(boolean replaceModel) {
-        if (getModelRenderTarget() == null) {
-            return;
-        }
-        var playerResources = getModelRenderTarget().playerResources();
-        var variant = isModelPresent() ? playerResources.variants().get(textureName) : null;
-        if (variant == null) {
-            variant = playerResources.defaultVariant();
-            if (isModelPresent()) {
-                textureName = playerResources.defaultTextureName();
-            }
-        }
-        if (variant != modelVariant) {
-            waitForAsyncUpdate();
-            modelVariant = variant;
-            ((HumanoidResourceHolder) getResourceHolder()).setTexture(variant.texture());
-            if (replaceModel) {
-                setGeoModelInplace(variant.mainModel());
-            }
-        }
+    @Override
+    protected GeoModel resolveGeoModel(ModelRenderTarget target, String texture) {
+        var resources = Objects.requireNonNull(target.playerResources(), "humanoid resources");
+        var variant = resources.variants().get(texture);
+        return (variant == null ? resources.defaultVariant() : variant).mainModel();
     }
 
     @Override
-    public GeoModel getYsmGeoModel() {
-        return Objects.requireNonNull(modelVariant, "modelVariant").mainModel();
+    protected AnimationControllerData resolveControllerData(ModelRenderTarget target, String name) {
+        return target.playerResources().animationControllers().get(name);
     }
 
     @Nullable
     @Override
     public Animation getAnimation(String name) {
-        return getModelRenderTarget().playerResources().animations().get(name);
+        return readAnimation(getModelRenderTarget().playerResources().animations(), name);
     }
 
     @Override
@@ -258,33 +239,43 @@ public abstract class CustomHumanoidEntity<T extends LivingEntity> extends Custo
     }
 
     public String getTextureName() {
-        return isModelPresent() ? textureName : getModelRenderTarget().playerResources().defaultTextureName();
+        var target = getModelRenderTarget();
+        if (target == null)
+            return "";
+        var resources = target.playerResources();
+        var loaded = getLoadedGeoModel().getModel();
+        for (var entry : resources.variants().entrySet()) {
+            if (entry.getValue().mainModel() == loaded)
+                return entry.getKey();
+        }
+        return resources.defaultTextureName();
     }
 
     @Override
     @NotNull
     @SuppressWarnings("unchecked")
     public Identifier getTextureLocation() {
-        return ((HumanoidResourceHolder) getResourceHolder()).textureHolder.id().get();
+        return getModelRenderTarget().textureId();
     }
 
     @Nullable
     public PlayerModelVariant getModelVariant() {
-        return modelVariant;
+        var target = getModelRenderTarget();
+        return target == null ? null : target.playerResources().variants().get(getTextureName());
     }
 
     @Override
     public float getHeightScale() {
-        return getModelRenderTarget().info().properties().heightScale();
+        return getModelRenderTarget().info().getPlayerSettings().heightScale();
     }
 
     @Override
     public float getWidthScale() {
-        return getModelRenderTarget().info().properties().widthScale();
+        return getModelRenderTarget().info().getPlayerSettings().widthScale();
     }
 
     public boolean renderLayersFirst() {
-        return getModelRenderTarget().info().properties().renderLayersFirst();
+        return getModelRenderTarget().info().getPlayerSettings().renderLayersFirst();
     }
 
     public boolean isTacGunAnimationNeedReload() {
@@ -295,35 +286,4 @@ public abstract class CustomHumanoidEntity<T extends LivingEntity> extends Custo
         this.tacGunAnimationNeedReload = tacGunAnimationNeedReload;
     }
 
-    protected class HumanoidResourceHolder extends ResourceHolder {
-        public TextureHolder textureHolder;
-        private final List<TextureHolder> textureHolders;
-        private final int releaseDelay;
-
-        public HumanoidResourceHolder(ModelRenderTargetLease lease, boolean fallback, boolean registerAllTexture, boolean immediately, int releaseDelay) {
-            super(lease, fallback);
-            var model = lease.renderTarget();
-            var selectedVariant = model.playerResources().variants().get(textureName);
-            this.textureHolder = CustomTextureManager.register(selectedVariant != null ? selectedVariant.texture() : model.playerResources().defaultVariant().texture(), immediately, releaseDelay);
-            this.releaseDelay = releaseDelay;
-            if (registerAllTexture) {
-                textureHolders = new ArrayList<>();
-                for (var variant : model.playerResources().variants().values()) {
-                    textureHolders.add(CustomTextureManager.register(variant.texture(), false));
-                }
-            } else {
-                textureHolders = null;
-            }
-        }
-
-        private void setTexture(AbstractTexture texture) {
-            textureHolder = CustomTextureManager.register(texture, true, releaseDelay);
-        }
-
-        @Override
-        public boolean isLoaded() {
-            return textureHolder.id().isPresent();
-        }
-
-    }
 }

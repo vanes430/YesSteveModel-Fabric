@@ -1,16 +1,16 @@
 /*
- * Copyright (c) 2020.
- * Author: Bernie G. (Gecko)
+ * Copyright (c) 2020. Author: Bernie G. (Gecko)
  */
 
 package com.elfmcys.ysm.geckolib3.core.keyframe;
 
+import com.elfmcys.ysm.expression.aot.EntityExpressionRuntime;
 import com.elfmcys.ysm.geckolib3.core.keyframe.bone.BoneKeyFrame;
 import com.elfmcys.ysm.geckolib3.core.keyframe.point.AnimationPoint;
 import com.elfmcys.ysm.geckolib3.core.snapshot.BoneSnapshot;
 import com.elfmcys.ysm.geckolib3.core.snapshot.BoneTopLevelSnapshot;
 
-import com.elfmcys.ysm.geckolib3.util.OrderedSegmentSearcher;
+import com.elfmcys.ysm.geckolib3.util.SegmentCursor;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -18,12 +18,12 @@ public class BoneAnimationQueue {
     public final BoneTopLevelSnapshot topLevelSnapshot;
     public final BoneSnapshot transitionOffset;
 
-    @Nullable 
-    public OrderedSegmentSearcher<BoneKeyFrame> rotationKeyFrames;
     @Nullable
-    public OrderedSegmentSearcher<BoneKeyFrame> positionKeyFrames;
+    public SegmentCursor<BoneKeyFrame> rotationKeyFrames;
     @Nullable
-    public OrderedSegmentSearcher<BoneKeyFrame> scaleKeyFrames;
+    public SegmentCursor<BoneKeyFrame> positionKeyFrames;
+    @Nullable
+    public SegmentCursor<BoneKeyFrame> scaleKeyFrames;
 
     private boolean active = false;
     private float blendWeight = 1;
@@ -43,25 +43,13 @@ public class BoneAnimationQueue {
         transitionOffset = new BoneSnapshot(snapshot.bone);
     }
 
-    public void setActive(BoneAnimation animation, boolean disableEndingTransition) {
-        if (!animation.rotationKeyFrames.isEmpty()) {
-            rotationKeyFrames = new OrderedSegmentSearcher<>(animation.rotationKeyFrames, 0, BoneKeyFrame::getEndTick);
-        } else {
-            rotationKeyFrames = null;
-        }
-        if (!animation.positionKeyFrames.isEmpty()) {
-            positionKeyFrames = new OrderedSegmentSearcher<>(animation.positionKeyFrames, 0, BoneKeyFrame::getEndTick);
-        } else {
-            positionKeyFrames = null;
-        }
-        if (!animation.scaleKeyFrames.isEmpty()) {
-            scaleKeyFrames = new OrderedSegmentSearcher<>(animation.scaleKeyFrames, 0, BoneKeyFrame::getEndTick);
-        } else {
-            scaleKeyFrames = null;
-        }
+    public void setActive(BoneAnimation animation, EntityExpressionRuntime.Evaluation evaluation) {
+        rotationKeyFrames = animation.rotationCursor(evaluation);
+        positionKeyFrames = animation.positionCursor(evaluation);
+        scaleKeyFrames = animation.scaleCursor(evaluation);
         transitionOffset.copyFrom(topLevelSnapshot.bone);
         active = true;
-        this.disableEndingTransition = disableEndingTransition;
+        disableEndingTransition = scaleKeyFrames != null;
         resetQueues();
     }
 
@@ -109,7 +97,7 @@ public class BoneAnimationQueue {
     }
 
     public void setBlendWeight(float blendWeight) {
-        this.blendWeight = blendWeight > 0 ? blendWeight : 0;   // bb 里就是这样的
+        this.blendWeight = blendWeight > 0 ? blendWeight : 0; // bb 里就是这样的
     }
 
     public void resetQueues() {

@@ -23,7 +23,7 @@ public class CustomVehicleRenderer extends GeoEntityRenderer<Entity, CustomVehic
      * 由 EntityRenderDispatcherMixin 在 submit 阶段调用。
      */
     public void submitVehicle(Entity entity, float yaw, float partialTick, PoseStack poseStack,
-                              SubmitNodeCollector collector, CameraRenderState cameraState, int packedLight) {
+        SubmitNodeCollector collector, CameraRenderState cameraState, int packedLight) {
         if (Minecraft.getInstance().player == null || entity.isInvisibleTo(Minecraft.getInstance().player)) {
             return;
         }
@@ -35,6 +35,7 @@ public class CustomVehicleRenderer extends GeoEntityRenderer<Entity, CustomVehic
 
     @NotNull
     public Identifier getTextureLocation(Entity entity) {
-        return EntityCapabilityHolder.get(entity, VehicleAnimatableCapabilityProvider.CAP).map(CustomVehicleEntity::getTextureLocation).orElse(MissingTextureAtlasSprite.getLocation());
+        return EntityCapabilityHolder.get(entity, VehicleAnimatableCapabilityProvider.CAP)
+            .map(CustomVehicleEntity::getTextureLocation).orElse(MissingTextureAtlasSprite.getLocation());
     }
 }

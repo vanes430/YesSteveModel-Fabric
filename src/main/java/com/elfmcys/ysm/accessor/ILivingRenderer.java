@@ -6,5 +6,6 @@ import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 
 public interface ILivingRenderer {
-    void ysm$submitNameTag(EntityRenderState renderState, PoseStack poseStack, SubmitNodeCollector collector, CameraRenderState cameraState);
+    void ysm$submitNameTag(EntityRenderState renderState, PoseStack poseStack, SubmitNodeCollector collector,
+        CameraRenderState cameraState);
 }

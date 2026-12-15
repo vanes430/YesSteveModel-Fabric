@@ -22,7 +22,8 @@ public class CustomPlayerElytraLayer extends GeoLayerRenderer<CustomPlayerEntity
     }
 
     @Override
-    public void render(PoseStack poseStack, SubmitNodeCollector collector, CustomPlayerEntity animatable, GeoRenderData renderData, int packedLight, int overlay) {
+    public void render(PoseStack poseStack, SubmitNodeCollector collector, CustomPlayerEntity animatable,
+        GeoRenderData renderData, int packedLight, int overlay) {
         var player = animatable.getEntity();
         ItemStack stack = EquipmentUtil.getEquippedElytraItem(player);
         // TODO: 鞘翅骨骼定位渲染尚未在新版实现

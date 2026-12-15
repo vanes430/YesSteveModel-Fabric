@@ -1,5 +1,6 @@
 package com.elfmcys.ysm.client.input;
 
+import net.minecraft.client.input.KeyEvent;
 import com.elfmcys.ysm.YesSteveModel;
 import com.elfmcys.ysm.client.gui.ConfigScreen;
 import com.elfmcys.ysm.client.gui.DisclaimerScreen;
@@ -9,14 +10,13 @@ import com.elfmcys.ysm.config.ServerConfig;
 import com.elfmcys.ysm.network.NetworkHandler;
 import com.elfmcys.ysm.util.InputCheckUtil;
 import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.KeyMapping;
 import org.lwjgl.glfw.GLFW;
 
 public class PlayerModelScreenKey {
     public static final KeyMapping PLAYER_MODEL_KEY = new KeyMapping("key.yes_steve_model.player_model.desc",
-            InputConstants.Type.KEYSYM,
-            GLFW.GLFW_KEY_Y,
-            YsmKeyCategories.YSM);
+        InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_Y, YsmInputDispatcher.CATEGORY);
 
     public static void register() {
         YsmInputDispatcher.registerKeyHandler(PlayerModelScreenKey::onKeyboardInput);
@@ -31,8 +31,10 @@ public class PlayerModelScreenKey {
                 YesSteveModel.sendUnavailableMessage();
                 return;
             }
-            if (NetworkHandler.isRemoteChannelPresent() && !ServerConfig.CAN_SWITCH_MODEL.get()) {
-                YsmInputDispatcher.openScreen(new ConfigScreen(null));
+            var owner = com.elfmcys.ysm.model.service.ClientModelService.current().map(service -> service.selection())
+                .orElse(null);
+            if (NetworkHandler.isRemoteChannelPresent() && (owner == null || !owner.canSwitchModel())) {
+                Minecraft.getInstance().setScreen(new ConfigScreen(null));
                 return;
             }
             if (ClientConfig.DISCLAIMER_SHOW.get()) {

@@ -7,16 +7,14 @@ import com.elfmcys.ysm.geckolib3.core.controller.IAnimationController;
 import com.elfmcys.ysm.geckolib3.core.controller.IBoneAnimationQueue;
 import com.elfmcys.ysm.geckolib3.core.event.predicate.AnimationEvent;
 import com.elfmcys.ysm.geckolib3.core.keyframe.AnimationVec3;
-import com.elfmcys.ysm.geckolib3.core.molang.context.MolangContext;
-import com.elfmcys.ysm.geckolib3.core.molang.value.IValue;
+import com.elfmcys.ysm.expression.aot.EntityExpressionRuntime;
+import com.elfmcys.ysm.expression.aot.EventProgram;
 import com.elfmcys.ysm.geckolib3.core.snapshot.BoneTopLevelSnapshot;
-import com.elfmcys.ysm.molang.runtime.ExpressionEvaluator;
 import it.unimi.dsi.fastutil.objects.Object2ReferenceMap;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.function.Consumer;
 
 public class VehicleOriginController implements IAnimationController<CustomVehicleEntity> {
@@ -49,12 +47,15 @@ public class VehicleOriginController implements IAnimationController<CustomVehic
     }
 
     @Override
-    public void updateModel(List<BoneTopLevelSnapshot> modelRendererList, Object2ReferenceMap<String, List<IValue>> eventHandlers) {
+    public void updateModel(List<BoneTopLevelSnapshot> modelRendererList,
+        Object2ReferenceMap<String, List<EventProgram>> eventHandlers, java.util.function.Function<String,
+            com.elfmcys.ysm.geckolib3.core.builder.controller.AnimationControllerData> definitions) {
         rootBone = modelRendererList.isEmpty() ? null : modelRendererList.get(0);
     }
 
     @Override
-    public void process(AnimationEvent<CustomVehicleEntity> event, ExpressionEvaluator<MolangContext<?>> evaluator, boolean allowEmitting) {
+    public void process(AnimationEvent<CustomVehicleEntity> event, EntityExpressionRuntime.Evaluation evaluation,
+        boolean allowEmitting) {
         ImmersiveAircraftCompat.getRotation(event).or(() -> SimplePlaneCompat.getRotation(event)).ifPresent(q -> {
             rotation = new AnimationVec3(q);
             rotation.setEndingTransitionPercentProgressIfLess(0);
@@ -81,18 +82,26 @@ public class VehicleOriginController implements IAnimationController<CustomVehic
         }
 
         @Override
-        public Optional<AnimationVec3> pollRotationPoint(ExpressionEvaluator<MolangContext<?>> evaluator) {
-            return Optional.ofNullable(rotation);
+        public boolean pollRotationPoint(EntityExpressionRuntime.Evaluation evaluation, AnimationVec3 target,
+            Vector3f sample) {
+            if (rotation == null) {
+                return false;
+            }
+            target.set(rotation);
+            target.endingTransitionPercentProgress = rotation.endingTransitionPercentProgress;
+            return true;
         }
 
         @Override
-        public Optional<AnimationVec3> pollPositionPoint(ExpressionEvaluator<MolangContext<?>> evaluator) {
-            return Optional.empty();
+        public boolean pollPositionPoint(EntityExpressionRuntime.Evaluation evaluation, AnimationVec3 target,
+            Vector3f sample) {
+            return false;
         }
 
         @Override
-        public Optional<AnimationVec3> pollScalePoint(ExpressionEvaluator<MolangContext<?>> evaluator) {
-            return Optional.empty();
+        public boolean pollScalePoint(EntityExpressionRuntime.Evaluation evaluation, AnimationVec3 target,
+            Vector3f sample) {
+            return false;
         }
     }
 }

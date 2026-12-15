@@ -2,7 +2,6 @@ package com.elfmcys.ysm.client.gui.button;
 
 import com.elfmcys.ysm.YesSteveModel;
 import com.elfmcys.ysm.capability.PlayerAnimatableCapabilityProvider;
-import com.elfmcys.ysm.capability.StarModelsCapabilityProvider;
 import com.elfmcys.ysm.network.fabric.ClientProtocolGateway;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -27,14 +26,17 @@ public class StarButton extends FlatColorButton {
         int startY = (this.height - 16) / 2;
         LocalPlayer player = Minecraft.getInstance().player;
         if (player != null) {
-            EntityCapabilityHolder.get(player, PlayerAnimatableCapabilityProvider.CAP).ifPresent(modelInfoCap -> EntityCapabilityHolder.get(player, StarModelsCapabilityProvider.STAR_MODELS_CAP).ifPresent(starModelsCap -> {
+            EntityCapabilityHolder.get(player, PlayerAnimatableCapabilityProvider.CAP).ifPresent(modelInfoCap -> {
+                var preferences = com.elfmcys.ysm.model.service.ClientModelService.instance().selection();
                 var modelHash = modelInfoCap.getModelHash();
-                if (modelHash != null && starModelsCap.containModel(modelHash)) {
-                    graphics.blit(RenderPipelines.GUI_TEXTURED, ICON, this.getX() + startX, this.getY() + startY, 16, 16, 16, 0, 16, 16, 256, 256);
+                if (modelHash != null && preferences != null && preferences.favourite(modelHash)) {
+                    graphics.blit(RenderPipelines.GUI_TEXTURED, ICON, this.getX() + startX, this.getY() + startY, 16,
+                        16, 16, 0, 16, 16, 256, 256);
                 } else {
-                    graphics.blit(RenderPipelines.GUI_TEXTURED, ICON, this.getX() + startX, this.getY() + startY, 16, 16, 0, 0, 16, 16, 256, 256);
+                    graphics.blit(RenderPipelines.GUI_TEXTURED, ICON, this.getX() + startX, this.getY() + startY, 16,
+                        16, 0, 0, 16, 16, 256, 256);
                 }
-            }));
+            });
         }
     }
 
@@ -42,19 +44,12 @@ public class StarButton extends FlatColorButton {
     public void onPress(net.minecraft.client.input.InputWithModifiers input) {
         LocalPlayer player = Minecraft.getInstance().player;
         if (player != null) {
-            EntityCapabilityHolder.get(player, PlayerAnimatableCapabilityProvider.CAP).ifPresent(modelInfoCap -> EntityCapabilityHolder.get(player, StarModelsCapabilityProvider.STAR_MODELS_CAP).ifPresent(starModelsCap -> {
+            EntityCapabilityHolder.get(player, PlayerAnimatableCapabilityProvider.CAP).ifPresent(modelInfoCap -> {
+                var preferences = com.elfmcys.ysm.model.service.ClientModelService.instance().selection();
                 var modelHash = modelInfoCap.getModelHash();
-                if (modelHash == null) {
-                    return;
-                }
-                if (starModelsCap.containModel(modelHash)) {
-                    starModelsCap.removeModel(modelHash);
-                    ClientProtocolGateway.updateStar(modelHash, false);
-                } else {
-                    starModelsCap.addModel(modelHash);
-                    ClientProtocolGateway.updateStar(modelHash, true);
-                }
-            }));
+                if (modelHash != null && preferences != null)
+                    preferences.favourite(modelHash, !preferences.favourite(modelHash));
+            });
         }
     }
 }

@@ -1,118 +1,152 @@
 package com.elfmcys.ysm.capability;
 
-import com.elfmcys.ysm.model.domain.Hash256;
-import it.unimi.dsi.fastutil.ints.IntSet;
+import com.elfmcys.ysm.model.domain.CatalogLocation;
+import com.elfmcys.ysm.model.domain.ModelId;
+import com.elfmcys.ysm.model.domain.PublishedModelId;
+import com.elfmcys.ysm.network.protocol.PlayerStateValidator;
 import it.unimi.dsi.fastutil.objects.Object2FloatOpenHashMap;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.server.level.ServerPlayer;
-
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.Consumer;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerPlayer;
+import org.jetbrains.annotations.Nullable;
 
-/** Persistent player model selection and synchronization state. */
+/** The player owner holds one selection independently of connection negotiation. */
 public final class ModelInfoCapability {
-    private Hash256 modelId;
-    private String selectTexture = "";
+    private CommittedSelection selection;
+    private CatalogLocation selectionLocation;
     private boolean mandatory;
     private boolean disabled;
     private boolean dirty;
-    private final RoamingVariableStore roamingVariables = new RoamingVariableStore();
-    private ServerDrivenPlayerPropertiesTracker propertiesTracker =
-            new ServerDrivenPlayerPropertiesTracker();
+    private boolean flagsDirty;
+    private ServerDrivenPlayerPropertiesTracker propertiesTracker = new ServerDrivenPlayerPropertiesTracker();
 
-    private long stateRevision;
+    public CommittedSelection selection() {
+        return selection;
+    }
 
-    public void setModelAndTexture(Hash256 modelId, String selectTexture) {
-        if (Objects.equals(this.modelId, modelId)
-                && this.selectTexture.equals(selectTexture)) {
-            return;
-        }
-        this.modelId = modelId;
-        this.selectTexture = selectTexture;
+    public void commitSelection(CommittedSelection next) {
+        commitSelection(next, null);
+    }
+
+    public void commitSelection(CommittedSelection next, @Nullable CatalogLocation location) {
+        selection = Objects.requireNonNull(next);
+        selectionLocation = next.model().isIntrinsicDefault() ? null : location;
         markDirty();
+    }
+
+    public @Nullable CatalogLocation selectionLocation() {
+        return selectionLocation;
+    }
+
+    public void forceIntrinsicDefault() {
+        commitSelection(CommittedSelection.appearance(PublishedModelId.INTRINSIC_DEFAULT, ""));
+    }
+
+    public void retireProducer(Object producer) {
+        if (selection != null && selection.accepts(producer, selection.intentId()))
+            retireProducer();
+    }
+
+    public void retireProducer() {
+        if (selection != null && selection.intentId() > 0)
+            commitSelection(CommittedSelection.appearance(selection.model(), selection.texture()), selectionLocation);
+    }
+
+    public void setModelAndTexture(ModelId modelId, String texture) {
+        setModelSelection(modelId == null ? null : PublishedModelId.model(modelId), texture);
+    }
+
+    public void setModelSelection(PublishedModelId modelId, String texture) {
+        if (Objects.equals(getModelId(), modelId) && getSelectTexture().equals(texture))
+            return;
+        selection = modelId == null ? null : CommittedSelection.appearance(modelId, texture);
+        selectionLocation = null;
+        markDirty();
+    }
+
+    public void setCommandSelection(ModelId modelId, String texture) {
+        setCommandSelection(PublishedModelId.model(modelId), texture);
+    }
+
+    public void setCommandSelection(PublishedModelId modelId, String texture) {
+        setCommandSelection(modelId, texture, null);
+    }
+
+    public void setCommandSelection(PublishedModelId modelId, String texture, @Nullable CatalogLocation location) {
+        commitSelection(CommittedSelection.appearance(modelId, texture), location);
+        mandatory = true;
     }
 
     public void moveFrom(ModelInfoCapability source) {
-        modelId = source.modelId;
-        selectTexture = source.selectTexture;
+        selection = source.selection;
+        selectionLocation = source.selectionLocation;
+        retireProducer();
+        source.selection = null;
+        source.selectionLocation = null;
         mandatory = source.mandatory;
         disabled = source.disabled;
-        stateRevision = source.stateRevision;
         propertiesTracker = source.propertiesTracker;
-        roamingVariables.moveFrom(source.roamingVariables);
         markDirty();
+        flagsDirty = true;
     }
 
-    public Hash256 getModelId() {
-        return modelId;
+    public PublishedModelId getModelId() {
+        return selection == null ? null : selection.model();
+    }
+
+    public ModelId getContentModelId() {
+        if (getModelId() instanceof PublishedModelId.Model model)
+            return model.hash();
+        return getModelId() == null ? null
+            : com.elfmcys.ysm.model.service.ServerModelService.current()
+                .flatMap(com.elfmcys.ysm.model.service.ServerModelService::catalog)
+                .flatMap(catalog -> catalog.find(getModelId())).map(model -> model.modelId()).orElse(null);
     }
 
     public String getSelectTexture() {
-        return selectTexture;
+        return selection == null ? "" : selection.texture();
     }
 
-    public void setSelectTexture(String selectTexture) {
-        this.selectTexture = selectTexture;
-        markDirty();
+    public void setSelectTexture(String value) {
+        if (selection != null)
+            selection.texture(value);
     }
 
-    public void setDisabled(boolean disabled) {
-        if (this.disabled != disabled) {
-            this.disabled = disabled;
-            markDirty();
+    public void setDisabled(boolean value) {
+        if (disabled != value) {
+            disabled = value;
+            flagsDirty = true;
         }
+    }
+
+    public boolean consumeFlagsDirty() {
+        var value = flagsDirty;
+        flagsDirty = false;
+        return value;
     }
 
     public void playAnimation(ServerPlayer player, String animation) {
-        propertiesTracker.setExtraAnimation(player, !dirty, animation);
+        propertiesTracker.setExtraAnimation(player, true, animation);
     }
 
     public void stopAnimation(ServerPlayer player) {
-        propertiesTracker.setExtraAnimation(player, !dirty, "");
-    }
-
-    public void executeWithMolangVars(
-            Consumer<Object2FloatOpenHashMap<String>> consumer) {
-        roamingVariables.execute(modelId, consumer);
-    }
-
-    public Optional<Object2FloatOpenHashMap<String>> getMolangVars() {
-        return roamingVariables.get(modelId);
-    }
-
-    public void updateRoamingVars(ServerPlayer player, int modelKey,
-                                  it.unimi.dsi.fastutil.objects.Object2FloatMap<String> variables) {
-        roamingVariables.update(modelKey, variables);
-        propertiesTracker.updateMolangVars(player, !dirty,
-                modelKey, variables);
+        playAnimation(player, "");
     }
 
     public void applyClientAnimation(String animation) {
-        propertiesTracker.acceptClientAnimation(animation);
+        if (selection != null)
+            selection.animation(animation);
     }
 
-    public void applyClientRoaming(int modelKey,
-                                   it.unimi.dsi.fastutil.objects.Object2FloatMap<String> variables,
-                                   boolean full) {
-        if (full) {
-            roamingVariables.replace(modelKey, variables);
-        } else {
-            roamingVariables.update(modelKey, variables);
-        }
-        propertiesTracker.acceptClientRoaming();
-    }
-
-    public long nextStateRevision() {
-        return ++stateRevision;
-    }
-
-    public void trimRoamingStorage(IntSet retainedHashes) {
-        roamingVariables.trim(retainedHashes);
-    }
-
-    RoamingVariableStore roamingVariables() {
-        return roamingVariables;
+    public Optional<Object2FloatOpenHashMap<String>> getMolangVars() {
+        if (selection == null)
+            return Optional.empty();
+        var values = selection.roaming().snapshot();
+        var named = new Object2FloatOpenHashMap<String>(values.ids().length);
+        for (int i = 0; i < values.ids().length; i++)
+            named.put(selection.dictionary().names()[values.ids()[i]], values.values()[i]);
+        return Optional.of(named);
     }
 
     public ServerDrivenPlayerPropertiesTracker getPropertiesTracker() {
@@ -127,19 +161,14 @@ public final class ModelInfoCapability {
         dirty = true;
     }
 
-    public boolean isDirty() {
-        return dirty;
-    }
-
-    public void clearDirty() {
+    public boolean consumeDirty() {
+        var value = dirty;
         dirty = false;
+        return value;
     }
 
-    public void setMandatory(boolean mandatory) {
-        if (this.mandatory != mandatory) {
-            this.mandatory = mandatory;
-            markDirty();
-        }
+    public void setMandatory(boolean value) {
+        mandatory = value;
     }
 
     public boolean isMandatory() {
@@ -148,26 +177,29 @@ public final class ModelInfoCapability {
 
     public CompoundTag serializeNBT() {
         var tag = new CompoundTag();
-        tag.putString("model_hash", modelId == null ? "" : modelId.toString());
-        tag.putString("select_texture", selectTexture);
+        tag.putString("model_id", getModelId() == null ? "" : getModelId().toString());
+        tag.putString("select_texture", getSelectTexture());
+        SelectionLocationNbt.write(tag, selectionLocation);
         tag.putBoolean("mandatory", mandatory);
         tag.putBoolean("disabled", disabled);
-        tag.put("molang_storage", roamingVariables.serialize());
         return tag;
     }
 
     public void deserializeNBT(CompoundTag tag) {
-        // serializeNBT 写的是 model_hash，早期读的键名不一致会让玩家重登后丢失模型选择，
-        // 只留下上一次的 select_texture，从而向客户端同步出错误的（模型，贴图）组合
-        var storedHash = tag.getString("model_hash").orElseGet(
-                () -> tag.getString("model_id").orElse(""));
-        modelId = storedHash.isEmpty() ? null : Hash256.parse(storedHash);
-        selectTexture = tag.getString("select_texture").orElse("");
-        if (selectTexture.length() > 4 && selectTexture.toLowerCase().endsWith(".png")) {
-            selectTexture = selectTexture.substring(0, selectTexture.length() - 4);
+        PublishedModelId id;
+        try {
+            var value = tag.getString("model_id").orElse("");
+            id = value.isEmpty() ? null : PublishedModelId.parse(value);
+        } catch (IllegalArgumentException invalid) {
+            id = null;
         }
+        var texture = tag.getString("select_texture").orElse("");
+        if (!PlayerStateValidator.validTextureId(texture))
+            texture = "";
+        selection = id == null ? null : CommittedSelection.appearance(id, texture);
+        selectionLocation = id instanceof PublishedModelId.Model ? SelectionLocationNbt.read(tag) : null;
         mandatory = tag.getBoolean("mandatory").orElse(false);
         disabled = tag.getBoolean("disabled").orElse(false);
-        roamingVariables.deserialize(tag.getCompound("molang_storage").orElseGet(CompoundTag::new));
     }
+
 }

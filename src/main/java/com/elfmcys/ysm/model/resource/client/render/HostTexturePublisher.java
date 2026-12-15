@@ -1,0 +1,111 @@
+package com.elfmcys.ysm.model.resource.client.render;
+
+import com.elfmcys.ysm.YesSteveModel;
+import com.elfmcys.ysm.client.compat.IrisCompat;
+import com.elfmcys.ysm.diagnostics.ResourceTrace;
+import com.elfmcys.ysm.diagnostics.TextureTrace;
+import com.elfmcys.ysm.diagnostics.TraceContext;
+import com.mojang.blaze3d.systems.RenderSystem;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.resources.Identifier;
+
+import java.util.ArrayList;
+import java.util.Objects;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+@FunctionalInterface
+interface HostTexturePublisher {
+    PublishedTextureBinding publish(PreparedTextureSet prepared) throws Exception;
+
+    static HostTexturePublisher production() {
+        return MinecraftHostTexturePublisher.INSTANCE;
+    }
+
+    final class PublishedTextureBinding implements AutoCloseable {
+        private final Identifier base;
+        private final TextureManager textureManager;
+        private final Object identity;
+        private final TraceContext trace = ResourceTrace.current();
+        private final AtomicBoolean released = new AtomicBoolean();
+
+        PublishedTextureBinding(Identifier base, TextureManager textureManager) {
+            this(base, textureManager, base);
+        }
+
+        PublishedTextureBinding(Identifier base, TextureManager textureManager, Object identity) {
+            this.base = Objects.requireNonNull(base, "base");
+            this.textureManager = Objects.requireNonNull(textureManager, "textureManager");
+            this.identity = identity;
+        }
+
+        Identifier base() {
+            return base;
+        }
+
+        @Override
+        public void close() {
+            if (released.compareAndSet(false, true)) {
+                TextureTrace.RETIRED.report(trace, identity);
+                textureManager.release(base);
+            }
+        }
+    }
+}
+
+final class MinecraftHostTexturePublisher implements HostTexturePublisher {
+    static final MinecraftHostTexturePublisher INSTANCE = new MinecraftHostTexturePublisher();
+    private long nextId;
+
+    private MinecraftHostTexturePublisher() {}
+
+    @Override
+    public PublishedTextureBinding publish(PreparedTextureSet prepared) {
+        RenderSystem.assertOnRenderThread();
+        var manager = Minecraft.getInstance().getTextureManager();
+        var base = nextId();
+        var hostOwned = new ArrayList<AbstractTexture>(3);
+        var texture = prepared.transfer();
+        try {
+            texture.register(manager, base);
+            if (manager.getTexture(base) != texture) {
+                throw new IllegalStateException("Host substituted model texture mapping: " + base);
+            }
+            hostOwned.add(texture);
+            if (IrisCompat.isInstalled()) {
+                IrisCompat.requirePbrTextures(texture, hostOwned::add);
+            }
+            texture.report(TextureTrace.PUBLISHED);
+            return new PublishedTextureBinding(base, manager, prepared.baseIdentity());
+        } catch (RuntimeException | Error failure) {
+            if (!(failure instanceof CancellationException) && !texture.failedLoad())
+                TextureTrace.Failure.REGISTER.report(ResourceTrace.current(), prepared.baseIdentity(), failure);
+            try {
+                var registered = manager.getTexture(base);
+                if (registered == texture && !hostOwned.contains(texture)) {
+                    hostOwned.add(texture);
+                }
+                if (registered != null) {
+                    manager.release(base);
+                }
+            } catch (RuntimeException | Error cleanupFailure) {
+                if (cleanupFailure != failure)
+                    failure.addSuppressed(cleanupFailure);
+            }
+            try {
+                texture.closeUnregistered(hostOwned);
+            } catch (RuntimeException | Error cleanupFailure) {
+                if (cleanupFailure != failure)
+                    failure.addSuppressed(cleanupFailure);
+            }
+            throw failure;
+        }
+    }
+
+    @SuppressWarnings("removal")
+    private Identifier nextId() {
+        return Identifier.fromNamespaceAndPath(YesSteveModel.MOD_ID, "model-textures/" + ++nextId + "/base");
+    }
+}

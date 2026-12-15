@@ -1,220 +1,192 @@
 package com.elfmcys.ysm.client.texture;
 
-import com.elfmcys.ysm.YesSteveModel;
-import com.elfmcys.ysm.client.model.ModelResourceFailureGate;
+import com.elfmcys.ysm.client.ClientTrace;
+import com.elfmcys.ysm.diagnostics.StorageTrace;
+import com.elfmcys.ysm.diagnostics.TextureTrace;
+import com.elfmcys.ysm.diagnostics.TraceContext;
 import com.elfmcys.ysm.natives.image.ImageSource;
+import com.elfmcys.ysm.model.storage.PreviewPixels;
 import com.mojang.blaze3d.platform.NativeImage;
-import com.mojang.blaze3d.systems.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.AddressMode;
 import com.mojang.blaze3d.textures.FilterMode;
-import com.mojang.blaze3d.textures.GpuSampler;
-import com.mojang.blaze3d.textures.GpuTexture;
-import com.mojang.blaze3d.textures.GpuTextureView;
 import com.mojang.blaze3d.textures.TextureFormat;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.server.packs.resources.ResourceManager;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.CancellationException;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
-import java.util.concurrent.Executor;
 
-public class CustomTexture extends AbstractTexture {
+public class CustomTexture extends ResourceTexture {
     private final ImageSource source;
-    private final Executor workers;
-    private final ModelResourceFailureGate failureGate;
-    private final TextureLoadState loadState = new TextureLoadState();
+    private final Decoder decoder;
+    private final Uploader uploader;
+    private @Nullable Throwable failure;
+    private PreviewPixels prepared;
+    private final java.util.function.BiConsumer<CustomTexture, PreviewPixels> preparedUploader;
+    private boolean closed;
+    private Runnable invalidated = () -> {
+    };
+    private boolean loaded;
 
-    public CustomTexture(ImageSource source, Executor workers) {
-        this(source, workers, ModelResourceFailureGate.none());
+    public CustomTexture(ImageSource source) {
+        this(source, CustomTexture::decode, CustomTexture::uploadNative);
     }
 
-    public CustomTexture(ImageSource source, Executor workers,
-                         ModelResourceFailureGate failureGate) {
+    CustomTexture(ImageSource source, Decoder decoder, Uploader uploader) {
+        super(ClientTrace.context(), source);
         this.source = Objects.requireNonNull(source, "source");
-        this.workers = Objects.requireNonNull(workers, "workers");
-        this.failureGate = Objects.requireNonNull(failureGate, "failureGate");
+        this.decoder = Objects.requireNonNull(decoder, "decoder");
+        this.uploader = Objects.requireNonNull(uploader, "uploader");
+        this.preparedUploader = null;
+    }
+
+    public CustomTexture(PreviewPixels pixels) {
+        this(pixels, CustomTexture::uploadPrepared, ClientTrace.context(), pixels);
+    }
+
+    public CustomTexture(PreviewPixels pixels, TraceContext trace, Object identity) {
+        this(pixels, CustomTexture::uploadPrepared, trace, identity);
+    }
+
+    CustomTexture(PreviewPixels pixels, java.util.function.BiConsumer<CustomTexture, PreviewPixels> uploader) {
+        this(pixels, uploader, ClientTrace.context(), pixels);
+    }
+
+    private CustomTexture(PreviewPixels pixels, java.util.function.BiConsumer<CustomTexture, PreviewPixels> uploader,
+        TraceContext trace, Object identity) {
+        super(trace, identity);
+        this.source = null;
+        this.decoder = null;
+        this.uploader = null;
+        this.preparedUploader = Objects.requireNonNull(uploader, "uploader");
+        this.prepared = pixels.acquire();
     }
 
     // 26.1.2 的 AbstractTexture 不再有 load 回调；由 YSM 自身逻辑调用
     public void load(ResourceManager resourceManager) {
-        if (failureGate.failure().isPresent()) {
+        RenderSystem.assertOnRenderThread();
+        if (closed || failure != null) {
             return;
         }
-        var start = loadState.begin();
-        if (start == null) {
-            return;
-        }
-        if (start.previous() != null) {
-            start.previous().cancel(true);
-        }
-
-        final CompletableFuture<Void> task;
-        try {
-            task = CompletableFuture.runAsync(() -> readAndDispatch(start.generation()), workers);
-        } catch (RuntimeException error) {
-            if (fail(start.generation(), error)) {
-                YesSteveModel.LOGGER.debug("Failed to schedule model texture load from {}", source, error);
-            }
-            return;
-        }
-        if (!loadState.attach(start.generation(), task)) {
-            task.cancel(true);
-        }
-        task.whenComplete((ignored, error) -> {
-            if (error != null && !(unwrap(error) instanceof CancellationException)) {
-                var cause = unwrap(error);
-                if (fail(start.generation(), cause)) {
-                    YesSteveModel.LOGGER.debug("Failed to load model texture from {}", source, cause);
-                }
+        if (loaded && prepared == null)
+            invalidated.run();
+        loaded = true;
+        boolean uploading = prepared != null;
+        try (var ignored = StorageTrace.use(trace)) {
+            if (prepared != null) {
+                preparedUploader.accept(this, prepared);
             } else {
-                loadState.complete(start.generation(), task);
+                try (var pixels = decoder.decode(source)) {
+                    report(TextureTrace.COLD_DECODE);
+                    uploading = true;
+                    uploader.upload(this, pixels);
+                }
+                report(TextureTrace.IMAGE_FREED);
+            }
+            report(TextureTrace.UPLOADED);
+        } catch (Exception | Error error) {
+            failure = error;
+            if (uploading)
+                TextureTrace.Failure.UPLOAD.report(trace, identity, error);
+            else
+                TextureTrace.decodeFailed(trace, identity, error);
+            try {
+                invalidated.run();
+            } finally {
+                releasePrepared();
+            }
+            if (error instanceof Error fatal)
+                throw fatal;
+        }
+    }
+
+    private static NativeImage decode(ImageSource source) throws Exception {
+        try (var image = source.open()) {
+            return image.decode();
+        }
+    }
+
+    private static void uploadNative(CustomTexture texture, NativeImage img) {
+        prepareTexture(texture, img.getWidth(), img.getHeight());
+        RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture.texture, img);
+    }
+
+    private static void uploadPrepared(CustomTexture texture, PreviewPixels pixels) {
+        prepareTexture(texture, pixels.width(), pixels.height());
+        pixels.borrow(data -> {
+            try (var image = new NativeImage(NativeImage.Format.RGBA, pixels.width(), pixels.height(), false)) {
+                for (int y = 0; y < pixels.height(); y++) {
+                    for (int x = 0; x < pixels.width(); x++) {
+                        image.setPixelABGR(x, y, data.getInt((x + y * pixels.width()) * 4));
+                    }
+                }
+                RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture.texture, image);
             }
         });
     }
 
-    private void readAndDispatch(long generation) {
-        if (!isCurrent(generation)) {
-            return;
+    private static void prepareTexture(CustomTexture target, int width, int height) {
+        if (target.texture != null && (target.texture.getWidth(0) != width || target.texture.getHeight(0) != height)) {
+            target.closeTexture();
         }
-        final NativeImage pixels;
-        try (var image = source.open()) {
-            pixels = image.decode();
-        } catch (Exception error) {
-            throw new CompletionException(error);
-        }
-        if (!isCurrent(generation)) {
-            pixels.close();
-            return;
-        }
-        // 26.1.2 的 queueFencedTask 会立即创建 GL fence，必须在渲染线程调用；
-        // 此处还在 worker 线程，先跳到渲染线程再入队（RenderSystem 已无 recordRenderCall）
-        try {
-            if (RenderSystem.isOnRenderThread()) {
-                RenderSystem.queueFencedTask(() -> upload(generation, pixels));
-            } else {
-                Minecraft.getInstance().execute(() -> {
-                    if (isCurrent(generation)) {
-                        RenderSystem.queueFencedTask(() -> upload(generation, pixels));
-                    } else {
-                        pixels.close();
-                    }
-                });
-            }
-        } catch (RuntimeException error) {
-            pixels.close();
-            throw error;
+        if (target.texture == null) {
+            var device = RenderSystem.getDevice();
+            target.texture =
+                device.createTexture(() -> "YSM model texture", 5, TextureFormat.RGBA8, width, height, 1, 1);
+            target.textureView = device.createTextureView(target.texture);
+            target.sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
         }
     }
 
-    private void upload(long generation, NativeImage pixels) {
-        try (pixels) {
-            if (isCurrent(generation)) {
-                try {
-                    doUpload(pixels);
-                } catch (RuntimeException error) {
-                    if (fail(generation, error)) {
-                        YesSteveModel.LOGGER.debug("Failed to upload model texture from {}", source, error);
-                    }
-                }
-            }
+    private void closeTexture() {
+        if (textureView != null) {
+            textureView.close();
+            textureView = null;
         }
-    }
-
-    private boolean nearestSampler;
-
-    private void doUpload(NativeImage img) {
-        GpuDevice device = RenderSystem.getDevice();
-        if (this.texture != null) {
-            this.texture.close();
+        if (texture != null) {
+            texture.close();
+            texture = null;
         }
-        if (this.textureView != null) {
-            this.textureView.close();
-        }
-        this.texture = device.createTexture("YSM Custom Texture", 5, TextureFormat.RGBA8, img.getWidth(), img.getHeight(), 1, 1);
-        this.textureView = device.createTextureView(this.texture);
-        device.createCommandEncoder().writeToTexture(this.texture, img);
-    }
-
-    // 26.1.2 的 AbstractTexture 三个 GPU 句柄都必须由子类初始化；异步解码完成前
-    // 先放一个 1x1 占位纹理，避免渲染管线 getTextureView() 抛异常（官方 2.6.5 在构造时同样设置 sampler）
-    @Override
-    public GpuTexture getTexture() {
-        ensureInitialized();
-        return super.getTexture();
-    }
-
-    @Override
-    public GpuTextureView getTextureView() {
-        ensureInitialized();
-        return super.getTextureView();
-    }
-
-    @Override
-    public GpuSampler getSampler() {
-        ensureInitialized();
-        return super.getSampler();
-    }
-
-    private void ensureInitialized() {
-        // 必须无条件覆盖：AbstractTexture 构造时已经把 sampler 初始化为
-        // "mag=NEAREST, min=LINEAR"（带线性过滤），判空写法则永远不会生效——
-        // 模型贴图被缩小采样时就会糊掉。旧版（2.6.5）用的是临近取样，这里保持一致。
-        if (this.sampler == null || !this.nearestSampler) {
-            this.sampler = RenderSystem.getSamplerCache()
-                    .getSampler(AddressMode.CLAMP_TO_EDGE, AddressMode.CLAMP_TO_EDGE,
-                            FilterMode.NEAREST, FilterMode.NEAREST, false);
-            this.nearestSampler = true;
-        }
-        if (this.textureView == null) {
-            GpuDevice device = RenderSystem.getDevice();
-            this.texture = device.createTexture("YSM Custom Texture Placeholder", 5,
-                    TextureFormat.RGBA8, 1, 1, 1, 1);
-            this.textureView = device.createTextureView(this.texture);
-            var placeholder = new NativeImage(1, 1, false);
-            try {
-                placeholder.setPixel(0, 0, 0xFFFFFFFF);
-                device.createCommandEncoder().writeToTexture(this.texture, placeholder);
-            } finally {
-                placeholder.close();
-            }
-        }
-    }
-
-    public Optional<Throwable> failure() {
-        return loadState.failure().or(failureGate::failure);
-    }
-
-    private boolean isCurrent(long generation) {
-        return loadState.isCurrent(generation) && failureGate.failure().isEmpty();
-    }
-
-    private boolean fail(long generation, Throwable cause) {
-        if (!loadState.fail(generation, cause)) {
-            return false;
-        }
-        failureGate.fail(cause);
-        return true;
     }
 
     @Override
     public void close() {
-        var task = loadState.deactivate();
-        if (task != null) {
-            task.cancel(true);
+        if (closed)
+            return;
+        closed = true;
+        try {
+            invalidated.run();
+        } finally {
+            try {
+                releasePrepared();
+            } finally {
+                super.close();
+            }
         }
-        super.close();
     }
 
-    private static Throwable unwrap(Throwable error) {
-        while ((error instanceof CompletionException || error instanceof java.util.concurrent.ExecutionException)
-                && error.getCause() != null) {
-            error = error.getCause();
-        }
-        return error;
+    private void releasePrepared() {
+        var closing = prepared;
+        prepared = null;
+        if (closing != null)
+            closing.close();
+    }
+
+    void onInvalidated(Runnable listener) {
+        invalidated = Objects.requireNonNull(listener);
+    }
+
+    public Optional<Throwable> failure() {
+        return Optional.ofNullable(failure);
+    }
+
+    @FunctionalInterface
+    interface Decoder {
+        NativeImage decode(ImageSource source) throws Exception;
+    }
+
+    @FunctionalInterface
+    interface Uploader {
+        void upload(CustomTexture texture, NativeImage image);
     }
 }

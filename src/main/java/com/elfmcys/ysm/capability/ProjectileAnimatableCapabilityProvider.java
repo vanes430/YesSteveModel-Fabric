@@ -11,12 +11,10 @@ import net.minecraft.world.entity.projectile.Projectile;
  */
 @Environment(EnvType.CLIENT)
 public class ProjectileAnimatableCapabilityProvider {
-    public static final YsmCapability<ProjectileAnimatableCapability> CAP = YsmCapability.register(
-            "projectile_animatable",
-            entity -> null);
+    public static final YsmCapability<ProjectileAnimatableCapability> CAP =
+        YsmCapability.register("projectile_animatable", entity -> null);
 
-    private ProjectileAnimatableCapabilityProvider() {
-    }
+    private ProjectileAnimatableCapabilityProvider() {}
 
     public static ProjectileAnimatableCapability initialize(Projectile projectile) {
         ProjectileAnimatableCapability existing = EntityCapabilityHolder.peek(projectile, CAP);

@@ -23,7 +23,7 @@ public class CustomProjectileRenderer extends GeoProjectilesRenderer<Projectile,
      * 由 EntityRenderDispatcherMixin 在 submit 阶段调用。
      */
     public void submitProjectile(Projectile entity, float yaw, float partialTick, PoseStack poseStack,
-                                 SubmitNodeCollector collector, CameraRenderState cameraState, int packedLight) {
+        SubmitNodeCollector collector, CameraRenderState cameraState, int packedLight) {
         if (Minecraft.getInstance().player == null || entity.isInvisibleTo(Minecraft.getInstance().player)) {
             return;
         }
@@ -35,6 +35,7 @@ public class CustomProjectileRenderer extends GeoProjectilesRenderer<Projectile,
 
     @NotNull
     public Identifier getTextureLocation(Projectile entity) {
-        return EntityCapabilityHolder.get(entity, ProjectileAnimatableCapabilityProvider.CAP).map(CustomProjectileEntity::getTextureLocation).orElse(MissingTextureAtlasSprite.getLocation());
+        return EntityCapabilityHolder.get(entity, ProjectileAnimatableCapabilityProvider.CAP)
+            .map(CustomProjectileEntity::getTextureLocation).orElse(MissingTextureAtlasSprite.getLocation());
     }
 }

@@ -22,7 +22,7 @@ public class FlatIconButton extends FlatColorButton {
         super.extractContents(graphics, mouseX, mouseY, pPartialTick);
         int startX = (this.width - 16) / 2;
         int startY = (this.height - 16) / 2;
-        graphics.blit(RenderPipelines.GUI_TEXTURED, ICON, this.getX() + startX, this.getY() + startY,
-                textureX, textureY, 16, 16, 16, 16, 256, 256);
+        graphics.blit(RenderPipelines.GUI_TEXTURED, ICON, this.getX() + startX, this.getY() + startY, textureX,
+            textureY, 16, 16, 16, 16, 256, 256);
     }
 }

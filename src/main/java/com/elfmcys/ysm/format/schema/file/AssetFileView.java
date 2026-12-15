@@ -1,24 +1,21 @@
 package com.elfmcys.ysm.format.schema.file;
 
-import com.elfmcys.ysm.buffer.BufferType;
+import com.elfmcys.ysm.buffer.SharedBuffer;
 import com.elfmcys.ysm.buffer.ArrayBuffer;
-import com.elfmcys.ysm.buffer.UniBuffer;
+import com.elfmcys.ysm.buffer.BufferType;
+import com.elfmcys.ysm.format.AssetLoadException;
 import com.elfmcys.ysm.format.container.AssetContainerView;
 import com.elfmcys.ysm.natives.image.Image;
-import com.elfmcys.ysm.util.ProtoUtil;
 import com.elfmcys.ysm.natives.image.ImageSource;
-import mixel.common.ImageOuterClass;
-import mixel.manifest.asset.Texture;
-import com.elfmcys.ysm.task.TaskContext;
+import com.elfmcys.ysm.proto.mixel.common.ImageProto;
+import com.elfmcys.ysm.proto.mixel.manifest.asset.PBRTextureSetProto;
+import com.elfmcys.ysm.util.ProtoUtil;
+import java.io.IOException;
+import java.util.Locale;
+import java.util.function.BooleanSupplier;
 import org.jetbrains.annotations.Nullable;
 import us.hebi.quickbuf.ProtoMessage;
 import us.hebi.quickbuf.ProtoSource;
-
-import java.io.FileNotFoundException;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.UncheckedIOException;
-import java.util.concurrent.CompletableFuture;
 
 public class AssetFileView {
     private final AssetContainerView assetView;
@@ -27,31 +24,34 @@ public class AssetFileView {
         this.assetView = assetView;
     }
 
-    public CompletableFuture<Image> readImageBlob(TaskContext ctx, ChunkDataSource source, ImageOuterClass.Image img) {
-        var chunk = assetView.getChunkInfo(AssetFileConstant.BLOB_CHUNK_PREFIX + img.getBlobId());
+    public Image readImageBlob(BooleanSupplier cancelled, ChunkDataSource source, ImageProto img) throws IOException {
+        var chunk = blobChunkInfo(img.blobId());
         if (chunk == null) {
-            return CompletableFuture.failedFuture(new FileNotFoundException(
-                    "Image blob " + img.getBlobId() + " not found"));
+            throw AssetLoadException.content("Image blob " + img.blobId() + " not found");
         }
-        final ChunkImageSource.KnownImageMetadata metadata;
-        try {
-            metadata = ChunkImageSource.blobMetadata(
-                    chunk, imageFormat(img.getFormat(), chunk.type()), img.getWidth(), img.getHeight());
-        } catch (IOException error) {
-            return CompletableFuture.failedFuture(error);
-        }
-        return source.readPayload(ctx, chunk, BufferType.NATIVE)
-                .thenApply(blob -> new Image(metadata.format(), metadata.width(), metadata.height(), blob));
+        var metadata =
+            ChunkImageSource.blobMetadata(chunk, imageFormat(img.format(), chunk.type()), img.width(), img.height());
+        return new Image(metadata.format(), metadata.width(), metadata.height(),
+            source.readPayload(cancelled, chunk, BufferType.NATIVE));
     }
 
-    public ImageSource imageBlobSource(ChunkDataSource source, ImageOuterClass.Image image)
-            throws IOException {
-        var chunk = assetView.getChunkInfo(AssetFileConstant.BLOB_CHUNK_PREFIX + image.getBlobId());
+    public ImageSource imageBlobSource(ChunkDataSource source, ImageProto image) throws IOException {
+        var chunk = blobChunkInfo(image.blobId());
         if (chunk == null) {
-            throw new FileNotFoundException("Image blob " + image.getBlobId() + " not found");
+            throw AssetLoadException.content("Image blob " + image.blobId() + " not found");
         }
-        var format = imageFormat(image.getFormat(), chunk.type());
-        return ChunkImageSource.blob(source, chunk, format, image.getWidth(), image.getHeight());
+        var format = imageFormat(image.format(), chunk.type());
+        return ChunkImageSource.blob(source, chunk, format, image.width(), image.height());
+    }
+
+    public ImageSource imageBlobSource(BooleanSupplier cancelled, ChunkDataSource source, ImageProto image)
+        throws IOException {
+        var chunk = blobChunkInfo(image.blobId());
+        if (chunk == null) {
+            throw AssetLoadException.content("Image blob " + image.blobId() + " not found");
+        }
+        var format = imageFormat(image.format(), chunk.type());
+        return ChunkImageSource.blob(cancelled, source, chunk, format, image.width(), image.height());
     }
 
     public @Nullable ImageSource imageChunkSource(ChunkDataSource source, String chunkType) throws IOException {
@@ -62,79 +62,83 @@ public class AssetFileView {
         return ChunkImageSource.named(source, chunk);
     }
 
+    public @Nullable ImageSource imageChunkSource(BooleanSupplier cancelled, ChunkDataSource source, String chunkType)
+        throws IOException {
+        var chunk = assetView.getChunkInfo(chunkType);
+        if (chunk == null) {
+            return null;
+        }
+        return ChunkImageSource.named(cancelled, source, chunk);
+    }
+
     public AssetContainerView getAssetView() {
         return assetView;
     }
 
-    public PBRImageSources textureSources(ChunkDataSource source, Texture.PBRTextureSet texture)
-            throws IOException {
-        var uv = imageBlobSource(source, texture.getUv());
-        var normal = texture.hasNormal() ? imageBlobSource(source, texture.getNormal()) : null;
-        var specular = texture.hasSpecular() ? imageBlobSource(source, texture.getSpecular()) : null;
+    public @Nullable AssetContainerView.ChunkInfo blobChunkInfo(int id) {
+        return assetView.getChunkInfo(AssetFileConstant.BLOB_CHUNK_PREFIX + Integer.toUnsignedLong(id));
+    }
+
+    public PBRImageSources textureSources(ChunkDataSource source, PBRTextureSetProto texture) throws IOException {
+        var uv = imageBlobSource(source, texture.uv());
+        var normal = texture.hasNormal() ? imageBlobSource(source, texture.normalUnsafe()) : null;
+        var specular = texture.hasSpecular() ? imageBlobSource(source, texture.specularUnsafe()) : null;
         return new PBRImageSources(uv, normal, specular);
     }
 
-    public CompletableFuture<UniBuffer> readPayload(TaskContext ctx, ChunkDataSource source,
-                                                     String type, BufferType outputType) {
+    public PBRImageSources textureSources(BooleanSupplier cancelled, ChunkDataSource source, PBRTextureSetProto texture)
+        throws IOException {
+        var uv = imageBlobSource(cancelled, source, texture.uv());
+        var normal = texture.hasNormal() ? imageBlobSource(cancelled, source, texture.normalUnsafe()) : null;
+        var specular = texture.hasSpecular() ? imageBlobSource(cancelled, source, texture.specularUnsafe()) : null;
+        return new PBRImageSources(uv, normal, specular);
+    }
+
+    public SharedBuffer readPayload(BooleanSupplier cancelled, ChunkDataSource source, String type,
+        BufferType outputType) throws IOException {
         var chunkInfo = assetView.getChunkInfo(type);
         if (chunkInfo == null) {
-            return CompletableFuture.failedFuture(new FileNotFoundException("Chunk " + type + " not found"));
+            throw AssetLoadException.content("Chunk " + type + " not found");
         }
-        return source.readPayload(ctx, chunkInfo, outputType);
+        return source.readPayload(cancelled, chunkInfo, outputType);
     }
 
-    public CompletableFuture<UniBuffer> readBlobPayload(TaskContext ctx, ChunkDataSource source,
-                                                         int id, BufferType outputType) {
-        return readPayload(ctx, source, AssetFileConstant.BLOB_CHUNK_PREFIX + id, outputType);
+    public SharedBuffer readBlobPayload(BooleanSupplier cancelled, ChunkDataSource source, int id,
+        BufferType outputType) throws IOException {
+        return readPayload(cancelled, source, AssetFileConstant.BLOB_CHUNK_PREFIX + Integer.toUnsignedLong(id),
+            outputType);
     }
 
-    public CompletableFuture<@Nullable InputStream> openStream(TaskContext ctx, ChunkDataSource source, int id) {
-        var type = AssetFileConstant.STREAM_CHUNK_PREFIX + id;
-        var chunkInfo = assetView.getChunkInfo(type);
-        if (chunkInfo == null) {
-            return CompletableFuture.completedFuture(null);
+    public <D extends ProtoMessage<D>> D readProtoBlob(BooleanSupplier cancelled, ChunkDataSource source, int blobId,
+        ProtoReader<D> reader) throws IOException {
+        var buffer = readBlobPayload(cancelled, source, blobId, BufferType.ARRAY);
+        if (!(buffer instanceof ArrayBuffer arrayBuffer)) {
+            throw new IllegalStateException("Array chunk read returned a non-array buffer");
         }
-        return source.openPayloadStream(ctx, chunkInfo);
-    }
-
-    public <D extends ProtoMessage<D>> CompletableFuture<D> readProtoBlob(TaskContext ctx, ChunkDataSource source, int blobId, ProtoReader<D> reader) {
-        return readBlobPayload(ctx, source, blobId, BufferType.ARRAY).thenApplyAsync(buf -> {
-            try (buf) {
-                try {
-                    if (!(buf instanceof ArrayBuffer arrayBuffer)) {
-                        throw new IllegalStateException("Array chunk read returned a non-array buffer");
-                    }
-                    return reader.readProto(ProtoUtil.source(arrayBuffer));
-                } catch (IOException e) {
-                    throw new UncheckedIOException(e);
-                }
-            }
-        }, ctx.executor());
-    }
-
-    public CompletableFuture<@Nullable Image> readImageChunk(TaskContext ctx, ChunkDataSource source, String chunkType) {
-        var chunkInfo = assetView.getChunkInfo(chunkType);
-        if (chunkInfo == null) {
-            return CompletableFuture.completedFuture(null);
-        }
-        final ChunkImageSource.KnownImageMetadata metadata;
         try {
-            metadata = ChunkImageSource.namedMetadata(chunkInfo);
+            return reader.readProto(ProtoUtil.source(arrayBuffer));
         } catch (IOException error) {
-            return CompletableFuture.failedFuture(error);
+            throw AssetLoadException.content("Failed to decode protobuf blob " + blobId, error);
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(buffer);
         }
-        return readPayload(ctx, source, chunkType, BufferType.NATIVE)
-                .thenApply(data -> new Image(metadata.format(), metadata.width(), metadata.height(), data));
+    }
+
+    public @Nullable Image readImageChunk(BooleanSupplier cancelled, ChunkDataSource source, String chunkType)
+        throws IOException {
+        var image = imageChunkSource(cancelled, source, chunkType);
+        return image == null ? null : image.open();
     }
 
     private static Image.Format imageFormat(String encoding, String chunkType) throws IOException {
         if (encoding.isEmpty()) {
-            throw new IOException("Image protobuf has no format for chunk " + chunkType);
+            throw AssetLoadException.content("Image protobuf has no format for chunk " + chunkType);
         }
         try {
-            return Image.Format.valueOf(encoding.toUpperCase(java.util.Locale.ROOT));
+            return Image.Format.valueOf(encoding.toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException error) {
-            throw new IOException("Unknown image protobuf format for chunk " + chunkType + ": " + encoding, error);
+            throw AssetLoadException.content("Unknown image protobuf format for chunk " + chunkType + ": " + encoding,
+                error);
         }
     }
 

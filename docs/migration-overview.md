@@ -17,39 +17,17 @@
 
 ## 迁移方向
 
-| 旧主线                        | 新主线                                                                    |
-| -------------------------- | ---------------------------------------------------------------------- |
-| C++ 拥有模型业务与同步状态            | Java 拥有格式语义、目录、缓存策略、同步、导出、动画和生命周期                                      |
-| 缓存 ID、模型密钥、会话密钥和加密缓存共同定义身份 | 完整 `modelHash`、descriptor hash、backing identity 与 content version 各司其职 |
-| JNI 传递业务对象并跨语言驱动生命周期       | Protobuf、明确布局的 buffer 和 typed handle 通过 owner / view 契约交接              |
-| 以整包模型缓存为同步单元               | metadata-first，资产按用途请求、验证、缓存和回收                                        |
+| 旧主线 | 当前主线 |
+|---|---|
+| C++ 拥有模型业务与同步状态 | Java 拥有格式语义、目录、授权、同步、导出、动画和生命周期 |
+| 密钥、缓存与会话共同参与身份 | `ModelId` 表示业务身份，精确表示另行验证 |
+| JNI 传递业务对象并驱动生命周期 | Protobuf、明确布局的 buffer 和 typed handle 只跨越能力边界 |
+| 整包模型是同步与缓存单元 | 先发布描述，再按用途取得、验证和复用内容 |
 
-Native 能力层只保留压缩、hash、图像、archive、bake / extract / render 等可替换能力，不拥有来源、权限、会话或缓存策略。旧格式兼容限制在单向输入边缘，不能把旧加密、密钥或 native 模型管理带回新主线。
+Native 只保留压缩、hash、媒体、archive、bake / extract / render 等可替换能力，不拥有来源、权限、会话或缓存策略。跨语言职责和当前 owner 见[架构总览](architecture/README.md)。
 
-## 当前进度
+## 当前位置
 
-已形成的主线：
+Asset Container、Model Schema、当前协议、Java 模型管理与动画主链、native CPU renderer 及 legacy 单向导入均已有实现入口，但“存在链路”不等于稳定、完整或通过产品验收。当前能力与证据只在[支持状态](status/support-and-verification.md)维护；具体缺口沿该页进入各主题已知问题。
 
-- Asset Container、Model Schema 与 Protocol V1 已建立公开标准和实现入口；
-- Forge 游戏服模式的目录、玩家状态与分片资产传输已接线；
-- Java 动画到 native bake / extract / render 的 CPU 渲染主链已接线。
-
-仍待完成：
-
-- 模型管理和网络协议即将完成；
-- 模型音频与 v3 加密模型的独立导入是迁移重点；legacy v1/v2 导入仍缺端到端验证；
-- 将 x64 ISA 基线降至 x86-64-v1 并适配 Windows 7 属于平台迁移范围；
-- 第一人称、附着 layer、透明渲染和模组联动等旧能力的完整恢复；
-- 独立 Backend、通用外部模型源和 GPU Compute Renderer 等后续方向。
-
-“已接线”只表示主要逻辑存在，不代表稳定、完整或已经通过实机验证。权威边界见[当前支持状态](status/support-and-verification.md)。
-
-## 已知问题
-
-- [格式、Schema 与编解码](status/known-issues/format-and-schema.md)
-- [动画](status/known-issues/animation.md)
-- [渲染](status/known-issues/rendering.md)
-
-## 注意
-
-当前仓库中已有的模型管理和网络相关代码是为了让开发环境能跑起来而临时生成的代码，未经严格验证，仅提供最低限度的可用性，并且近期会有大幅度零兼容替换。贡献者不应向这部分贡献代码，下游项目也不应视其为可依赖接口。
+历史输入只在系统边缘转换为当前制品。转换后的模型进入统一的目录、验证、资源和渲染流程，不保留第二套 legacy authority；可观察语义与容器冻结边界见[模型兼容](architecture/asset-pipeline/model-compatibility.md)。独立 Backend、外部模型源、统一模组动画接入和 GPU renderer 当前尚未实现。

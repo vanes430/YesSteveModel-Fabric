@@ -1,6 +1,6 @@
 package com.elfmcys.ysm.geckolib3.model;
 
-import com.elfmcys.ysm.geckolib3.core.molang.util.StringPool;
+import com.elfmcys.ysm.util.StringPool;
 import com.elfmcys.ysm.geckolib3.geo.render.built.GeoLocator;
 import com.elfmcys.ysm.geckolib3.geo.render.built.GeoModel;
 import it.unimi.dsi.fastutil.ints.Int2ReferenceMap;
@@ -14,6 +14,7 @@ import java.util.Objects;
 
 public class AnimatedGeoModel {
     public static final int BONE_ATTRIBUTE_COUNT = 14;
+    private static final int HEAD_NAME = StringPool.computeIfAbsent("Head");
     private static final int ALL_HEAD_NAME = StringPool.computeIfAbsent("AllHead");
     private static final int VIEW_LOCATOR_NAME = StringPool.computeIfAbsent("ViewLocator");
 
@@ -27,15 +28,9 @@ public class AnimatedGeoModel {
     @Nullable
     private final AnimatedGeoBone firstPersonHead;
     @Nullable
-    private final AnimatedGeoBone firstPersonViewLocator;
-
-    /**
-     * 仅用于 TLM 定位组
-     * <p>
-     * FIXME: 其实不应该这样耦合的
-     */
+    private final AnimatedGeoBone firstPersonAllHead;
     @Nullable
-    private Object tlmAnimatedGeoModel = null;
+    private final AnimatedGeoBone firstPersonViewLocator;
 
     public AnimatedGeoModel(GeoModel model) {
         this.model = model;
@@ -45,8 +40,7 @@ public class AnimatedGeoModel {
         var boneList = new ReferenceArrayList<AnimatedGeoBone>(sortedBones.size());
         this.boneAttributes = new float[sortedBones.size() * BONE_ATTRIBUTE_COUNT];
         for (var boneIndex = 0; boneIndex < sortedBones.size(); boneIndex++) {
-            var animated = new AnimatedGeoBone(sortedBones.get(boneIndex),
-                    boneAttributes, boneIndex);
+            var animated = new AnimatedGeoBone(sortedBones.get(boneIndex), boneAttributes, boneIndex);
             boneMap.put(animated.getPooledName(), animated);
             boneList.add(animated);
         }
@@ -61,7 +55,8 @@ public class AnimatedGeoModel {
             this.locatorMap.add(group);
         }
 
-        firstPersonHead = boneMap.get(ALL_HEAD_NAME);
+        firstPersonHead = boneMap.get(HEAD_NAME);
+        firstPersonAllHead = boneMap.get(ALL_HEAD_NAME);
         firstPersonViewLocator = boneMap.get(VIEW_LOCATOR_NAME);
     }
 
@@ -70,7 +65,33 @@ public class AnimatedGeoModel {
     }
 
     public void setModelInplace(GeoModel model) {
-        this.model = Objects.requireNonNull(model, "model");
+        prepareModelBinding(model).run();
+    }
+
+    public Runnable prepareModelBinding(GeoModel model) {
+        Objects.requireNonNull(model, "model");
+        var bones = model.sortedBones();
+        if (bones.size() != sortedBones.size() || model.locatorMap().size() != locatorMap.size())
+            throw new IllegalArgumentException("Compatible geometry structure changed");
+        for (var index = 0; index < bones.size(); index++) {
+            if (bones.get(index).pooledName() != sortedBones.get(index).getPooledName())
+                throw new IllegalArgumentException("Compatible geometry bone order changed");
+        }
+        for (var index = 0; index < locatorMap.size(); index++) {
+            var nextGroup = model.locatorMap().get(index);
+            var currentGroup = locatorMap.get(index);
+            if (nextGroup.size() != currentGroup.size())
+                throw new IllegalArgumentException("Compatible geometry locator structure changed");
+            for (var member = 0; member < nextGroup.size(); member++) {
+                if (nextGroup.get(member).pooledName() != currentGroup.get(member).getPooledName())
+                    throw new IllegalArgumentException("Compatible geometry locator order changed");
+            }
+        }
+        return () -> {
+            this.model = model;
+            for (var index = 0; index < bones.size(); index++)
+                sortedBones.get(index).bindBoneData(bones.get(index));
+        };
     }
 
     public Int2ReferenceMap<AnimatedGeoBone> getBoneMap() {
@@ -91,22 +112,20 @@ public class AnimatedGeoModel {
     }
 
     @Nullable
+    public AnimatedGeoBone getFirstPersonAllHead() {
+        return firstPersonAllHead;
+    }
+
+    @Nullable
     public AnimatedGeoBone getFirstPersonViewLocator() {
         return firstPersonViewLocator;
     }
 
     @NotNull
-    public ReferenceArrayList<AnimatedGeoBone> locatorGroup(GeoLocator type) {
-        return locatorMap.get(type.seq() - 1);
+    public ReferenceList<AnimatedGeoBone> locatorGroup(GeoLocator locator) {
+        if (locator.type() == model.locatorType()) {
+            return locatorMap.get(locator.seq() - 1);
+        }
+        throw new IllegalArgumentException("locator type mismatch");
     }
-
-    // TODO
-//    @SuppressWarnings("unchecked")
-//    public <T> T getTlmAnimatedGeoModel() {
-//        if (this.tlmAnimatedGeoModel == null) {
-//            // FIXME: 有可能会触发类加载？
-//            this.tlmAnimatedGeoModel = TlmConverterHelper.convertToTlmAnimatedModel(this);
-//        }
-//        return (T) this.tlmAnimatedGeoModel;
-//    }
 }

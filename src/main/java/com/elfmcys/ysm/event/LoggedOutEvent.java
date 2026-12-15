@@ -1,19 +1,14 @@
 package com.elfmcys.ysm.event;
 
 import com.elfmcys.ysm.YesSteveModel;
-import com.elfmcys.ysm.model.server.ServerModelService;
-import com.elfmcys.ysm.network.NetworkHandler;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import com.elfmcys.ysm.model.service.ServerModelService;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 
-public final class LoggedOutEvent {
+public class LoggedOutEvent {
     public static void register() {
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
-            if (!YesSteveModel.isAvailable()) {
-                return;
-            }
-            var serverPlayer = handler.getPlayer();
-            if (NetworkHandler.isPlayerChannelPresent(serverPlayer)) {
-                ServerModelService.current().ifPresent(service -> service.playerDisconnected(serverPlayer.getUUID()));
+        ServerPlayerEvents.LEAVE.register(player -> {
+            if (YesSteveModel.isAvailable()) {
+                ServerModelService.current().ifPresent(service -> service.closeSession(player));
             }
         });
     }

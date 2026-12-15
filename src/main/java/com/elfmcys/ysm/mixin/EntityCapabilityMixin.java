@@ -27,11 +27,11 @@ public abstract class EntityCapabilityMixin implements EntityCapabilityStore, En
 
     @Inject(method = "saveWithoutId", at = @At("RETURN"))
     private void ysm$saveCapabilities(ValueOutput output, CallbackInfo ci) {
-        YsmCapability.saveAll((Entity) (Object) this, output);
+        YsmCapability.saveAll((Entity)(Object)this, output);
     }
 
     @Inject(method = "load", at = @At("RETURN"))
     private void ysm$loadCapabilities(ValueInput input, CallbackInfo ci) {
-        YsmCapability.loadAll((Entity) (Object) this, input);
+        YsmCapability.loadAll((Entity)(Object)this, input);
     }
 }

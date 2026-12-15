@@ -8,8 +8,7 @@ import org.joml.Matrix4f;
 public final class ProjectionMatrixHolder {
     private static final Matrix4f PROJECTION = new Matrix4f();
 
-    private ProjectionMatrixHolder() {
-    }
+    private ProjectionMatrixHolder() {}
 
     public static void set(Matrix4f matrix) {
         PROJECTION.set(matrix);

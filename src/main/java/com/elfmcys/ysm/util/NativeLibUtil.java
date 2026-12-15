@@ -21,6 +21,8 @@ import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 
 public final class NativeLibUtil {
     /**
@@ -34,6 +36,7 @@ public final class NativeLibUtil {
     private static final String WINDOWS_LIB_NAME = "ysm.dll";
     private static final String LINUX_LIB_NAME = "libysm.so";
     private static final String ANDROID_LIB_NAME = "libysm-android.so";
+    private static final String MACOS_LIB_NAME = "libysm.dylib";
 
     /**
      * 在开发环境中运行时，Native 库的路径环境变量
@@ -50,6 +53,7 @@ public final class NativeLibUtil {
      * ARM 64 位架构标识
      */
     private static final String ARM64_ARCH = "aarch64";
+    private static final String ARM64_ARCH_2 = "arm64";
 
     /**
      * Android 环境下的 Java 启动器运行时提供的必须的环境变量
@@ -125,6 +129,14 @@ public final class NativeLibUtil {
         return UNSUPPORTED_MSG_STR;
     }
 
+    public static String getUnavailableWarningKey() {
+        return UNSUPPORTED_MSG_KEY;
+    }
+
+    public static Object[] getUnavailableWarningArgs() {
+        return UNSUPPORTED_MSG_CTX;
+    }
+
     /**
      * 获取开发环境中的库路径
      */
@@ -140,16 +152,50 @@ public final class NativeLibUtil {
      * 加载 Native 库文件
      */
     private static boolean loadLibrary(String libPath) {
-        YesSteveModel.LOGGER.error("Loading native lib: {}", libPath);
+        YesSteveModel.LOGGER.info("Loading native lib: {}", libPath);
+        Throwable failure;
         try {
-            System.load(libPath);
-            NativeRuntime.initialize(NativeRuntime.JavaConfig.fromLog4j(YesSteveModel.LOGGER.getLevel()));
-            return true;
+            failure = loadLibraryOnLifetimeThread(libPath);
         } catch (Throwable e) {
-            YesSteveModel.LOGGER.error("Failed to load native lib", e);
-            setUnsatisfiedRuntimeEnvironmentMsg(e.getMessage());
-            return false;
+            return failLibraryLoad(e);
         }
+        if (failure != null) {
+            return failLibraryLoad(failure);
+        }
+        return true;
+    }
+
+    @Nullable
+    private static Throwable loadLibraryOnLifetimeThread(String libPath) {
+        var initialized = new CompletableFuture<Throwable>();
+        var lifetime = new CountDownLatch(1);
+        var thread = new Thread(() -> {
+            try {
+                NativeRuntime.load(libPath);
+                NativeRuntime.initialize(NativeRuntime.JavaConfig.fromLog4j(YesSteveModel.LOGGER.getLevel()));
+            } catch (Throwable failure) {
+                initialized.complete(failure);
+                return;
+            }
+            initialized.complete(null);
+            // make mimalloc happy ＾－＾
+            while (true) {
+                try {
+                    lifetime.await();
+                    return;
+                } catch (InterruptedException ignored) {
+                }
+            }
+        }, "YSM Native Holder");
+        thread.setDaemon(true);
+        thread.start();
+        return initialized.join();
+    }
+
+    private static boolean failLibraryLoad(Throwable failure) {
+        YesSteveModel.LOGGER.error("Failed to load native lib", failure);
+        setUnsatisfiedRuntimeEnvironmentMsg(failure.getMessage());
+        return false;
     }
 
     /**
@@ -174,11 +220,7 @@ public final class NativeLibUtil {
 
         // 准备提取目录
         Path extractPath = prepareExtractPath(config.targetDir);
-        String libPath = extractPath
-                .resolve(config.outputFileName)
-                .toAbsolutePath()
-                .normalize()
-                .toString();
+        String libPath = extractPath.resolve(config.outputFileName).toAbsolutePath().normalize().toString();
 
         // 写入库文件
         writeLibData(libPath, libData);
@@ -198,6 +240,8 @@ public final class NativeLibUtil {
             return detectWindowsConfig(modVersion, isX64);
         } else if (SystemUtils.IS_OS_LINUX) {
             return detectLinuxConfig(modVersion, isX64, isAArch64);
+        } else if (SystemUtils.IS_OS_MAC) {
+            return detectMacOsConfig(modVersion, isAArch64);
         } else {
             setUnsupportedPlatformMsg(SystemUtils.OS_NAME);
             return null;
@@ -214,11 +258,8 @@ public final class NativeLibUtil {
             return null;
         }
 
-        return new PlatformConfig(
-                WINDOWS_LIB_NAME,
-                "ysm-core-" + modVersion + ".dll",
-                Path.of(System.getProperty("java.io.tmpdir"), "ysm", "unstable")
-        );
+        return new PlatformConfig(WINDOWS_LIB_NAME, "ysm-core-" + modVersion + ".dll",
+            Path.of(System.getProperty("java.io.tmpdir"), "ysm", "unstable"));
     }
 
     /**
@@ -248,11 +289,22 @@ public final class NativeLibUtil {
             return null;
         }
 
-        return new PlatformConfig(
-                LINUX_LIB_NAME,
-                "libysm-core-" + modVersion + ".so",
-                Path.of(System.getProperty("user.home"), ".ysm", "unstable")
-        );
+        return new PlatformConfig(LINUX_LIB_NAME, "libysm-core-" + modVersion + ".so",
+            Path.of(System.getProperty("user.home"), ".ysm", "unstable"));
+    }
+
+    /**
+     * 检测 macOS 配置
+     */
+    @Nullable
+    static PlatformConfig detectMacOsConfig(String modVersion, boolean isAArch64) {
+        if (!isAArch64) {
+            setUnsupportedPlatformMsg(null);
+            return null;
+        }
+
+        return new PlatformConfig(MACOS_LIB_NAME, "libysm-core-" + modVersion + ".dylib",
+            Path.of(System.getProperty("user.home"), "Library", "Caches", "ysm", "unstable"));
     }
 
     /**
@@ -272,11 +324,8 @@ public final class NativeLibUtil {
         }
 
         MOBILE_PLATFORM = true;
-        return new PlatformConfig(
-                ANDROID_LIB_NAME,
-                "libysm-core.so",
-                Path.of(modAndroidRuntimeDir).resolve("unstable")
-        );
+        return new PlatformConfig(ANDROID_LIB_NAME, "libysm-core.so",
+            Path.of(modAndroidRuntimeDir).resolve("unstable"));
     }
 
     /**
@@ -290,33 +339,32 @@ public final class NativeLibUtil {
             return preferredPath;
         } catch (Throwable t) {
             YesSteveModel.LOGGER.warn("Failed to create preferred directory, using fallback", t);
-            return FabricLoader.getInstance().getGameDir()
-                    .resolve(YesSteveModel.MOD_ID)
-                    .resolve("cache")
-                    .resolve("unstable");
+            return net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve(YesSteveModel.MOD_ID)
+                .resolve("cache").resolve("unstable");
         }
     }
 
     private static String getModVersion() {
-        return FabricLoader.getInstance()
-                .getModContainer(YesSteveModel.MOD_ID)
-                .map(container -> container.getMetadata().getVersion().getFriendlyString())
-                .orElse("unknown");
+        return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer(YesSteveModel.MOD_ID)
+            .map(mod -> mod.getMetadata().getVersion().getFriendlyString()).orElse("dev");
     }
 
     /**
      * 检查是否为 x86-64 架构
      */
     private static boolean isX64Architecture() {
-        return SystemUtils.OS_ARCH.equals(AMD64_ARCH_1) ||
-               SystemUtils.OS_ARCH.equals(AMD64_ARCH_2);
+        return SystemUtils.OS_ARCH.equals(AMD64_ARCH_1) || SystemUtils.OS_ARCH.equals(AMD64_ARCH_2);
     }
 
     /**
      * 检查是否为 ARM64 架构
      */
     private static boolean isAArch64Architecture() {
-        return SystemUtils.OS_ARCH.equals(ARM64_ARCH);
+        return isAArch64Architecture(SystemUtils.OS_ARCH);
+    }
+
+    static boolean isAArch64Architecture(String arch) {
+        return ARM64_ARCH.equals(arch) || ARM64_ARCH_2.equals(arch);
     }
 
     /**
@@ -353,7 +401,7 @@ public final class NativeLibUtil {
     /**
      * 检测 Linux 系统的 C 库类型
      */
-    private static LibcType detectLibc() {
+    public static LibcType detectLibc() {
         try {
             NativeLibrary lib = NativeLibrary.getInstance(Platform.C_LIBRARY_NAME);
             if (lib != null) {
@@ -389,14 +437,14 @@ public final class NativeLibUtil {
         }
         UNSUPPORTED_MSG = Component.translatable("error.yes_steve_model.unsupported_platform", hint);
         UNSUPPORTED_MSG_KEY = "error.yes_steve_model.unsupported_platform_ext";
-        UNSUPPORTED_MSG_CTX = new Object[]{hint};
+        UNSUPPORTED_MSG_CTX = new Object[] {hint};
         UNSUPPORTED_MSG_STR = "[YSM] Current platform is unsupported: " + hint;
     }
 
     private static void setUnsatisfiedRuntimeEnvironmentMsg(@NotNull String hint) {
         UNSUPPORTED_MSG = Component.translatable("error.yes_steve_model.unsatisfied_runtime_env", hint);
         UNSUPPORTED_MSG_KEY = "error.yes_steve_model.unsatisfied_runtime_env_ext";
-        UNSUPPORTED_MSG_CTX = new Object[]{hint};
+        UNSUPPORTED_MSG_CTX = new Object[] {hint};
         UNSUPPORTED_MSG_STR = "[YSM] Unsatisfied runtime environment: " + hint;
     }
 
@@ -404,7 +452,7 @@ public final class NativeLibUtil {
         String hint = SystemUtils.OS_NAME + " " + SystemUtils.OS_ARCH;
         UNSUPPORTED_MSG = Component.translatable("error.yes_steve_model.unsatisfied_build", hint);
         UNSUPPORTED_MSG_KEY = "error.yes_steve_model.unsatisfied_build_ext";
-        UNSUPPORTED_MSG_CTX = new Object[]{hint};
+        UNSUPPORTED_MSG_CTX = new Object[] {hint};
         UNSUPPORTED_MSG_STR = "[YSM] This build does not support current platform: " + hint;
     }
 
@@ -414,7 +462,7 @@ public final class NativeLibUtil {
         if (StringUtils.isNotBlank(fclVersion)) {
             UNSUPPORTED_MSG = Component.translatable("error.yes_steve_model.old_launcher", "FCL", "1.2.6.7");
             UNSUPPORTED_MSG_KEY = "error.yes_steve_model.old_launcher_ext";
-            UNSUPPORTED_MSG_CTX = new Object[]{"FCL", "1.2.6.7"};
+            UNSUPPORTED_MSG_CTX = new Object[] {"FCL", "1.2.6.7"};
             UNSUPPORTED_MSG_STR = "[YSM] Current FCL launcher is old version";
             return;
         }
@@ -426,12 +474,13 @@ public final class NativeLibUtil {
             if (version < ZALITH_2_MIN_VERSION) {
                 UNSUPPORTED_MSG = Component.translatable("error.yes_steve_model.old_launcher", "Zalith 1", "1.4.1.1");
                 UNSUPPORTED_MSG_KEY = "error.yes_steve_model.old_launcher_ext";
-                UNSUPPORTED_MSG_CTX = new Object[]{"Zalith 1", "1.4.1.1"};
+                UNSUPPORTED_MSG_CTX = new Object[] {"Zalith 1", "1.4.1.1"};
                 UNSUPPORTED_MSG_STR = "[YSM] Current Zalith 1 launcher is old version";
             } else {
-                UNSUPPORTED_MSG = Component.translatable("error.yes_steve_model.old_launcher", "Zalith 2", "2.0.0_beta-20251118a");
+                UNSUPPORTED_MSG =
+                    Component.translatable("error.yes_steve_model.old_launcher", "Zalith 2", "2.0.0_beta-20251118a");
                 UNSUPPORTED_MSG_KEY = "error.yes_steve_model.old_launcher_ext";
-                UNSUPPORTED_MSG_CTX = new Object[]{"Zalith 2", "2.0.0_beta-20251118a"};
+                UNSUPPORTED_MSG_CTX = new Object[] {"Zalith 2", "2.0.0_beta-20251118a"};
                 UNSUPPORTED_MSG_STR = "[YSM] Current Zalith 2 launcher is old version";
             }
             return;
@@ -442,30 +491,19 @@ public final class NativeLibUtil {
     }
 
     /**
-     * Fabric 无 Forge 的 ModLoadingWarning 体系，不可用原因统一走日志与聊天栏提示
-     */
-    public static String getUnavailableWarningKey() {
-        return UNSUPPORTED_MSG_KEY;
-    }
-
-    public static Object[] getUnavailableWarningArgs() {
-        return UNSUPPORTED_MSG_CTX;
-    }
-
-    /**
      * 平台配置信息
      *
-     * @param libFileName    JAR 内的库文件名
+     * @param libFileName JAR 内的库文件名
      * @param outputFileName 输出的库文件名
-     * @param targetDir      目标目录
+     * @param targetDir 目标目录
      */
-    private record PlatformConfig(String libFileName, String outputFileName, Path targetDir) {
+    record PlatformConfig(String libFileName, String outputFileName, Path targetDir) {
     }
 
     /**
      * C 库类型枚举
      */
-    private enum LibcType {
+    public enum LibcType {
         /**
          * 不支持的类型
          */

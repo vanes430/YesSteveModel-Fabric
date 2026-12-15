@@ -1,17 +1,16 @@
 package com.elfmcys.ysm.client.gui.button;
 
+import com.elfmcys.ysm.model.selection.SelectionTarget;
 import com.elfmcys.ysm.YesSteveModel;
-import com.elfmcys.ysm.capability.StarModelsCapabilityProvider;
 import com.elfmcys.ysm.client.event.RegisterEntityRenderersEvent;
 import com.elfmcys.ysm.client.gui.CustomGuiPlayerEntity;
-import com.elfmcys.ysm.client.model.ClientAssetBatch;
-import com.elfmcys.ysm.client.model.ModelRenderTarget;
-import com.elfmcys.ysm.client.model.catalog.CatalogModelMetadata;
-import com.elfmcys.ysm.client.model.catalog.ClientCatalogEntry;
+import com.elfmcys.ysm.client.demand.ClientDemandCoordinator;
+import com.elfmcys.ysm.model.resource.client.ModelRenderTarget;
+import com.elfmcys.ysm.model.catalog.client.entry.CatalogModelMetadata;
+import com.elfmcys.ysm.model.catalog.client.entry.ClientCatalogEntry;
 import com.elfmcys.ysm.client.texture.TextureHolder;
 import com.elfmcys.ysm.config.ClientConfig;
-import com.elfmcys.ysm.model.domain.Hash256;
-import com.elfmcys.ysm.task.TaskContext;
+import com.elfmcys.ysm.model.domain.ModelId;
 import com.elfmcys.ysm.util.ModelIdUtil;
 import com.elfmcys.ysm.util.RenderUtil;
 import com.mojang.blaze3d.platform.Window;
@@ -25,20 +24,18 @@ import net.minecraft.client.input.InputWithModifiers;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
 import java.util.List;
 import com.elfmcys.ysm.capability.fabric.EntityCapabilityHolder;
 import net.minecraft.client.renderer.RenderPipelines;
 import com.elfmcys.ysm.client.renderer.pip.YsmPreviewRenderState;
 
-/** A catalog entry that progresses from loading indicator to preview image to a full local renderTarget. */
-public final class CatalogModelButton extends Button implements AutoCloseable {
+/** Keeps images independent from the card's temporary live presentation. */
+public final class CatalogModelButton extends Button implements AutoCloseable, CatalogPageFrame.Card {
     private static final Identifier ICON = Identifier.fromNamespaceAndPath(YesSteveModel.MOD_ID, "texture/icon.png");
     private static final int CARD_OVERLAY_Z = 3500;
     private static final int TOOLTIP_Z = 4000;
@@ -46,44 +43,45 @@ public final class CatalogModelButton extends Button implements AutoCloseable {
     private final ClientCatalogEntry entry;
     private final CatalogModelMetadata metadata;
     private final CustomGuiPlayerEntity entity;
-    private final boolean needAuth;
+    private final java.util.function.BooleanSupplier authorizationRequired;
     private final SelectionHandler selection;
     private final RenderTargetHandler openRenderTarget;
     private final Component pathName;
     private final CatalogModelCardState state;
-    private int slot;
+    private final java.util.function.BooleanSupplier navigation;
 
-    public CatalogModelButton(int x, int y, ClientCatalogEntry entry, boolean needAuth,
-                              TaskContext context, ClientAssetBatch assets,
-                              CustomGuiPlayerEntity entity, SelectionHandler selection,
-                              RenderTargetHandler openRenderTarget) {
-        this(x, y, entry, needAuth, context, assets, selection, openRenderTarget, 0);
-    }
-
-    public CatalogModelButton(int x, int y, ClientCatalogEntry entry, boolean needAuth,
-                              TaskContext context, ClientAssetBatch assets,
-                              SelectionHandler selection,
-                              RenderTargetHandler openRenderTarget, int slot) {
-        this.slot = slot;
-        super(x, y, 52, 90, name(CatalogModelMetadata.from(entry)), ignored -> { }, DEFAULT_NARRATION);
+    public CatalogModelButton(int x, int y, ClientCatalogEntry entry,
+        java.util.function.BooleanSupplier authorizationRequired, CatalogPageFrame frame,
+        ClientDemandCoordinator.PageScope page, CustomGuiPlayerEntity entity, SelectionHandler selection,
+        RenderTargetHandler openRenderTarget, java.util.function.BooleanSupplier navigation) {
+        super(x, y, 52, 90, name(CatalogModelMetadata.from(entry)), ignored -> {
+        }, DEFAULT_NARRATION);
         this.entry = entry;
         this.metadata = CatalogModelMetadata.from(entry);
-        // 参照旧版 2.6.5：每张卡片独占一个预览实体。
-        // 共享实体池会让所有卡片渲染成同一个（最后绑定的）模型
-        this.entity = new CustomGuiPlayerEntity();
-        this.needAuth = needAuth;
+        this.entity = entity;
+        this.authorizationRequired = authorizationRequired;
         this.selection = selection;
         this.openRenderTarget = openRenderTarget;
+        this.navigation = navigation;
         this.pathName = Component.literal(ModelIdUtil.getFileNameFromPath(metadata.path()));
-        this.state = new CatalogModelCardState(context, assets, entry, metadata, entity);
+        this.state = new CatalogModelCardState(frame, page, entry, entity);
     }
 
-    public Hash256 modelHash() {
+    public ModelId modelHash() {
         return entry.modelHash();
     }
 
     public @Nullable ModelRenderTarget renderTarget() {
         return state.renderTarget();
+    }
+
+    public SelectionTarget target() {
+        return state.target();
+    }
+
+    @Override
+    public boolean containsPointer(double mouseX, double mouseY) {
+        return isMouseOver(mouseX, mouseY);
     }
 
     @Override
@@ -92,36 +90,63 @@ public final class CatalogModelButton extends Button implements AutoCloseable {
     }
 
     @Override
-    public void onPress(InputWithModifiers input) {
-        if (!needAuth) {
-            selection.select(entry.modelHash(), metadata.path(), metadata.defaultTexture(), state.renderTarget());
+    public void onPress(net.minecraft.client.input.InputWithModifiers input) {
+        if (!authorizationRequired.getAsBoolean()) {
+            selection.select(entry.modelHash(), metadata.defaultTexture());
         }
     }
 
     @Override
-    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (needAuth) {
-            return false;
-        }
-        var renderTarget = state.renderTarget();
-        if (event.button() == 1 && isMouseOver(event.x(), event.y()) && renderTarget != null) {
-            openRenderTarget.open(entry.modelHash(), metadata.path(), renderTarget);
+    public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
+        double mouseX = event.x();
+        double mouseY = event.y();
+        int button = event.button();
+        if (isMouseOver(mouseX, mouseY) && Minecraft.getInstance() != null && Minecraft.getInstance().hasControlDown()
+            && CatalogCardActions.click(true, button, metadata.path(), entry,
+                Minecraft.getInstance().hasSingleplayerServer(),
+                value -> Minecraft.getInstance().keyboardHandler.setClipboard(value),
+                CatalogModelButton::openDirectory))
+            return true;
+        if (button == 1 && isMouseOver(mouseX, mouseY) && !authorizationRequired.getAsBoolean()
+            && navigation.getAsBoolean()) {
+            openRenderTarget.open(target());
             return true;
         }
         return super.mouseClicked(event, doubleClick);
     }
 
+    private static void openDirectory(java.nio.file.Path directory) {
+        try {
+            if (!java.nio.file.Files.readAttributes(directory, java.nio.file.attribute.BasicFileAttributes.class)
+                .isDirectory())
+                throw new java.io.IOException("Model entry directory is unavailable");
+            Util.getPlatform().openFile(directory.toFile());
+        } catch (java.io.IOException | RuntimeException failure) {
+            YesSteveModel.LOGGER.error("Failed to open model entry directory", failure);
+            var player = Minecraft.getInstance().player;
+            if (player != null)
+                player.sendSystemMessage(Component.literal("Unable to open the model directory"));
+        }
+    }
+
     @Override
     public void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        state.updatePreviewAnimations(isHovered(), isFocused(), Util.getMillis());
-        var color = needAuth ? 0x7F000000 : 0xFF434242;
-        graphics.fillGradient(getX(), getY(), getX() + width, getY() + height, color, color);
-        renderImage(graphics, state.background() != null ? state.background() : state.preview());
-        if (state.renderTarget() != null) {
-            renderEntity(graphics);
-            renderImage(graphics, state.foreground());
-        } else if (state.preview() == null) {
-            renderLoading(graphics);
+        var color = authorizationRequired.getAsBoolean() ? 0x7F000000 : 0xFF434242;
+        RenderUtil.fillGradient(graphics, getX(), getY(), getX() + width, getY() + height, color, color);
+        switch (state.presentation()) {
+            case MODEL -> {
+                renderImage(graphics, state.background());
+                renderEntity(graphics);
+                renderImage(graphics, state.foreground());
+            }
+            case IMAGE -> renderImage(graphics, state.preview());
+            case PREPARING -> renderLoading(graphics);
+            case ABSENT -> RenderUtil.drawCenteredString(graphics, Minecraft.getInstance().font, "?",
+                getX() + width / 2, getY() + (height - 20) / 2, 0xFFAAAAAA);
+            case FAILED -> RenderUtil.drawCenteredString(graphics, Minecraft.getInstance().font, "!",
+                getX() + width / 2, getY() + (height - 20) / 2, 0xFFFF5555);
+            case IDLE -> {
+            }
         }
         renderName(graphics);
         renderState(graphics);
@@ -133,70 +158,49 @@ public final class CatalogModelButton extends Button implements AutoCloseable {
         }
         var locale = Minecraft.getInstance().getLanguageManager().getSelected();
         var input = CatalogModelTooltipFormatter.input(metadata, entry, locale, state.loadError());
-        var lines = CatalogModelTooltipFormatter.format(input, Minecraft.getInstance().hasShiftDown(), I18n::get);
-        var wrapped = new ArrayList<FormattedCharSequence>();
-        for (var line : lines) {
-            wrapped.addAll(Minecraft.getInstance().font.split(
-                    Component.literal(line.text()).withStyle(line.color()),
-                    CatalogModelTooltipFormatter.MAX_WIDTH));
-        }
-        // 26.1.2 的 setTooltipForNextFrame 是延迟绘制，天然渲染在最顶层
-        graphics.setTooltipForNextFrame(Minecraft.getInstance().font, wrapped, mouseX, mouseY);
+        var player = Minecraft.getInstance().player;
+        var lines = CatalogModelTooltipFormatter.format(input, Minecraft.getInstance().hasShiftDown(),
+            Component::translatable, state.presentation() == CatalogModelCardState.Presentation.ABSENT,
+            player != null && com.elfmcys.ysm.util.CommandUtil.hasPermission(player, 2));
+        graphics.setComponentTooltipForNextFrame(Minecraft.getInstance().font, lines, mouseX, mouseY);
     }
 
     @Override
     public void close() {
         state.close();
         // 卡片独占实体：关闭时释放（ticker 移除 + 资源清理）
-        entity.release();
+        entity.retire();
     }
 
     private void renderEntity(GuiGraphicsExtractor graphics) {
         RenderUtil.pushScissor(graphics, getX(), getY(), getX() + width, getY() + height - 20);
-        RenderUtil.renderModelInGui(graphics, previewArea(), previewScale(),
-                Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true), entity,
-                RegisterEntityRenderersEvent.getPlayerRenderer(),
-                metadata.info().properties().disablePreviewRotation(), true,
-                YsmPreviewRenderState.Lane.modelCard(slot));
-        RenderUtil.popScissor(graphics);
+        try {
+            RenderUtil.renderPreparedModelInGui(getX() + width / 2.0F, getY() + height / 2.0F + 20.0F, 30.0F, entity,
+                RegisterEntityRenderersEvent.getPlayerRenderer(), state.frameInput(), state.prepared());
+        } finally {
+            RenderUtil.popScissor(graphics);
+        }
     }
 
-    /**
-     * 本格的模型预览区域（GUI 像素）
-     */
-    public ScreenRectangle previewArea() {
-        return new ScreenRectangle(getX(), getY(), width, height - 20);
-    }
-
-    public CustomGuiPlayerEntity previewEntity() {
-        return entity;
-    }
-
-    public boolean hasPreviewModel() {
-        return state.renderTarget() != null;
-    }
-
-    public float previewScale() {
-        return 30f;
-    }
-
-    public boolean disablePreviewRotation() {
-        return metadata.info().properties().disablePreviewRotation();
+    @Override
+    public CatalogModelCardState prepareFrame(float partialTick, int mouseX, int mouseY, long now) {
+        state.captureInput(partialTick, isMouseOver(mouseX, mouseY), isFocused(), now,
+            metadata.info().getSettings().disablePreviewRotation());
+        return state;
     }
 
     private void renderImage(GuiGraphicsExtractor graphics, @Nullable TextureHolder image) {
-        if (image == null || image.id().isEmpty()) {
+        if (image == null) {
             return;
         }
-        // 26.1.2：混合由渲染管线处理，无需手动开关
-        graphics.blit(RenderPipelines.GUI_TEXTURED, image.id().get(), getX(), getY(), 0, 0, width, height, width, height);
+        graphics.blit(image.id(), getX(), getY(), 0, 0, width, height, width, height);
     }
 
     private void renderLoading(GuiGraphicsExtractor graphics) {
-        var phase = (int) ((Util.getMillis() / 250L) % 4L);
+        var phase = (int)((Util.getMillis() / 250L) % 4L);
         var dots = ".".repeat(phase);
-        graphics.centeredText(Minecraft.getInstance().font, dots, getX() + width / 2,
-                getY() + (height - 20) / 2, 0xFFF3EFE0);
+        RenderUtil.drawCenteredString(graphics, Minecraft.getInstance().font, dots, getX() + width / 2,
+            getY() + (height - 20) / 2, 0xFFF3EFE0);
     }
 
     private void renderName(GuiGraphicsExtractor graphics) {
@@ -211,37 +215,37 @@ public final class CatalogModelButton extends Button implements AutoCloseable {
     }
 
     private void renderState(GuiGraphicsExtractor graphics) {
-        if (!needAuth && isHoveredOrFocused()) {
-            graphics.fillGradient(getX(), getY() + 1, getX() + 1, getY() + height - 1, 0xFFF3EFE0, 0xFFF3EFE0);
-            graphics.fillGradient(getX(), getY(), getX() + width, getY() + 1, 0xFFF3EFE0, 0xFFF3EFE0);
-            graphics.fillGradient(getX() + width - 1, getY() + 1, getX() + width, getY() + height - 1, 0xFFF3EFE0, 0xFFF3EFE0);
-            graphics.fillGradient(getX(), getY() + height - 1, getX() + width, getY() + height, 0xFFF3EFE0, 0xFFF3EFE0);
+        var z = CARD_OVERLAY_Z;
+        if (!authorizationRequired.getAsBoolean() && isHoveredOrFocused() && navigation.getAsBoolean()) {
+            RenderUtil.fillGradient(graphics, getX(), getY() + 1, getX() + 1, getY() + height - 1, 0xFFF3EFE0,
+                0xFFF3EFE0);
+            RenderUtil.fillGradient(graphics, getX(), getY(), getX() + width, getY() + 1, 0xFFF3EFE0, 0xFFF3EFE0);
+            RenderUtil.fillGradient(graphics, getX() + width - 1, getY() + 1, getX() + width, getY() + height - 1,
+                0xFFF3EFE0, 0xFFF3EFE0);
+            RenderUtil.fillGradient(graphics, getX(), getY() + height - 1, getX() + width, getY() + height, 0xFFF3EFE0,
+                0xFFF3EFE0);
         }
-        if (needAuth) {
-            graphics.fillGradient(getX(), getY(), getX() + width, getY() + height, 0x9F222222, 0x9F222222);
+        if (authorizationRequired.getAsBoolean()) {
+            RenderUtil.fillGradient(graphics, getX(), getY(), getX() + width, getY() + height, 0x9F222222, 0x9F222222);
         }
-        var player = Minecraft.getInstance().player;
-        if (player != null) {
-            EntityCapabilityHolder.get(player, StarModelsCapabilityProvider.STAR_MODELS_CAP).ifPresent(stars -> {
-                if (stars.containModel(entry.modelHash())) {
-                    graphics.blit(RenderPipelines.GUI_TEXTURED, ICON, getX() + width - 14, getY(), 16, 0, 16, 16, 256, 256);
-                }
-            });
-        }
+        var selection = com.elfmcys.ysm.model.service.ClientModelService.instance().selection();
+        if (selection != null && selection.favourite(entry.modelHash()))
+            graphics.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, ICON, getX() + width - 14, getY(),
+                0, 0, 16, 16, 256, 256);
     }
 
     private static Component name(CatalogModelMetadata metadata) {
         return Component.literal(CatalogModelTooltipFormatter.displayName(metadata,
-                Minecraft.getInstance().getLanguageManager().getSelected()));
+            Minecraft.getInstance().getLanguageManager().getSelected()));
     }
 
     @FunctionalInterface
     public interface SelectionHandler {
-        void select(Hash256 hash, String path, String texture, @Nullable ModelRenderTarget renderTarget);
+        void select(ModelId hash, String defaultTexture);
     }
 
     @FunctionalInterface
     public interface RenderTargetHandler {
-        void open(Hash256 hash, String path, ModelRenderTarget renderTarget);
+        void open(SelectionTarget target);
     }
 }

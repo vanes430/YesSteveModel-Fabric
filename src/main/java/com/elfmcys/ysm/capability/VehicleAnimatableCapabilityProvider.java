@@ -11,12 +11,10 @@ import net.minecraft.world.entity.Entity;
  */
 @Environment(EnvType.CLIENT)
 public class VehicleAnimatableCapabilityProvider {
-    public static final YsmCapability<VehicleAnimatableCapability> CAP = YsmCapability.register(
-            "vehicle_animatable",
-            entity -> null);
+    public static final YsmCapability<VehicleAnimatableCapability> CAP =
+        YsmCapability.register("vehicle_animatable", entity -> null);
 
-    private VehicleAnimatableCapabilityProvider() {
-    }
+    private VehicleAnimatableCapabilityProvider() {}
 
     public static VehicleAnimatableCapability initialize(Entity entity) {
         VehicleAnimatableCapability existing = EntityCapabilityHolder.peek(entity, CAP);

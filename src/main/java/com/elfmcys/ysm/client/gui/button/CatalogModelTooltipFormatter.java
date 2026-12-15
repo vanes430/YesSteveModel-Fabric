@@ -1,155 +1,137 @@
 package com.elfmcys.ysm.client.gui.button;
 
-import com.elfmcys.ysm.client.model.catalog.CatalogModelMetadata;
-import com.elfmcys.ysm.client.model.catalog.ClientCatalogEntry;
-import com.elfmcys.ysm.info.ModelAuthor;
-import com.elfmcys.ysm.info.ModelMetadata;
+import com.elfmcys.ysm.client.lang.LanguageManager;
+import com.elfmcys.ysm.model.catalog.client.entry.CatalogModelMetadata;
+import com.elfmcys.ysm.model.catalog.client.entry.ClientCatalogEntry;
 import com.elfmcys.ysm.util.ModelIdUtil;
+import java.util.ArrayList;
+import java.util.List;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import com.elfmcys.ysm.proto.mixel.manifest.info.ExportInfoProto;
+import java.util.Objects;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
 import net.minecraft.ChatFormatting;
 import org.apache.commons.lang3.StringUtils;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Objects;
-import java.util.concurrent.CompletionException;
-import java.util.concurrent.ExecutionException;
-
 /** Formats the complete catalog-card tooltip without depending on GUI state. */
 public final class CatalogModelTooltipFormatter {
-    public static final int MAX_WIDTH = 240;
-    static final int MAX_AUTHORS = 5;
+    private static final String MODEL_PREFIX = "gui.yes_steve_model.model.";
 
     private static final String KEY_PREFIX = "gui.yes_steve_model.catalog.tooltip.";
 
-    private CatalogModelTooltipFormatter() {
-    }
+    private CatalogModelTooltipFormatter() {}
 
-    public static Input input(CatalogModelMetadata catalog, ClientCatalogEntry entry,
-                              String locale, @Nullable Throwable loadError) {
+    public static Input input(CatalogModelMetadata catalog, ClientCatalogEntry entry, String locale,
+        @Nullable Throwable loadError) {
         Objects.requireNonNull(catalog, "catalog");
         Objects.requireNonNull(entry, "entry");
         Objects.requireNonNull(locale, "locale");
 
-        ModelMetadata metadata = catalog.info().metadata();
-        var name = displayName(catalog, locale);
-        var tips = metadata == null ? ""
-                : catalog.localized(locale, "metadata.tips", metadata.tips());
+        var info = catalog.info();
+        var metadata = info.getMetadata();
+        var name = metadata == null ? "" : catalog.localized(locale, "metadata.name", metadata.name());
+        var tips = metadata == null ? "" : catalog.localized(locale, "metadata.tips", metadata.tips().orElse(""));
         var authors = new ArrayList<Author>();
         var license = "";
         if (metadata != null) {
             for (var index = 0; index < metadata.authors().size(); index++) {
-                ModelAuthor author = metadata.authors().get(index);
-                var authorName = catalog.localized(locale,
-                        "metadata.authors.%d.name".formatted(index), author.name()).trim();
-                if (authorName.isEmpty()) {
-                    continue;
-                }
-                var role = catalog.localized(locale,
-                        "metadata.authors.%d.role".formatted(index), author.role()).trim();
+                var author = metadata.authors().get(index);
+                var authorName = catalog.localized(locale, LanguageManager.authorKey(index, "name"), author.name());
+                var role = author.role().isEmpty() ? null
+                    : catalog.localized(locale, LanguageManager.authorKey(index, "role"), author.role());
                 authors.add(new Author(authorName, role));
             }
-            var modelLicense = metadata.license();
-            license = catalog.localized(locale, "metadata.license.type",
-                    StringUtils.firstNonBlank(modelLicense.type(), modelLicense.desc(), ""));
+            license = metadata.license().type();
         }
-        var stats = catalog.info().stats();
-        var textureCount = catalog.descriptor().view().getPlayer().getTextureNames().size();
+        var stats = catalog.info().getPlayerStats();
+        var textureCount = catalog.representation().view().getPlayer().getTextureNames().size();
         return new Input(name, tips, authors, license, catalog.path(), entry.modelHash().toString(),
-                source(entry), new Stats(stats.bones(), stats.cubes(), stats.faces(), textureCount), loadError);
+            catalog.representation().view().getManifest().info().exportUnsafe(),
+            new Stats(stats.bones(), stats.cubes(), stats.faces(), textureCount), loadError);
     }
 
     public static String displayName(CatalogModelMetadata catalog, String locale) {
-        var metadata = catalog.info().metadata();
+        var info = catalog.info();
+        var metadata = info.getMetadata();
         var fallback = ModelIdUtil.getFileNameFromPath(catalog.path());
         if (metadata == null || StringUtils.isBlank(metadata.name())) {
             return fallback;
         }
-        return StringUtils.firstNonBlank(
-                catalog.localized(locale, "metadata.name", metadata.name()), fallback);
+        return catalog.localized(locale, "metadata.name", metadata.name());
     }
 
-    public static List<Line> format(Input input, boolean detailed, Translator translator) {
+    public static List<Component> format(Input input, boolean detailed, Translator translator) {
+        return format(input, detailed, translator, false, false);
+    }
+
+    public static List<Component> format(Input input, boolean detailed, Translator translator, boolean missingPreview,
+        boolean administrator) {
         Objects.requireNonNull(input, "input");
         Objects.requireNonNull(translator, "translator");
-        var lines = new ArrayList<Line>();
-        lines.add(new Line(input.name(), ChatFormatting.GOLD));
-        appendTips(lines, input.name(), input.tips());
-        appendMetadata(lines, input, translator);
-        if (input.loadError() != null) {
-            lines.add(new Line(translator.translate(KEY_PREFIX + "error",
-                    errorSummary(input.loadError())), ChatFormatting.RED));
+        var lines = new ArrayList<Component>();
+        if (!input.name().isBlank())
+            lines.add(Component.literal(input.name()).withStyle(ChatFormatting.GOLD));
+        if (!input.tips().isBlank()) {
+            for (var line : input.tips().replace("\r", "").split("\n"))
+                lines.add(Component.literal(line).withStyle(ChatFormatting.GRAY));
         }
+        if (!input.authors().isEmpty() || !input.license().isBlank())
+            lines.add(Component.literal(" "));
+        if (!input.authors().isEmpty()) {
+            var authors = input.authors().stream()
+                .map(author -> author.role() == null ? author.name() : author.role() + ": " + author.name()).toList();
+            lines.add(detail(translator, "authors", String.join("丨", authors)));
+        }
+        if (!input.license().isBlank())
+            lines.add(detail(translator, "license", input.license()));
         if (detailed) {
-            appendDetails(lines, input, translator);
+            lines.add(detail(translator, "file", input.path()));
+            lines.add(detail(translator, "hash", input.hash()));
+            var export = input.export();
+            if (export != null) {
+                if (!export.extra().isBlank())
+                    lines.add(detail(translator, "extra", export.extra()));
+                if (export.timestamp() != 0)
+                    lines.add(detail(translator, "timestamp", DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+                        .format(Instant.ofEpochSecond(export.timestamp()).atZone(ZoneId.systemDefault()))));
+            }
         }
-        appendStats(lines, input.stats(), translator);
+        if (input.loadError() != null) {
+            lines.add(translator.translate(KEY_PREFIX + "error", errorSummary(input.loadError()))
+                .withStyle(ChatFormatting.RED));
+            if (detailed)
+                lines.add(translator.translate(KEY_PREFIX + "root_cause", rootCause(input.loadError()))
+                    .withStyle(ChatFormatting.DARK_GRAY));
+        } else if (missingPreview) {
+            lines.add(translator.translate(KEY_PREFIX + "preview_absent").withStyle(ChatFormatting.GRAY));
+            if (administrator) {
+                lines.add(translator.translate(KEY_PREFIX + "preview_repair_command").withStyle(ChatFormatting.YELLOW));
+                lines.add(translator.translate(KEY_PREFIX + "preview_repair_export").withStyle(ChatFormatting.YELLOW));
+            } else {
+                lines.add(translator.translate(KEY_PREFIX + "preview_contact_admin").withStyle(ChatFormatting.YELLOW));
+            }
+        }
+        lines.add(Component.literal(" "));
+        var stats = input.stats();
+        lines.add(translator.translate(MODEL_PREFIX + "main_model_info", stats.bones(), stats.cubes(), stats.faces())
+            .withStyle(ChatFormatting.GRAY));
+        lines.add(translator.translate(MODEL_PREFIX + "texture_info", stats.textures()).withStyle(ChatFormatting.GRAY));
         return List.copyOf(lines);
     }
 
-    private static void appendTips(List<Line> lines, String name, String tips) {
-        var normalizedName = normalize(name);
-        for (var value : tips.replace("\r", "").split("\n", -1)) {
-            var line = value.trim();
-            if (!line.isEmpty() && !normalize(line).equals(normalizedName)) {
-                lines.add(new Line(line, ChatFormatting.GRAY));
-            }
-        }
-    }
-
-    private static void appendMetadata(List<Line> lines, Input input, Translator translator) {
-        var firstMetadataLine = lines.size();
-        if (!input.authors().isEmpty()) {
-            var visible = input.authors().stream().limit(MAX_AUTHORS)
-                    .map(author -> author.role().isEmpty() ? author.name()
-                            : translator.translate(KEY_PREFIX + "author_role", author.role(), author.name()))
-                    .toList();
-            var authors = String.join(", ", visible);
-            var remaining = input.authors().size() - visible.size();
-            if (remaining > 0) {
-                authors += " " + translator.translate(KEY_PREFIX + "authors_more", remaining);
-            }
-            lines.add(new Line(translator.translate(KEY_PREFIX + "authors", authors), ChatFormatting.GRAY));
-        }
-        if (!input.license().isBlank()) {
-            lines.add(new Line(translator.translate(KEY_PREFIX + "license", input.license()),
-                    ChatFormatting.GRAY));
-        }
-        if (lines.size() > firstMetadataLine) {
-            lines.add(firstMetadataLine, Line.SPACE);
-        }
-    }
-
-    private static void appendDetails(List<Line> lines, Input input, Translator translator) {
-        lines.add(Line.SPACE);
-        lines.add(detail(translator, "path", input.path()));
-        lines.add(detail(translator, "hash", input.hash()));
-        lines.add(detail(translator, "source",
-                translator.translate(KEY_PREFIX + "source." + input.source().key)));
-        if (input.loadError() != null) {
-            lines.add(detail(translator, "root_cause", rootCause(input.loadError())));
-        }
-    }
-
-    private static void appendStats(List<Line> lines, Stats stats, Translator translator) {
-        lines.add(Line.SPACE);
-        lines.add(new Line(translator.translate(KEY_PREFIX + "stats",
-                stats.bones(), stats.cubes(), stats.faces()), ChatFormatting.GOLD));
-        lines.add(new Line(translator.translate(KEY_PREFIX + "textures", stats.textures()),
-                ChatFormatting.GOLD));
-    }
-
-    private static Line detail(Translator translator, String key, Object... arguments) {
-        return new Line(translator.translate(KEY_PREFIX + key, arguments), ChatFormatting.DARK_GRAY);
-    }
-
-    private static String normalize(String value) {
-        return value.trim().replaceAll("\\s+", " ").toLowerCase(java.util.Locale.ROOT);
+    private static Component detail(Translator translator, String key, String value) {
+        return translator.translate(MODEL_PREFIX + key, Component.literal(value).withStyle(ChatFormatting.DARK_GRAY));
     }
 
     private static String errorSummary(Throwable error) {
         var visible = unwrap(error);
-        return StringUtils.firstNonBlank(visible.getMessage(), visible.getClass().getSimpleName(), "Unknown error");
+        return com.elfmcys.ysm.model.domain.PublicFailure.summary(visible);
     }
 
     private static String rootCause(Throwable error) {
@@ -157,81 +139,41 @@ public final class CatalogModelTooltipFormatter {
         while (cause.getCause() != null && cause.getCause() != cause) {
             cause = cause.getCause();
         }
-        var message = StringUtils.firstNonBlank(cause.getMessage(), "");
-        return message.isEmpty() ? cause.getClass().getSimpleName()
-                : cause.getClass().getSimpleName() + ": " + message;
+        return com.elfmcys.ysm.model.domain.PublicFailure.summary(cause);
     }
 
     private static Throwable unwrap(Throwable error) {
         while ((error instanceof CompletionException || error instanceof ExecutionException)
-                && error.getCause() != null) {
+            && error.getCause() != null) {
             error = error.getCause();
         }
         return error;
     }
 
-    private static Source source(ClientCatalogEntry entry) {
-        if (entry.local() == null) {
-            return Source.SERVER;
-        }
-        return switch (entry.local().location().rootKind()) {
-            case BUILTIN -> Source.BUILTIN;
-            case CUSTOM -> Source.CUSTOM;
-            // 旧版模型目录里的包在界面上仍按自定义模型展示
-            case LEGACY_CUSTOM -> Source.CUSTOM;
-            case AUTH -> Source.AUTH;
-        };
-    }
-
-    public record Input(String name, String tips, List<Author> authors, String license,
-                        String path, String hash, Source source, Stats stats,
-                        @Nullable Throwable loadError) {
+    public record Input(String name, String tips, List<Author> authors, String license, String path, String hash,
+        @Nullable ExportInfoProto export, Stats stats, @Nullable Throwable loadError) {
         public Input {
-            name = Objects.requireNonNull(name, "name").trim();
+            name = Objects.requireNonNull(name, "name");
             tips = Objects.requireNonNullElse(tips, "");
             authors = List.copyOf(authors);
-            license = Objects.requireNonNullElse(license, "").trim();
+            license = Objects.requireNonNullElse(license, "");
             path = Objects.requireNonNull(path, "path");
             hash = Objects.requireNonNull(hash, "hash");
-            Objects.requireNonNull(source, "source");
             Objects.requireNonNull(stats, "stats");
         }
     }
 
-    public record Author(String name, String role) {
+    public record Author(String name, @Nullable String role) {
         public Author {
-            name = Objects.requireNonNull(name, "name").trim();
-            role = Objects.requireNonNullElse(role, "").trim();
+            name = Objects.requireNonNull(name, "name");
         }
     }
 
     public record Stats(int bones, int cubes, int faces, int textures) {
     }
 
-    public record Line(String text, ChatFormatting color) {
-        static final Line SPACE = new Line(" ", ChatFormatting.GRAY);
-
-        public Line {
-            Objects.requireNonNull(text, "text");
-            Objects.requireNonNull(color, "color");
-        }
-    }
-
-    public enum Source {
-        BUILTIN("builtin"),
-        CUSTOM("custom"),
-        AUTH("auth"),
-        SERVER("server");
-
-        private final String key;
-
-        Source(String key) {
-            this.key = key;
-        }
-    }
-
     @FunctionalInterface
     public interface Translator {
-        String translate(String key, Object... arguments);
+        MutableComponent translate(String key, Object... arguments);
     }
 }

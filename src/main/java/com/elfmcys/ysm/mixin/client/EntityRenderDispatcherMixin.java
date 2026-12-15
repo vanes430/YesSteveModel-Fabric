@@ -34,21 +34,15 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(EntityRenderDispatcher.class)
 public class EntityRenderDispatcherMixin {
     /**
-     * 26.1.2 中世界渲染与 GUI 纸娃娃渲染都会经过
-     * EntityRenderDispatcher.submit -> EntityRenderer.submit，
-     * 在这里统一拦截并替换为 YSM 的原生渲染提交。
+     * 26.1.2 中世界渲染与 GUI 纸娃娃渲染都会经过 EntityRenderDispatcher.submit -> EntityRenderer.submit， 在这里统一拦截并替换为 YSM 的原生渲染提交。
      */
     @WrapWithCondition(
-            method = "submit(Lnet/minecraft/client/renderer/entity/state/EntityRenderState;Lnet/minecraft/client/renderer/state/level/CameraRenderState;DDDLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;)V",
-            at = @At(
-                    value = "INVOKE",
-                    target = "Lnet/minecraft/client/renderer/entity/EntityRenderer;" +
-                             "submit(Lnet/minecraft/client/renderer/entity/state/EntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;" +
-                             "Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V"
-            )
-    )
-    private boolean replaceRender(EntityRenderer<?, ?> renderer, EntityRenderState renderState,
-                                  PoseStack poseStack, SubmitNodeCollector collector, CameraRenderState cameraState) {
+        method = "submit(Lnet/minecraft/client/renderer/entity/state/EntityRenderState;Lnet/minecraft/client/renderer/state/level/CameraRenderState;DDDLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;)V",
+        at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/entity/EntityRenderer;"
+            + "submit(Lnet/minecraft/client/renderer/entity/state/EntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;"
+            + "Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V"))
+    private boolean replaceRender(EntityRenderer<?, ?> renderer, EntityRenderState renderState, PoseStack poseStack,
+        SubmitNodeCollector collector, CameraRenderState cameraState) {
         if (!YesSteveModel.isAvailable()) {
             return true;
         }
@@ -59,17 +53,20 @@ public class EntityRenderDispatcherMixin {
         }
         float partialTick = RenderStateEntityLink.partialTickOf(renderState);
         int packedLight = renderState.lightCoords;
-        float yaw = renderState instanceof net.minecraft.client.renderer.entity.state.LivingEntityRenderState livingState
+        float yaw =
+            renderState instanceof net.minecraft.client.renderer.entity.state.LivingEntityRenderState livingState
                 ? livingState.bodyRot
                 : renderState instanceof net.minecraft.client.renderer.entity.state.MinecartRenderState minecartState
-                ? minecartState.yRot : entity.getYRot();
+                    ? minecartState.yRot : entity.getYRot();
 
         if (entity instanceof Projectile projectile && !ClientConfig.DISABLE_PROJECTILE_MODEL.get()) {
             // 鱼漂比较特殊
             if (projectile instanceof FishingHook hook) {
-                return FishingHookRendererReplace.renderInMixin(hook, yaw, partialTick, poseStack, collector, cameraState, packedLight);
+                return FishingHookRendererReplace.renderInMixin(hook, yaw, partialTick, poseStack, collector,
+                    cameraState, packedLight);
             } else {
-                return ProjectileRendererReplace.renderInMixin(projectile, yaw, partialTick, poseStack, collector, cameraState, packedLight);
+                return ProjectileRendererReplace.renderInMixin(projectile, yaw, partialTick, poseStack, collector,
+                    cameraState, packedLight);
             }
         }
 
@@ -77,7 +74,7 @@ public class EntityRenderDispatcherMixin {
         // 而 YSM 的原生渲染用的是实体自身朝向，这里补上两者差值，
         // 否则娃娃只会侧着（跟着玩家真实朝向转）
         if (!RenderUtil.isRenderingLevel() && entity instanceof LivingEntity livingEntity
-                && renderState instanceof net.minecraft.client.renderer.entity.state.LivingEntityRenderState living) {
+            && renderState instanceof net.minecraft.client.renderer.entity.state.LivingEntityRenderState living) {
             float stateRot = living.bodyRot;
             float entityRot = net.minecraft.util.Mth.lerp(partialTick, livingEntity.yBodyRotO, livingEntity.yBodyRot);
             if (stateRot != entityRot) {
@@ -91,7 +88,8 @@ public class EntityRenderDispatcherMixin {
 
         if (!ClientConfig.DISABLE_VEHICLE_MODEL.get()) {
             RenderUtil.adjustPassengerPosition(entity, poseStack, partialTick);
-            return EntityRendererReplace.renderInMixin(entity, yaw, partialTick, poseStack, collector, cameraState, packedLight);
+            return EntityRendererReplace.renderInMixin(entity, yaw, partialTick, poseStack, collector, cameraState,
+                packedLight);
         }
 
         return true;
@@ -101,7 +99,7 @@ public class EntityRenderDispatcherMixin {
      * 原 RenderPlayerEvent.Pre 的处理逻辑
      */
     private boolean replacePlayerRender(Player playerRender, float partialTick, PoseStack poseStack,
-                                        SubmitNodeCollector collector, CameraRenderState cameraState) {
+        SubmitNodeCollector collector, CameraRenderState cameraState) {
         LocalPlayer playerSelf = Minecraft.getInstance().player;
         if (playerRender.equals(playerSelf) && ClientConfig.DISABLE_SELF_MODEL.get()) {
             return true;
@@ -113,13 +111,14 @@ public class EntityRenderDispatcherMixin {
             return true;
         }
         return EntityCapabilityHolder.get(playerRender, PlayerAnimatableCapabilityProvider.CAP).map(cap -> {
-            boolean enabled = cap.isInitializedAndEnabled();
+            boolean enabled = cap.isAssigned() && !cap.isDisabled();
             if (enabled) {
-                if (!PersonView.isFirstPersonView(cap)
-                        || FirstPersonCompat.isRenderingPlayer()
-                        || RealCameraCompat.isActive()
-                        || (ClientConfig.DISABLE_EXTERNAL_FIRST_PERSON_ANIM.get() || !PlayerAnimatorCompat.hasThirdPersonModelAnim(playerSelf))) {
-                    RegisterEntityRenderersEvent.getPlayerRenderer().submitPlayer(playerRender, partialTick, poseStack, collector, cameraState);
+                if (!PersonView.isFirstPersonView(cap, com.elfmcys.ysm.geckolib3.geo.RenderContext.levelImmutable())
+                    || FirstPersonCompat.isRenderingPlayer() || RealCameraCompat.isActive()
+                    || (ClientConfig.DISABLE_EXTERNAL_FIRST_PERSON_ANIM.get()
+                        || !PlayerAnimatorCompat.hasThirdPersonModelAnim(playerSelf))) {
+                    RegisterEntityRenderersEvent.getPlayerRenderer().submitPlayer(playerRender, partialTick, poseStack,
+                        collector, cameraState);
                     return false;
                 }
             }

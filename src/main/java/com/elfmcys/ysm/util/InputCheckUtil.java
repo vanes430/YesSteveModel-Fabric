@@ -7,8 +7,8 @@ import net.minecraft.client.Minecraft;
 import org.lwjgl.glfw.GLFW;
 
 public class InputCheckUtil {
-    private static final int MOD_MASK = GLFW.GLFW_MOD_SHIFT | GLFW.GLFW_MOD_CONTROL
-            | GLFW.GLFW_MOD_ALT | GLFW.GLFW_MOD_SUPER;
+    private static final int MOD_MASK =
+        GLFW.GLFW_MOD_SHIFT | GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_ALT | GLFW.GLFW_MOD_SUPER;
 
     /**
      * 仅匹配键位，不检查修饰键。

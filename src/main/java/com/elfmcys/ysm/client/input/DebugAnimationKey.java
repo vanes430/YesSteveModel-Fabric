@@ -1,5 +1,6 @@
 package com.elfmcys.ysm.client.input;
 
+import net.minecraft.client.input.KeyEvent;
 import com.elfmcys.ysm.YesSteveModel;
 import com.elfmcys.ysm.client.gui.overlay.DebugAnimationScreen;
 import com.elfmcys.ysm.util.InputCheckUtil;
@@ -9,8 +10,7 @@ import org.lwjgl.glfw.GLFW;
 
 public class DebugAnimationKey {
     public static final KeyMapping DEBUG_ANIMATION_KEY = new KeyMapping("key.yes_steve_model.debug_animation.desc",
-            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_B,
-            YsmKeyCategories.YSM);
+        InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_B, YsmInputDispatcher.CATEGORY);
 
     public static void register() {
         YsmInputDispatcher.registerKeyHandler(DebugAnimationKey::onKeyboardInput);

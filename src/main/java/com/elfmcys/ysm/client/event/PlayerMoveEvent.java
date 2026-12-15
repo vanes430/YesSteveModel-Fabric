@@ -1,13 +1,13 @@
 package com.elfmcys.ysm.client.event;
 
-import com.elfmcys.ysm.YesSteveModel;
-import com.elfmcys.ysm.capability.PlayerAnimatableCapabilityProvider;
 import com.elfmcys.ysm.capability.fabric.EntityCapabilityHolder;
 import com.elfmcys.ysm.client.input.YsmInputDispatcher;
-import com.elfmcys.ysm.client.input.YsmKeyEvent;
-import com.elfmcys.ysm.network.NetworkHandler;
-import com.elfmcys.ysm.network.fabric.ClientProtocolGateway;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.input.KeyEvent;
+import com.elfmcys.ysm.client.input.YsmKeyEvent;
+import com.elfmcys.ysm.YesSteveModel;
+import com.elfmcys.ysm.capability.PlayerAnimatableCapabilityProvider;
+import com.elfmcys.ysm.model.service.ClientModelActions;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.ClientInput;
 import net.minecraft.client.player.LocalPlayer;
@@ -27,7 +27,8 @@ public class PlayerMoveEvent {
         if (!YesSteveModel.isAvailable()) {
             return;
         }
-        if (event.getAction() == GLFW.GLFW_PRESS && LOCK_ROULETTE_KEY.matches(new net.minecraft.client.input.KeyEvent(event.key(), event.scanCode(), event.modifiers()))) {
+        if (event.getAction() == GLFW.GLFW_PRESS && LOCK_ROULETTE_KEY
+            .matches(new net.minecraft.client.input.KeyEvent(event.key(), event.scanCode(), event.modifiers()))) {
             LOCK_EXTRA_ANIMATION = !LOCK_EXTRA_ANIMATION;
         }
     }
@@ -45,24 +46,18 @@ public class PlayerMoveEvent {
         LocalPlayer player = Minecraft.getInstance().player;
         if (player != null && isMoveKey(player)) {
             EntityCapabilityHolder.get(player, PlayerAnimatableCapabilityProvider.CAP).ifPresent(cap -> {
+                cap.waitForAsyncUpdate();
                 if (cap.isPlayingExtraAnimation()) {
-                    cap.stopExtraAnimation();
-                    if (NetworkHandler.isRemoteChannelPresent()) {
-                        ClientProtocolGateway.stopSelfAnimation();
-                    }
+                    ClientModelActions.stopSelfAnimation(ClientModelActions.animationSource(cap));
                 }
             });
         }
     }
 
     public static boolean isMoveKey(LocalPlayer player) {
-        ClientInput input = player.input;
-        if (input == null) {
-            return false;
-        }
-        var moveVector = input.getMoveVector();
-        return hasImpulse(moveVector.x) || hasImpulse(moveVector.y)
-                || input.keyPresses.jump() || input.keyPresses.shift();
+        var input = player.input;
+        var move = player.input.getMoveVector();
+        return move.lengthSquared() > 1.0E-10F || player.input.keyPresses.jump() || player.input.keyPresses.shift();
     }
 
     private static boolean hasImpulse(float impulse) {

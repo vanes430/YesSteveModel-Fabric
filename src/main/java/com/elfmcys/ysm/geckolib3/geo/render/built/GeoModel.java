@@ -1,43 +1,36 @@
 package com.elfmcys.ysm.geckolib3.geo.render.built;
 
 import com.elfmcys.ysm.natives.render.NativeBakedModel;
-import mixel.asset.model.data.GeoModelOuterClass;
+import com.elfmcys.ysm.proto.mixel.asset.model.data.BoneProto;
+import com.elfmcys.ysm.proto.mixel.asset.model.data.GeoModelProto;
 import com.elfmcys.ysm.util.Closeable;
+import com.elfmcys.ysm.util.ResourceDiagnostics;
+import com.elfmcys.ysm.diagnostics.ResourceTrace;
+import com.elfmcys.ysm.diagnostics.TraceContext;
 import it.unimi.dsi.fastutil.objects.ReferenceArrayList;
 import it.unimi.dsi.fastutil.objects.ReferenceList;
 import it.unimi.dsi.fastutil.objects.ReferenceLists;
-
 import java.util.Objects;
 import java.util.function.IntFunction;
 
 public class GeoModel implements Closeable {
     private final String identity;
+    private final TraceContext trace;
     private final ReferenceList<GeoBone> sortedBones;
     private final GeoLocatorType locatorType;
     private final ReferenceList<ReferenceArrayList<GeoBone>> locatorMap;
-    private final NativeBakedModel bakedModel;
+    private NativeBakedModel bakedModel;
 
-    public GeoModel(String identity, GeoModelOuterClass.GeoModel model,
-                    GeoLocatorType locatorType,
-                    NativeBakedModel.ReadResult bakedModel) {
-        this(identity, boneCount(model), index -> model.getBones().get(index),
-                bakedModel.sortedBoneIndices(), locatorType,
-                bakedModel.bakedModel());
+    public GeoModel(String identity, GeoModelProto model, GeoLocatorType locatorType,
+        NativeBakedModel.ModelResult bakedModel) {
+        this(identity, boneCount(model), index -> model.bones().get(index), bakedModel.sortedBoneIndices(), locatorType,
+            bakedModel.bakedModel());
     }
 
-    public GeoModel(String identity, GeoModelOuterClass.GeoModelIndex model,
-                    GeoLocatorType locatorType,
-                    NativeBakedModel.ReadResult bakedModel) {
-        this(identity, boneCount(model), index -> model.getBones().get(index),
-                bakedModel.sortedBoneIndices(), locatorType,
-                bakedModel.bakedModel());
-    }
-
-    private GeoModel(String identity, int boneCount,
-                     IntFunction<GeoModelOuterClass.Bone> boneByIndex,
-                     short[] sortedBoneIndices, GeoLocatorType locatorType,
-                     NativeBakedModel bakedModel) {
+    private GeoModel(String identity, int boneCount, IntFunction<BoneProto> boneByIndex, short[] sortedBoneIndices,
+        GeoLocatorType locatorType, NativeBakedModel bakedModel) {
         this.identity = identity;
+        trace = ResourceTrace.current();
         Objects.requireNonNull(sortedBoneIndices, "sortedBoneIndices");
         this.locatorType = Objects.requireNonNull(locatorType, "locatorType");
         this.bakedModel = Objects.requireNonNull(bakedModel, "bakedModel");
@@ -56,27 +49,26 @@ public class GeoModel implements Closeable {
                 throw new IllegalArgumentException("Invalid sorted bone indices");
             }
             var boneData = boneByIndex.apply(originalIndex);
-            var locator = locatorType.getByBoneName(boneData.getName());
+            var locator = locatorType.getByBoneName(boneData.name());
             var bone = new GeoBone(boneData, locator);
             sortedBones.add(bone);
             if (locator != null) {
-                 locatorMap.get(locator.seq() - 1).add(bone);
+                locatorMap.get(locator.seq() - 1).add(bone);
             }
         }
         this.sortedBones = ReferenceLists.unmodifiable(sortedBones);
         this.locatorMap = ReferenceLists.unmodifiable(locatorMap);
+        ResourceDiagnostics.track(ResourceDiagnostics.Kind.GEO, this, identity + " bones=" + boneCount);
+        bakedModel.share();
+        ResourceTrace.info(trace, "geometry_register", identity, "success");
     }
 
     public String identity() {
         return identity;
     }
 
-    private static int boneCount(GeoModelOuterClass.GeoModel model) {
-        return model.hasBones() ? model.getBones().length() : 0;
-    }
-
-    private static int boneCount(GeoModelOuterClass.GeoModelIndex model) {
-        return model.hasBones() ? model.getBones().length() : 0;
+    private static int boneCount(GeoModelProto model) {
+        return model.bones().size();
     }
 
     public ReferenceList<GeoBone> sortedBones() {
@@ -92,11 +84,15 @@ public class GeoModel implements Closeable {
     }
 
     public NativeBakedModel bakedModel() {
-        return bakedModel;
+        return Objects.requireNonNull(bakedModel, "Geometry is closed");
     }
 
     @Override
     public void close() {
-        bakedModel.close();
+        if (bakedModel != null) {
+            bakedModel = null;
+            ResourceDiagnostics.untrack(ResourceDiagnostics.Kind.GEO, this);
+            ResourceTrace.info(trace, "geometry_unregister", identity, "success");
+        }
     }
 }

@@ -14,8 +14,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Fabric 侧 capability 令牌，替代 Forge 的 Capability&lt;T&gt;。
- * 实例按需懒创建并缓存在实体的 mixin 存储中（见 EntityCapabilityHolder）。
+ * Fabric 侧 capability 令牌，替代 Forge 的 Capability&lt;T&gt;。 实例按需懒创建并缓存在实体的 mixin 存储中（见 EntityCapabilityHolder）。
  * 注册了读写器的令牌会随实体 NBT 一起持久化。
  */
 public final class YsmCapability<T> {
@@ -26,7 +25,8 @@ public final class YsmCapability<T> {
     private final @Nullable NbtWriter<T> writer;
     private final @Nullable NbtReader<T> reader;
 
-    private YsmCapability(String path, Factory<T> factory, @Nullable NbtWriter<T> writer, @Nullable NbtReader<T> reader) {
+    private YsmCapability(String path, Factory<T> factory, @Nullable NbtWriter<T> writer,
+        @Nullable NbtReader<T> reader) {
         this.id = Identifier.fromNamespaceAndPath(YesSteveModel.MOD_ID, path);
         this.factory = factory;
         this.writer = writer;
@@ -37,7 +37,8 @@ public final class YsmCapability<T> {
         return new YsmCapability<>(path, factory, null, null);
     }
 
-    public static <T> YsmCapability<T> register(String path, Factory<T> factory, NbtWriter<T> writer, NbtReader<T> reader) {
+    public static <T> YsmCapability<T> register(String path, Factory<T> factory, NbtWriter<T> writer,
+        NbtReader<T> reader) {
         YsmCapability<T> capability = new YsmCapability<>(path, factory, writer, reader);
         SERIALIZABLE.add(capability);
         return capability;
@@ -66,7 +67,7 @@ public final class YsmCapability<T> {
 
     @SuppressWarnings("unchecked")
     private static <T> void saveOne(YsmCapability<T> capability, Object instance, ValueOutput output) {
-        Tag tag = capability.writer.write((T) instance);
+        Tag tag = capability.writer.write((T)instance);
         if (tag == null) {
             return;
         }
@@ -82,20 +83,21 @@ public final class YsmCapability<T> {
     }
 
     private static <T> void loadOne(YsmCapability<T> capability, Entity entity, ValueInput input) {
-        input.read(capability.saveKey(), CompoundTag.CODEC)
-                .map(wrapper -> wrapper.get("data"))
-                .ifPresent(tag -> EntityCapabilityHolder.get(entity, capability)
-                        .ifPresent(instance -> capability.reader.read(instance, tag)));
+        input.read(capability.saveKey(), CompoundTag.CODEC).map(wrapper -> wrapper.get("data"))
+            .ifPresent(tag -> EntityCapabilityHolder.get(entity, capability)
+                .ifPresent(instance -> capability.reader.read(instance, tag)));
     }
 
     @FunctionalInterface
     public interface Factory<T> {
-        @Nullable T create(Entity entity);
+        @Nullable
+        T create(Entity entity);
     }
 
     @FunctionalInterface
     public interface NbtWriter<T> {
-        @Nullable Tag write(T instance);
+        @Nullable
+        Tag write(T instance);
     }
 
     @FunctionalInterface

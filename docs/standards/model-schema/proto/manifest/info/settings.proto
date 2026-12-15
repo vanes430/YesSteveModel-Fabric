@@ -5,6 +5,7 @@ package mixel.manifest.info;
 
 import "common/string_pair.proto";
 import "common/image.proto";
+import "expression/program.proto";
 
 message Settings {
   repeated mixel.common.StringPair extra_animation = 1;
@@ -21,11 +22,17 @@ message ConfigForms {
   string type = 1;
   string title = 2;
   string description = 3;
-  string value = 4;
+  expression.program.EncodedProgram read_program = 4;
   float step = 5;
   float min = 6;
   float max = 7;
-  repeated mixel.common.StringPair labels = 8;
+  repeated ConfigLabel labels = 8;
+  expression.program.EncodedProgram write_program = 9;
+}
+
+message ConfigLabel {
+  string name = 1;
+  expression.program.EncodedProgram action_program = 2;
 }
 
 message ExtraAnimationButton {

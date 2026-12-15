@@ -1,7 +1,7 @@
 package com.elfmcys.ysm.mixin.client;
 
+import com.elfmcys.ysm.accessor.ReservedVertexRange;
 import com.elfmcys.ysm.accessor.VertexBufferAccessor;
-import com.elfmcys.ysm.buffer.NativeBuffer;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.VertexFormat;
@@ -12,8 +12,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 
 /**
- * 26.1.2 的 BufferBuilder 改为裸指针写入：ByteBufferBuilder.reserve 返回
- * 内存地址并推进 writeOffset，BufferBuilder.vertexPointer 指向当前顶点。
+ * 26.1.2 的 BufferBuilder 改为裸指针写入：ByteBufferBuilder.reserve 返回 内存地址并推进 writeOffset，BufferBuilder.vertexPointer 指向当前顶点。
  * 原生渲染路径直接向 reserve 出的区域 memcpy，再用 advance 提交顶点数。
  */
 @Mixin(BufferBuilder.class)
@@ -53,17 +52,19 @@ public abstract class BufferBuilderMixin implements VertexBufferAccessor {
 
     @Unique
     @Override
-    public NativeBuffer ysm$reserve(int vertexCount) {
-        int bytes = vertexCount * this.vertexSize;
-        long pointer = this.buffer.reserve(bytes);
+    public ReservedVertexRange ysm$reserve(int vertexCount) {
+        if (vertexCount < 0)
+            throw new IllegalArgumentException("Negative vertex count");
+        var requiredBytes = Math.multiplyExact(vertexCount, this.format.getVertexSize());
+        long pointer = this.buffer.reserve(requiredBytes);
         this.vertexPointer = pointer;
-        return NativeBuffer.borrow(MemoryUtil.memByteBuffer(pointer, bytes));
+        return new ReservedVertexRange(pointer, requiredBytes, this.buffer);
     }
 
     @Unique
     @Override
     public void ysm$advance(int vertexCount) {
         this.vertices += vertexCount;
-        this.vertexPointer += (long) vertexCount * this.vertexSize;
+        this.vertexPointer += (long)vertexCount * this.vertexSize;
     }
 }

@@ -19,6 +19,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class AbstractArrowEntityMixin implements IArrowExtraInfo {
     @Unique
     private String shootItemId = StringUtils.EMPTY;
+
     // 26.1.2: inGround 字段改为实体同步数据，原生存取走 protected isInGround()
     @Shadow
     protected abstract boolean isInGround();

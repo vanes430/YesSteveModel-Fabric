@@ -16,7 +16,8 @@ public class CustomPlayerHeadLayer extends GeoLayerRenderer<CustomPlayerEntity> 
     }
 
     @Override
-    public void render(PoseStack poseStack, SubmitNodeCollector collector, CustomPlayerEntity animatable, GeoRenderData renderData, int packedLight, int overlay) {
+    public void render(PoseStack poseStack, SubmitNodeCollector collector, CustomPlayerEntity animatable,
+        GeoRenderData renderData, int packedLight, int overlay) {
         // TODO: 头部物品骨骼定位渲染尚未在新版实现
     }
 }

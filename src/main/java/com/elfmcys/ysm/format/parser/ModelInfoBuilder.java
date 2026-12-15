@@ -6,46 +6,58 @@ import com.elfmcys.ysm.format.parser.pojo.manifest.settings.ConfigForms;
 import com.elfmcys.ysm.format.parser.pojo.manifest.settings.ExtraAnimationButton;
 import com.elfmcys.ysm.format.parser.pojo.manifest.settings.ExtraAnimationClassify;
 import com.elfmcys.ysm.format.parser.pojo.manifest.settings.ModelProperties;
-import mixel.common.ImageOuterClass;
-import mixel.common.StringPairOuterClass;
-import mixel.manifest.ManifestOuterClass;
-import mixel.manifest.info.MetadataOuterClass;
-import mixel.manifest.info.ModelSettingsOuterClass;
-import mixel.manifest.info.SettingsOuterClass;
+import com.elfmcys.ysm.expression.frontend.MolangFrontend;
+import com.elfmcys.ysm.expression.inventory.ProgramSourcePath;
+import com.elfmcys.ysm.model.domain.ModelId;
+import com.elfmcys.ysm.proto.mixel.common.ImageProto;
+import com.elfmcys.ysm.proto.mixel.common.StringPairProto;
+import com.elfmcys.ysm.proto.mixel.manifest.info.AuthorProto;
+import com.elfmcys.ysm.proto.mixel.manifest.info.ConfigFormsProto;
+import com.elfmcys.ysm.proto.mixel.manifest.info.ConfigLabelProto;
+import com.elfmcys.ysm.proto.mixel.manifest.info.ExtraAnimationButtonProto;
+import com.elfmcys.ysm.proto.mixel.manifest.info.ExtraAnimationClassifyProto;
+import com.elfmcys.ysm.proto.mixel.manifest.info.InfoProto;
+import com.elfmcys.ysm.proto.mixel.manifest.info.LicenseProto;
+import com.elfmcys.ysm.proto.mixel.manifest.info.MetadataProto;
+import com.elfmcys.ysm.proto.mixel.manifest.info.ModelSettingsProto;
+import com.elfmcys.ysm.proto.mixel.manifest.info.PropertiesProto;
+import com.elfmcys.ysm.proto.mixel.manifest.info.SettingsProto;
 import org.apache.commons.lang3.StringUtils;
 import org.jetbrains.annotations.Nullable;
-import us.hebi.quickbuf.RepeatedMessage;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 final class ModelInfoBuilder {
-    private ModelInfoBuilder() {
-    }
+    private ModelInfoBuilder() {}
 
-    static void writeInfo(@Nullable ManifestOuterClass.Manifest manifest,
-                          ModelManifest sourceManifest,
-                          String originVersion,
-                          ImageBlobReader imageReader) throws IOException {
-        var info = manifest == null ? null : manifest.getMutableInfo();
+    static @Nullable InfoProto.Builder buildInfo(boolean buildOutput, ModelManifest sourceManifest,
+        ImageBlobReader imageReader, MolangFrontend frontend, Consumer<MolangFrontend.SourceFailure> diagnostics)
+        throws IOException {
+        var info = buildOutput ? InfoProto.newBuilder() : null;
         var properties = sourceManifest.properties;
 
-        var settings = info == null ? null : info.getMutableSettings();
+        var settings = info == null ? null : SettingsProto.newBuilder();
         if (info != null) {
-            info.getMutableProperties()
-                    .setOriginVer(originVersion)
-                    .setFree(properties.free);
-
             settings.setDefaultTexture(Objects.requireNonNull(properties.defaultTexture, ""))
-                    .setPreviewAnimation(Objects.requireNonNull(properties.previewAnimation, ""))
-                    .setDisablePreviewRotation(properties.disablePreviewRotation);
-            addStringPairs(settings::getMutableExtraAnimation, properties.extraAnimation);
-            for (var button : properties.extraAnimationButtons) {
+                .setPreviewAnimation(Objects.requireNonNull(properties.previewAnimation, ""))
+                .setDisablePreviewRotation(properties.disablePreviewRotation);
+            if (properties.extraAnimation.isEmpty()) {
+                for (var index = 0; index < 8; index++) {
+                    settings
+                        .addExtraAnimation(StringPairProto.newBuilder().setKey("extra" + index).setValue("").build());
+                }
+            } else {
+                addStringPairs(settings::addExtraAnimation, properties.extraAnimation);
+            }
+            for (var buttonIndex = 0; buttonIndex < properties.extraAnimationButtons.size(); buttonIndex++) {
+                var button = properties.extraAnimationButtons.get(buttonIndex);
                 if (button != null) {
-                    settings.addExtraAnimationButtons(toProto(button));
+                    settings.addExtraAnimationButtons(
+                        toProto(button, frontend, "ysm.json/settings/button/" + buttonIndex, diagnostics));
                 }
             }
             for (var classify : properties.extraAnimationClassify) {
@@ -56,119 +68,138 @@ final class ModelInfoBuilder {
         }
 
         if (properties.guiForeground != null) {
-            imageReader.read(properties.guiForeground, "gui-foreground",
-                    RawImageCompressor.GUI_IMAGE, settings == null ? null : settings::setGuiForeground);
+            imageReader.read(properties.guiForeground, "gui-foreground", RawImageCompressor.GUI_IMAGE,
+                settings == null ? null : settings::setGuiForeground);
         }
         if (properties.guiBackground != null) {
-            imageReader.read(properties.guiBackground, "gui-background",
-                    RawImageCompressor.GUI_IMAGE, settings == null ? null : settings::setGuiBackground);
+            imageReader.read(properties.guiBackground, "gui-background", RawImageCompressor.GUI_IMAGE,
+                settings == null ? null : settings::setGuiBackground);
         }
 
         if (sourceManifest.metadata != null) {
-            writeMetadata(info == null ? null : info.getMutableMetadata(), sourceManifest.metadata, imageReader);
+            var metadata = info == null ? null : MetadataProto.newBuilder();
+            writeMetadata(metadata, sourceManifest.metadata, imageReader);
+            if (metadata != null) {
+                info.setMetadata(metadata.build());
+            }
         }
+        if (info != null) {
+            info.setSettings(Objects.requireNonNull(settings, "settings").build());
+        }
+        return info;
     }
 
-    static ModelSettingsOuterClass.ModelSettings modelSettings(ModelProperties properties) {
-        return ModelSettingsOuterClass.ModelSettings.newInstance()
-                .setHeightScale(properties.heightScale)
-                .setWidthScale(properties.widthScale)
-                .setRenderLayersFirst(properties.renderLayersFirst)
-                .setForceCulling(properties.forceCulling)
-                .setGuiNoLighting(properties.guiNoLighting)
-                .setMergeMultilineExpr(properties.mergeMultilineExpr);
+    static void setProperties(InfoProto.Builder info, ModelProperties properties, String originVer, ModelId modelHash) {
+        info.setProperties(PropertiesProto.newBuilder().setOriginVer(originVer).setFree(properties.free)
+            .setModelId(modelHash.toString()).build());
     }
 
-    private static void writeMetadata(@Nullable MetadataOuterClass.Metadata dst,
-                                      ModelMetadata src,
-                                      ImageBlobReader imageReader)
-            throws IOException {
+    static ModelSettingsProto modelSettings(ModelProperties properties) {
+        return ModelSettingsProto.newBuilder().setHeightScale(properties.heightScale)
+            .setWidthScale(properties.widthScale).setRenderLayersFirst(properties.renderLayersFirst)
+            .setForceCulling(properties.forceCulling).setGuiNoLighting(properties.guiNoLighting)
+            .setMergeMultilineExpr(properties.mergeMultilineExpr).build();
+    }
+
+    private static void writeMetadata(@Nullable MetadataProto.Builder dst, ModelMetadata src,
+        ImageBlobReader imageReader) throws IOException {
         if (dst != null) {
-            dst.setName(Objects.requireNonNull(src.name, ""))
-                    .setTips(Objects.requireNonNull(src.tips, ""));
-            dst.getMutableLicense()
-                    .setType((src.license != null && src.license.type != null) ? src.license.type : "All Rights Reserved")
-                    .setDesc((src.license != null && src.license.desc != null) ? src.license.desc : "");
+            dst.setName(Objects.requireNonNull(src.name, "")).setTips(Objects.requireNonNull(src.tips, ""));
+            dst.setLicense(LicenseProto.newBuilder()
+                .setType((src.license != null && src.license.type != null) ? src.license.type : "All Rights Reserved")
+                .setDesc((src.license != null && src.license.desc != null) ? src.license.desc : "").build());
         }
         if (src.authors != null) {
             for (var author : src.authors) {
                 if (author == null) {
                     continue;
                 }
-                var proto = dst == null ? null : MetadataOuterClass.Author.newInstance()
-                        .setName(Objects.requireNonNull(author.name, ""))
+                var proto = dst == null ? null
+                    : AuthorProto.newBuilder().setName(Objects.requireNonNull(author.name, ""))
                         .setRole(Objects.requireNonNull(author.role, ""))
                         .setComment(Objects.requireNonNull(author.comment, ""));
                 if (proto != null) {
-                    addStringPairs(proto::getMutableContacts, author.contact);
+                    addStringPairs(proto::addContacts, author.contact);
                 }
                 if (StringUtils.isNotBlank(author.avatar)) {
-                   imageReader.read(author.avatar, "avatar",
-                           RawImageCompressor.AUTHOR_AVATAR, proto == null ? null : proto::setAvatar);
+                    imageReader.read(author.avatar, "avatar", RawImageCompressor.AUTHOR_AVATAR,
+                        proto == null ? null : proto::setAvatar);
                 }
                 if (proto != null) {
-                    Objects.requireNonNull(dst, "dst").addAuthors(proto);
+                    Objects.requireNonNull(dst, "dst").addAuthors(proto.build());
                 }
             }
         }
 
         if (dst != null) {
-            addStringPairs(dst::getMutableLinks, src.link);
+            addStringPairs(dst::addLinks, src.link);
         }
     }
 
-    private static SettingsOuterClass.ExtraAnimationButton toProto(ExtraAnimationButton src) {
-        var dst = SettingsOuterClass.ExtraAnimationButton.newInstance()
-                .setId(Objects.requireNonNull(src.id, ""))
-                .setName(Objects.requireNonNull(src.name, ""))
-                .setSound(Objects.requireNonNull(src.sound, ""));
+    private static ExtraAnimationButtonProto toProto(ExtraAnimationButton src, MolangFrontend frontend, String location,
+        Consumer<MolangFrontend.SourceFailure> diagnostics) {
+        var buttonId = Objects.requireNonNull(src.id, "");
+        var dst = ExtraAnimationButtonProto.newBuilder().setId(buttonId).setName(Objects.requireNonNull(src.name, ""))
+            .setSound(Objects.requireNonNull(src.sound, ""));
         if (src.configForms != null) {
-            for (var form : src.configForms) {
+            for (var index = 0; index < src.configForms.size(); index++) {
+                var form = src.configForms.get(index);
                 if (form != null) {
-                    dst.addConfigForms(toProto(form));
+                    dst.addConfigForms(toProto(form, frontend,
+                        location + '/' + ProgramSourcePath.configForm(buttonId, index), diagnostics));
                 }
             }
         }
-        return dst;
+        return dst.build();
     }
 
-    private static SettingsOuterClass.ConfigForms toProto(ConfigForms src) {
-        var dst = SettingsOuterClass.ConfigForms.newInstance()
-                .setType(Objects.requireNonNullElse(src.type, ""))
-                .setTitle(Objects.requireNonNullElse(src.title, ""))
-                .setDescription(Objects.requireNonNullElse(src.description, ""))
-                .setValue(Objects.requireNonNullElse(src.value, ""))
-                .setStep((float) src.step)
-                .setMin((float) src.min)
-                .setMax((float) src.max);
-        addStringPairs(dst::getMutableLabels, src.labels);
-        return dst;
+    private static ConfigFormsProto toProto(ConfigForms src, MolangFrontend frontend, String location,
+        Consumer<MolangFrontend.SourceFailure> diagnostics) {
+        var source = Objects.requireNonNullElse(src.value, "");
+        var actionOnlyRadio =
+            source.isBlank() && "radio".equals(src.type) && src.labels != null && !src.labels.isEmpty();
+        if (source.isBlank() && !actionOnlyRadio) {
+            throw new IllegalArgumentException("Config expression is empty at " + location);
+        }
+        var dst = ConfigFormsProto.newBuilder().setType(Objects.requireNonNullElse(src.type, ""))
+            .setTitle(Objects.requireNonNullElse(src.title, ""))
+            .setDescription(Objects.requireNonNullElse(src.description, ""))
+            .setReadProgram(FrontendPrograms.compile(frontend, actionOnlyRadio ? "0" : source,
+                MolangFrontend.SourceMode.EXPRESSION, location + "/read", diagnostics))
+            .setWriteProgram(FrontendPrograms.compile(frontend, actionOnlyRadio ? "return;" : source + "=t.value",
+                MolangFrontend.SourceMode.CONFIG_WRITE, location + "/write", diagnostics))
+            .setStep((float)src.step).setMin((float)src.min).setMax((float)src.max);
+        if (src.labels != null) {
+            var index = 0;
+            for (var entry : src.labels.entrySet()) {
+                dst.addLabels(ConfigLabelProto.newBuilder().setName(entry.getKey())
+                    .setActionProgram(
+                        FrontendPrograms.compile(frontend, entry.getValue(), MolangFrontend.SourceMode.INSTRUCTION,
+                            ProgramSourcePath.configLabel(location, entry.getKey(), index++), diagnostics))
+                    .build());
+            }
+        }
+        return dst.build();
     }
 
-    private static SettingsOuterClass.ExtraAnimationClassify toProto(ExtraAnimationClassify src) {
-        var dst = SettingsOuterClass.ExtraAnimationClassify.newInstance()
-                .setId(src.id);
-        addStringPairs(dst::getMutableExtraAnimation, src.extraAnimation);
-        return dst;
+    private static ExtraAnimationClassifyProto toProto(ExtraAnimationClassify src) {
+        var dst = ExtraAnimationClassifyProto.newBuilder().setId(src.id);
+        addStringPairs(dst::addExtraAnimation, src.extraAnimation);
+        return dst.build();
     }
 
-    private static void addStringPairs(
-            Supplier<RepeatedMessage<StringPairOuterClass.StringPair>> mutableList,
-            @Nullable Map<String, String> values) {
+    private static void addStringPairs(Consumer<StringPairProto> adder, @Nullable Map<String, String> values) {
         if (values == null || values.isEmpty()) {
             return;
         }
-        var list = mutableList.get();
         for (var entry : values.entrySet()) {
-            list.add(StringPairOuterClass.StringPair.newInstance()
-                    .setKey(entry.getKey())
-                    .setValue(entry.getValue()));
+            adder.accept(StringPairProto.newBuilder().setKey(entry.getKey()).setValue(entry.getValue()).build());
         }
     }
 
     @FunctionalInterface
     interface ImageBlobReader {
         void read(String path, String hashType, RawImageCompressor.Policy policy,
-                  @Nullable Consumer<ImageOuterClass.Image> consumer) throws IOException;
+            @Nullable Consumer<ImageProto> consumer) throws IOException;
     }
 }

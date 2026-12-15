@@ -10,10 +10,10 @@ import com.elfmcys.ysm.event.bus.YsmEvent;
 import org.apache.commons.lang3.tuple.ImmutablePair;
 
 public class RegisterRenderStateModifierEvent extends YsmEvent {
-    private final ReferenceArrayList<ImmutablePair<TargetKind, RenderStateModifier<?, ?>>> modifiers = new ReferenceArrayList<>();
+    private final ReferenceArrayList<ImmutablePair<TargetKind, RenderStateModifier<?, ?>>> modifiers =
+        new ReferenceArrayList<>();
 
-    public RegisterRenderStateModifierEvent() {
-    }
+    public RegisterRenderStateModifierEvent() {}
 
     public <E, R extends GeoRenderData> void addModifier(TargetKind kind, RenderStateModifier<E, R> modifier) {
         modifiers.add(ImmutablePair.of(kind, modifier));

@@ -1,5 +1,7 @@
 package com.elfmcys.ysm.client.input;
 
+import net.minecraft.client.input.KeyEvent;
+
 /**
  * Fabric 没有 Forge 的 InputEvent.Key，这里用等价的轻量记录承载原始按键事件。
  */

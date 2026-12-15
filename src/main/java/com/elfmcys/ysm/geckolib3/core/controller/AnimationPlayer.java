@@ -1,10 +1,11 @@
 /*
- * Copyright (c) 2020.
- * Author: Bernie G. (Gecko)
+ * Copyright (c) 2020. Author: Bernie G. (Gecko)
  */
 
 package com.elfmcys.ysm.geckolib3.core.controller;
 
+import com.elfmcys.ysm.client.ClientTrace;
+import com.elfmcys.ysm.client.animation.AnimationExecutionTrace.Event;
 import com.elfmcys.ysm.geckolib3.core.AnimationState;
 import com.elfmcys.ysm.geckolib3.core.builder.Animation;
 import com.elfmcys.ysm.geckolib3.core.builder.LoopType;
@@ -17,13 +18,12 @@ import com.elfmcys.ysm.geckolib3.core.keyframe.bone.BoneKeyFrame;
 import com.elfmcys.ysm.geckolib3.core.keyframe.bone.TransitionKeyFrame;
 import com.elfmcys.ysm.geckolib3.core.keyframe.point.*;
 import com.elfmcys.ysm.geckolib3.core.manager.AnimationData;
-import com.elfmcys.ysm.geckolib3.core.molang.context.AnimationContext;
-import com.elfmcys.ysm.geckolib3.core.molang.context.MolangContext;
+import com.elfmcys.ysm.expression.host.AnimationExecutionState;
+import com.elfmcys.ysm.expression.aot.EntityExpressionRuntime;
 import com.elfmcys.ysm.geckolib3.core.snapshot.BoneSnapshot;
 import com.elfmcys.ysm.geckolib3.core.snapshot.BoneTopLevelSnapshot;
-import com.elfmcys.ysm.geckolib3.model.AnimatableEntity;
-import com.elfmcys.ysm.geckolib3.util.OrderedSegmentSearcher;
-import com.elfmcys.ysm.molang.runtime.ExpressionEvaluator;
+import com.elfmcys.ysm.client.entity.AnimatableEntity;
+import com.elfmcys.ysm.geckolib3.util.SegmentCursor;
 import com.mojang.datafixers.util.Pair;
 import it.unimi.dsi.fastutil.ints.Int2ReferenceOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ReferenceArrayList;
@@ -32,6 +32,21 @@ import org.joml.Vector3f;
 
 import java.util.*;
 
+/**
+ * Owns one playback timeline, its keyframe cursors, and its mutable pose queues.
+ *
+ * <p>
+ * Execution: confined to the owning entity's serial execution window. A shared resolution cache does not grant
+ * permission to share this player's timeline or queues.
+ *
+ * <p>
+ * Ownership: animation definitions are borrowed from the resource window. Queue getters expose live mutable state for
+ * immediate pose consumption.
+ *
+ * <p>
+ * Seam: implements [playback state](docs/architecture/animation/controllers-and-playback.md#播放状态) and depends on
+ * [resolution and playback lifetimes](docs/architecture/animation/controllers-and-playback.md#解析缓存与播放寿命).
+ */
 public class AnimationPlayer {
     /**
      * 模型所有骨骼
@@ -44,11 +59,12 @@ public class AnimationPlayer {
     /**
      * 与动画播放相关的 molang 上下文
      */
-    private final AnimationContext animationContext = new AnimationContext();
+    private final AnimationExecutionState animationContext = new AnimationExecutionState();
     /**
      * 实体对象
      */
     private final AnimatableEntity<?> animatableEntity;
+    private final ControllerAnimationCache animationCache;
     /**
      * 是否对缩放帧禁用起始过渡
      */
@@ -66,6 +82,8 @@ public class AnimationPlayer {
     private float endingTransitionSrcTick;
 
     private Pair<@Nullable LoopType, String> lastSetAnim = null;
+    private boolean stableRequest;
+    private Animation lastResolvedAnimation;
     private Pair<LoopType, Animation> nextAnim = null;
 
     private Animation currentAnim;
@@ -77,22 +95,25 @@ public class AnimationPlayer {
     /**
      * 实例化动画播放器，每个播放器同一时间只能播放一个动画
      *
-     * @param animatableEntity      实体
+     * @param animatableEntity 实体
      * @param transitionLengthTicks 动画过渡时间（tick）
      */
-    public AnimationPlayer(AnimatableEntity<?> animatableEntity, float transitionLengthTicks) {
-        this(animatableEntity, transitionLengthTicks, false);
+    AnimationPlayer(AnimatableEntity<?> animatableEntity, float transitionLengthTicks,
+        ControllerAnimationCache animationCache) {
+        this(animatableEntity, transitionLengthTicks, false, animationCache);
     }
 
     /**
      * 实例化动画播放器，每个播放器同一时间只能播放一个动画
      *
-     * @param animatableEntity      实体
+     * @param animatableEntity 实体
      * @param transitionLengthTicks 动画过渡时间（tick）
      * @param disableBeginningTransitionScale 是否对缩放帧禁用起始过渡
      */
-    public AnimationPlayer(AnimatableEntity<?> animatableEntity, float transitionLengthTicks, boolean disableBeginningTransitionScale) {
+    AnimationPlayer(AnimatableEntity<?> animatableEntity, float transitionLengthTicks,
+        boolean disableBeginningTransitionScale, ControllerAnimationCache animationCache) {
         this.animatableEntity = animatableEntity;
+        this.animationCache = animationCache;
         this.beginningTransition = new LinearBlendTransition(transitionLengthTicks);
         this.disableBeginningTransitionScale = disableBeginningTransitionScale;
         this.animTickOffset = 0.0f;
@@ -113,13 +134,15 @@ public class AnimationPlayer {
     }
 
     /**
-     * 此方法设置当前动画，
+     * Selects a playback request without restarting an unchanged stable request.
+     *
      * <p>
-     * 你可以每帧运行此方法，如果每次都传入相同的动画，它将不会重新启动，
-     * <p>
-     * 如果需要重新启动，在该调用之前额外调用 indicateReload 即可。
-     * <p>
-     * 此外，它还可以在动画状态之间平滑过渡。
+     * Ensures: an unstable request is resolved again. The same resolved animation preserves its timeline; a different
+     * result resets the old playback before scheduling the new animation. A stable absence remains idle until source
+     * invalidation or an explicit reload.
+     *
+     * @param animationName the requested name, or null to reset playback
+     * @param loopTypeOverride the loop override, or null to use the animation's declared loop type
      */
     public void setAnimation(@Nullable String animationName, @Nullable LoopType loopTypeOverride) {
         if (animationName == null) {
@@ -127,14 +150,21 @@ public class AnimationPlayer {
             return;
         }
 
-        if (lastSetAnim != null && lastSetAnim.getSecond().equals(animationName) && lastSetAnim.getFirst() == loopTypeOverride) {
+        var sameRequest = lastSetAnim != null && lastSetAnim.getSecond().equals(animationName)
+            && lastSetAnim.getFirst() == loopTypeOverride;
+        if (sameRequest && stableRequest) {
             return;
         }
 
-        resetToIdle();
+        var resolution = animationCache.resolve(animationName);
+        var animation = resolution.animation();
         this.lastSetAnim = new Pair<>(loopTypeOverride, animationName);
-
-        var animation = animatableEntity.getAnimation(animationName);
+        this.stableRequest = resolution.cacheable();
+        if (sameRequest && animation != null && animation == lastResolvedAnimation)
+            return;
+        this.lastResolvedAnimation = animation;
+        this.nextAnim = null;
+        resetToIdle("replaced");
         if (animation == null) {
             return;
         }
@@ -143,117 +173,128 @@ public class AnimationPlayer {
     }
 
     /**
-     * 此方法每帧调用一次，以便填充动画点队列并处理动画状态逻辑。
+     * Advances the timeline and fills pose queues inside the caller's open evaluation.
      *
-     * @param renderTicks 当前 tick + 插值 tick
+     * <p>
+     * Requires: the borrowed evaluation belongs to this player's current owner and installation. The caller consumes
+     * the queues before another update, reset, or model replacement.
+     *
+     * <p>
+     * Execution: installs the animation context only for this call and clears that context on every exit. Keyframe
+     * cursors advance with the timeline so reopening the action window cannot replay muted frames.
+     *
+     * @param renderTicks the owner's animation time in ticks, including the interpolation fraction
+     * @param evaluation the current owner evaluation, borrowed for this call
+     * @param allowEmitting whether to emit sound keyframes and preserve the evaluation's instruction ACTION permission
      */
-    public void process(final float renderTicks, ExpressionEvaluator<MolangContext<?>> evaluator, boolean allowEmitting) {
-        evaluator.entity().setAnimationContext(animationContext);
-        var animTicks = getAnimTicks(renderTicks);
+    public void process(final float renderTicks, EntityExpressionRuntime.Evaluation evaluation, boolean allowEmitting) {
+        retryAnimation();
+        evaluation.setAnimationContext(animationContext);
+        try {
+            var animTicks = getAnimTicks(renderTicks);
 
-        // 尾过渡结束后回到待机状态
-        if (this.state == AnimationState.ENDING_TRANSITION && animTicks >= endingTransitionLength) {
-            resetToIdle();
-        }
-
-        /*  PLAY_ONCE 结束后转入尾过渡状态
-         *  为了最后一个指令帧得以执行，以及基岩版控制器下一个状态的过渡动画能够正确衔接，需要延迟一帧停止动画，
-         *  所以这块判断要放在上一块的后面
-         */
-        if (this.state == AnimationState.RUNNING && currentLoopType == LoopType.PLAY_ONCE && animTicks >= currentAnim.animationLength) {
-            resetEventKeyframes(evaluator, allowEmitting);
-            setupEndingTransition(renderTicks);
-            animationContext.reset(evaluator);
-            animTicks = getAnimTicks(renderTicks);
-        }
-
-        if (this.state == AnimationState.IDLE) {
-            // 没有动画正在播放时，尝试切换下一个动画
-            animationContext.reset(evaluator);
-            if (!loadNextAnim()) {
-                return;
+            // 尾过渡结束后回到待机状态
+            if (this.state == AnimationState.ENDING_TRANSITION && animTicks >= endingTransitionLength) {
+                resetToIdle("transition-ended");
             }
 
-            this.animTickOffset = renderTicks;
-            animTicks = 0;
-
-            if (this.beginningTransition.length() > 0) {
-                this.state = AnimationState.BEGINNING_TRANSITION;
-            } else {
-                // 如果过渡长度为 0，直接开始播放
-                this.state = AnimationState.RUNNING;
+            /*  PLAY_ONCE 结束后转入尾过渡状态
+             *  为了最后一个指令帧得以执行，以及基岩版控制器下一个状态的过渡动画能够正确衔接，需要延迟一帧停止动画，
+             *  所以这块判断要放在上一块的后面
+             */
+            if (this.state == AnimationState.RUNNING && currentLoopType == LoopType.PLAY_ONCE
+                && animTicks >= currentAnim.animationLength) {
+                resetEventKeyframes(evaluation, allowEmitting);
+                setupEndingTransition(renderTicks, Event.COMPLETE, "play-once");
+                animTicks = getAnimTicks(renderTicks);
             }
-        }
 
-        resetBoneAnimationQueues();
+            if (this.state == AnimationState.IDLE) {
+                // 没有动画正在播放时，尝试切换下一个动画
+                if (!loadNextAnim(evaluation)) {
+                    return;
+                }
 
-        if (this.state == AnimationState.BEGINNING_TRANSITION) {
-            if (animTicks < this.beginningTransition.length()) {
-                // 更新起始过渡动画
-                animationContext.setAnimTime(0);
-                runBeginningTransition(evaluator, animTicks);
-                return;
-            } else {
-                // 如果当前时间超过了过渡时长，则正式开始播放
-                animTicks = animTicks - this.beginningTransition.length();
-                this.animTickOffset = renderTicks - animTicks;
-                this.state = AnimationState.RUNNING;
-            }
-        }
+                this.animTickOffset = renderTicks;
+                animTicks = 0;
 
-        // 播放中
-        if (this.state == AnimationState.RUNNING) {
-            if (animTicks > this.currentAnim.animationLength) {
-                this.currentAnimFinished = true;
-
-                if (currentLoopType == LoopType.LOOP) {
-                    // 对于循环动画，本轮播放结束后重置 tick offset，开始下一轮循环
-                    animationContext.reset(evaluator);
-                    if (currentAnim.animationLength > 0) {
-                        animTicks = animTicks % currentAnim.animationLength;
-                    } else {
-                        animTicks = 0;
-                    }
-                    resetEventKeyframes(evaluator, allowEmitting);
-                    animTickOffset = renderTicks - animTicks;
-                } else if (currentLoopType == LoopType.HOLD_ON_LAST_FRAME) {
-                    // 对于停在最后一帧的动画，播放完成后 anim ticks 锁定在最后一帧的时间
-                    animTicks = currentAnim.animationLength;
+                if (this.beginningTransition.length() > 0) {
+                    this.state = AnimationState.BEGINNING_TRANSITION;
                 } else {
-                    // PLAY_ONCE 类型在上面就已经处理过了
+                    // 如果过渡长度为 0，直接开始播放
+                    this.state = AnimationState.RUNNING;
+                }
+                tracePlayback(Event.PLAY, currentAnim.name, state.name());
+            }
+
+            resetBoneAnimationQueues();
+
+            if (this.state == AnimationState.BEGINNING_TRANSITION) {
+                if (animTicks < this.beginningTransition.length()) {
+                    // 更新起始过渡动画
+                    animationContext.setAnimTime(0);
+                    runBeginningTransition(evaluation, animTicks);
+                    return;
+                } else {
+                    // 如果当前时间超过了过渡时长，则正式开始播放
+                    animTicks = animTicks - this.beginningTransition.length();
+                    this.animTickOffset = renderTicks - animTicks;
+                    this.state = AnimationState.RUNNING;
                 }
             }
 
-            animationContext.setAnimTime(animTicks / 20f);
-            // 更新事件关键帧（指令、音效、粒子等）
-            executeEventKeyframes(evaluator, animTicks, allowEmitting);
-            // 更新动画
-            runAnimation(evaluator, animTicks);
-            return;
-        }
+            // 播放中
+            if (this.state == AnimationState.RUNNING) {
+                if (animTicks > this.currentAnim.animationLength) {
+                    this.currentAnimFinished = true;
 
-        if (this.state == AnimationState.ENDING_TRANSITION) {
-            if (animTicks > endingTransitionLength) {
-                animTicks = endingTransitionLength;
+                    if (currentLoopType == LoopType.LOOP) {
+                        // 对于循环动画，本轮播放结束后重置 tick offset，开始下一轮循环
+                        if (currentAnim.animationLength > 0) {
+                            animTicks = animTicks % currentAnim.animationLength;
+                        } else {
+                            animTicks = 0;
+                        }
+                        resetEventKeyframes(evaluation, allowEmitting);
+                        animTickOffset = renderTicks - animTicks;
+                    } else if (currentLoopType == LoopType.HOLD_ON_LAST_FRAME) {
+                        // 对于停在最后一帧的动画，播放完成后 anim ticks 锁定在最后一帧的时间
+                        animTicks = currentAnim.animationLength;
+                    } else {
+                        // PLAY_ONCE 类型在上面就已经处理过了
+                    }
+                }
+
+                animationContext.setAnimTime(animTicks / 20f);
+                // 更新事件关键帧（指令、音效、粒子等）
+                executeEventKeyframes(evaluation, animTicks, allowEmitting);
+                // 更新动画
+                runAnimation(evaluation, animTicks);
+                return;
             }
 
-            animationContext.setAnimTime(endingTransitionSrcTick / 20f);
-            // 更新结尾过渡动画
-            runEndingTransition(evaluator, animTicks);
+            if (this.state == AnimationState.ENDING_TRANSITION) {
+                if (animTicks > endingTransitionLength) {
+                    animTicks = endingTransitionLength;
+                }
+
+                animationContext.setAnimTime(endingTransitionSrcTick / 20f);
+                // 更新结尾过渡动画
+                runEndingTransition(evaluation, animTicks);
+            }
+        } finally {
+            evaluation.endAnimationContext();
         }
     }
 
-    public AnimationContext getAnimationContext() {
+    public AnimationExecutionState getAnimationContext() {
         return this.animationContext;
     }
 
-    /**
-     * 执行剩余的事件关键帧，并重置到初始状态
-     */
-    private void resetEventKeyframes(ExpressionEvaluator<MolangContext<?>> evaluator, boolean allowEmitting) {
+    private void resetEventKeyframes(EntityExpressionRuntime.Evaluation evaluation, boolean allowEmitting) {
         animationContext.setAnimTime(currentAnim.animationLength / 20f);
         if (this.instructionKeyFrameExecutor != null) {
-            this.instructionKeyFrameExecutor.executeRemaining(evaluator, allowEmitting);
+            this.instructionKeyFrameExecutor.executeRemaining(evaluation, allowEmitting);
             this.instructionKeyFrameExecutor.reset();
         }
         if (this.soundKeyFrameExecutor != null) {
@@ -261,29 +302,20 @@ public class AnimationPlayer {
         }
     }
 
-    public void finalizeAnimationContext(ExpressionEvaluator<MolangContext<?>> evaluator) {
-        evaluator.entity().setAnimationContext(animationContext);
-        animationContext.reset(evaluator);
-        evaluator.entity().setAnimationContext(null);
-    }
-
-    /**
-     * 执行时间关键帧指指定时间点
-     */
-    private void executeEventKeyframes(ExpressionEvaluator<MolangContext<?>> evaluator, float animTicks, boolean allowEmitting) {
+    private void executeEventKeyframes(EntityExpressionRuntime.Evaluation evaluation, float animTicks,
+        boolean allowEmitting) {
         if (soundKeyFrameExecutor != null) {
             soundKeyFrameExecutor.executeTo(animatableEntity, animTicks, allowEmitting);
         }
         if (instructionKeyFrameExecutor != null) {
-            instructionKeyFrameExecutor.executeTo(evaluator, animTicks, allowEmitting);
+            instructionKeyFrameExecutor.executeTo(evaluation, animTicks, allowEmitting);
         }
     }
 
     /**
-     * 保存当前姿态作为起始点，准备开始尾过渡；
-     * 必须在 resetBoneAnimationQueues 之前调用
+     * 保存当前姿态作为起始点，准备开始尾过渡； 必须在 resetBoneAnimationQueues 之前调用
      */
-    private void setupEndingTransition(float renderTicks) {
+    private void setupEndingTransition(float renderTicks, Event outcome, String reason) {
         if (state == AnimationState.RUNNING || state == AnimationState.BEGINNING_TRANSITION) {
             var animTick = getAnimTicks(renderTicks);
             for (var queue : activeBoneAnimQueues) {
@@ -311,11 +343,17 @@ public class AnimationPlayer {
             }
             this.currentAnimFinished = true;
             this.state = AnimationState.ENDING_TRANSITION;
+            tracePlayback(outcome, currentAnim.name, reason);
         }
     }
 
-    private void runBeginningTransition(ExpressionEvaluator<MolangContext<?>> evaluator, float transitionTicks) {
-        var blendWeight = currentAnim.blendWeight != null ? currentAnim.blendWeight.evalAsFloat(evaluator) : 1;
+    private void tracePlayback(Event event, String name, String detail) {
+        if (ClientTrace.mayTraceAnimation(animatableEntity.traceSubject()))
+            event.record(animatableEntity.animationTraceContext(), name, detail);
+    }
+
+    private void runBeginningTransition(EntityExpressionRuntime.Evaluation evaluation, float transitionTicks) {
+        var blendWeight = currentAnim.blendWeight != null ? evaluation.evaluate(currentAnim.blendWeight) : 1;
         var percentProgress = this.beginningTransition.get(transitionTicks);
 
         for (BoneAnimationQueue boneAnimationQueue : activeBoneAnimQueues) {
@@ -324,26 +362,28 @@ public class AnimationPlayer {
 
             // 添加即将出现的动画的初始位置，以便模型转换到新动画的初始状态
             if (boneAnimationQueue.rotationKeyFrames != null) {
-                boneAnimationQueue.rotation = getBeginningTransitionPointAtTick(boneAnimationQueue.rotationKeyFrames, transitionTicks, percentProgress,
-                        transitionOffset.rotation);
+                boneAnimationQueue.rotation = getBeginningTransitionPointAtTick(boneAnimationQueue.rotationKeyFrames,
+                    transitionTicks, percentProgress, transitionOffset.rotation);
             }
 
             if (boneAnimationQueue.positionKeyFrames != null) {
-                boneAnimationQueue.position = getBeginningTransitionPointAtTick(boneAnimationQueue.positionKeyFrames, transitionTicks, percentProgress,
-                        transitionOffset.position);
+                boneAnimationQueue.position = getBeginningTransitionPointAtTick(boneAnimationQueue.positionKeyFrames,
+                    transitionTicks, percentProgress, transitionOffset.position);
             }
 
             if (boneAnimationQueue.scaleKeyFrames != null) {
                 boneAnimationQueue.scale = disableBeginningTransitionScale
-                        ? getBeginningTransitionPointAtTick(boneAnimationQueue.scaleKeyFrames, this.beginningTransition.length(), 1.0f, transitionOffset.scale)
-                        : getBeginningTransitionPointAtTick(boneAnimationQueue.scaleKeyFrames, transitionTicks, percentProgress, transitionOffset.scale);
+                    ? getBeginningTransitionPointAtTick(boneAnimationQueue.scaleKeyFrames,
+                        this.beginningTransition.length(), 1.0f, transitionOffset.scale)
+                    : getBeginningTransitionPointAtTick(boneAnimationQueue.scaleKeyFrames, transitionTicks,
+                        percentProgress, transitionOffset.scale);
             }
         }
     }
 
-    private void runAnimation(ExpressionEvaluator<MolangContext<?>> evaluator, float animTicks) {
+    private void runAnimation(EntityExpressionRuntime.Evaluation evaluation, float animTicks) {
         // 循环遍历当前动画中的每个骨骼动画并处理值
-        var blendWeight = currentAnim.blendWeight != null ? currentAnim.blendWeight.evalAsFloat(evaluator) : 1;
+        var blendWeight = currentAnim.blendWeight != null ? evaluation.evaluate(currentAnim.blendWeight) : 1;
         for (BoneAnimationQueue boneAnimationQueue : activeBoneAnimQueues) {
             boneAnimationQueue.setBlendWeight(blendWeight);
 
@@ -361,22 +401,25 @@ public class AnimationPlayer {
         }
     }
 
-    private void runEndingTransition(ExpressionEvaluator<MolangContext<?>> evaluator, float transitionTicks) {
-        var blendWeight = currentAnim.blendWeight != null ? currentAnim.blendWeight.evalAsFloat(evaluator) : 1;
+    private void runEndingTransition(EntityExpressionRuntime.Evaluation evaluation, float transitionTicks) {
+        var blendWeight = currentAnim.blendWeight != null ? evaluation.evaluate(currentAnim.blendWeight) : 1;
 
         for (BoneAnimationQueue boneAnimationQueue : activeBoneAnimQueues) {
             boneAnimationQueue.setBlendWeight(blendWeight);
 
             if (boneAnimationQueue.rotationOffset != null) {
-                boneAnimationQueue.rotation = getEndingTransitionPointAtTick(transitionTicks, boneAnimationQueue.rotationOffset, boneAnimationQueue.disableEndingTransition);
+                boneAnimationQueue.rotation = getEndingTransitionPointAtTick(transitionTicks,
+                    boneAnimationQueue.rotationOffset, boneAnimationQueue.disableEndingTransition);
             }
 
             if (boneAnimationQueue.positionOffset != null) {
-                boneAnimationQueue.position = getEndingTransitionPointAtTick(transitionTicks, boneAnimationQueue.positionOffset, boneAnimationQueue.disableEndingTransition);
+                boneAnimationQueue.position = getEndingTransitionPointAtTick(transitionTicks,
+                    boneAnimationQueue.positionOffset, boneAnimationQueue.disableEndingTransition);
             }
 
             if (boneAnimationQueue.scaleOffset != null) {
-                boneAnimationQueue.scale = getEndingTransitionPointAtTick(transitionTicks, boneAnimationQueue.scaleOffset, boneAnimationQueue.disableEndingTransition);
+                boneAnimationQueue.scale = getEndingTransitionPointAtTick(transitionTicks,
+                    boneAnimationQueue.scaleOffset, boneAnimationQueue.disableEndingTransition);
             }
         }
     }
@@ -392,31 +435,33 @@ public class AnimationPlayer {
     /**
      * 返回当前关键帧进度点
      */
-    private KeyFramePoint getKeyFramePointAtTick(OrderedSegmentSearcher<BoneKeyFrame> frames, float tick) {
+    private KeyFramePoint getKeyFramePointAtTick(SegmentCursor<BoneKeyFrame> frames, float tick) {
         var frame = frames.search(tick);
-        return new KeyFramePoint(tick - frame.getStartTick(), frame, animationContext);
+        return new KeyFramePoint(tick - frame.getStartTick(), frame);
     }
 
     /**
-     * 返回起始过渡点；
-     * 由于自定义过渡曲线的原因， 过渡进度需要单独传，而不能用 tick / length
+     * 返回起始过渡点； 由于自定义过渡曲线的原因， 过渡进度需要单独传，而不能用 tick / length
      */
-    private BeginningTransitionPoint getBeginningTransitionPointAtTick(OrderedSegmentSearcher<BoneKeyFrame> frames, float tick, float transitionPercentProgress, Vector3f offsetPoint) {
+    private BeginningTransitionPoint getBeginningTransitionPointAtTick(SegmentCursor<BoneKeyFrame> frames, float tick,
+        float transitionPercentProgress, Vector3f offsetPoint) {
         var dstFrame = frames.search(0);
-        return new BeginningTransitionPoint(tick, transitionPercentProgress, this.beginningTransition.length(), offsetPoint, (TransitionKeyFrame) dstFrame, animationContext);
+        return new BeginningTransitionPoint(tick, transitionPercentProgress, this.beginningTransition.length(),
+            offsetPoint, (TransitionKeyFrame)dstFrame);
     }
 
     /**
      * 返回结尾过渡点
      */
-    private EndingTransitionPoint getEndingTransitionPointAtTick(float tick, Vector3f offsetPoint, boolean disableEndingTransition) {
-        return new EndingTransitionPoint(tick, disableEndingTransition ? 0f : endingTransitionLength, offsetPoint, animationContext);
+    private EndingTransitionPoint getEndingTransitionPointAtTick(float tick, Vector3f offsetPoint,
+        boolean disableEndingTransition) {
+        return new EndingTransitionPoint(tick, disableEndingTransition ? 0f : endingTransitionLength, offsetPoint);
     }
 
     /**
      * 尝试加载下个动画
      */
-    private boolean loadNextAnim() {
+    private boolean loadNextAnim(EntityExpressionRuntime.Evaluation evaluation) {
         var next = this.nextAnim;
         if (next == null) {
             return false;
@@ -432,7 +477,7 @@ public class AnimationPlayer {
             if (queue == null) {
                 continue;
             }
-            queue.setActive(animation, !animation.scaleKeyFrames.isEmpty());
+            queue.setActive(animation, evaluation);
             activeBoneAnimQueues.add(queue);
         }
         instructionKeyFrameExecutor = new InstructionKeyFrameExecutor(currentAnim.customInstructionKeyframes);
@@ -444,8 +489,10 @@ public class AnimationPlayer {
     /**
      * 停止播放动画并进入 IDLE 状态，注意下次 setAnimation 不可播放相同的动画。
      */
-    private void resetToIdle() {
+    private void resetToIdle(String reason) {
         if (this.state != AnimationState.IDLE) {
+            var previousState = this.state;
+            var previousAnimation = this.currentAnim;
             this.state = AnimationState.IDLE;
             if (soundKeyFrameExecutor != null) {
                 soundKeyFrameExecutor.reset();
@@ -460,6 +507,8 @@ public class AnimationPlayer {
 
             this.currentAnim = null;
             this.currentAnimFinished = true;
+            if (previousState != AnimationState.ENDING_TRANSITION && previousAnimation != null)
+                tracePlayback(Event.STOP, previousAnimation.name, reason);
         }
     }
 
@@ -533,15 +582,22 @@ public class AnimationPlayer {
      */
     public void reset() {
         this.lastSetAnim = null;
+        this.stableRequest = false;
+        this.lastResolvedAnimation = null;
         this.nextAnim = null;
-        resetToIdle();
+        resetToIdle("reset");
     }
 
     /**
      * 清空所有状态
      */
     public void clear() {
+        // Committed playback belongs to its sound owner after this controller ends.
+        soundKeyFrameExecutor = null;
         reset();
+        this.currentAnim = null;
+        this.instructionKeyFrameExecutor = null;
+        this.activeBoneAnimQueues.clear();
         this.boneAnimQueues.clear();
     }
 
@@ -552,10 +608,21 @@ public class AnimationPlayer {
         this.lastSetAnim = null;
     }
 
+    void invalidateAnimationSource() {
+        // Verified playback survives resource rebinding; a previous absence does not.
+        if (lastResolvedAnimation == null)
+            stableRequest = false;
+    }
+
+    void retryAnimation() {
+        if (lastSetAnim != null && !stableRequest)
+            setAnimation(lastSetAnim.getSecond(), lastSetAnim.getFirst());
+    }
+
     /**
      * 以当前点为起始点进入尾过渡状态，随后停止播放
      */
     public void stop(float renderTicks) {
-        setupEndingTransition(renderTicks);
+        setupEndingTransition(renderTicks, Event.STOP, "explicit");
     }
 }

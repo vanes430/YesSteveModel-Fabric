@@ -7,6 +7,8 @@ import net.minecraft.resources.Identifier;
 public class GeoRenderData {
     public final GeoModelState modelState = new GeoModelState();
 
+    public Object owner;
+    public Object installation;
     public Identifier texture;
     public float widthScale;
     public float heightScale;

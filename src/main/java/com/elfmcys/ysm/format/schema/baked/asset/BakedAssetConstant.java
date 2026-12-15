@@ -1,11 +1,16 @@
 package com.elfmcys.ysm.format.schema.baked.asset;
 
+import com.elfmcys.ysm.compatibility.AbiVersion;
+
 import org.apache.maven.artifact.versioning.DefaultArtifactVersion;
 
-public class BakedAssetConstant {
-    public static String SCHEMA_ID = "ysm/baked-asset";
-    public static String MANIFEST_CHUNK_NAME = "manifest";
-    public static String ANIM_CHUNK_PREFIX = "animation/";
-    public static DefaultArtifactVersion CURRENT_VERSION = new DefaultArtifactVersion("0.1.0-unstable");
-    public static short PROP_VERSION = 0;
+public final class BakedAssetConstant {
+    public static final String PROFILE = "animation-input-v2";
+    public static final String SCHEMA_ID = "ysm/" + PROFILE;
+    public static final String MANIFEST_CHUNK_NAME = "manifest";
+    public static final String ANIM_CHUNK_PREFIX = "animation/";
+    public static final DefaultArtifactVersion CURRENT_VERSION = new DefaultArtifactVersion(AbiVersion.CACHE_ANIMATION);
+    public static final short PROP_VERSION = 0;
+
+    private BakedAssetConstant() {}
 }

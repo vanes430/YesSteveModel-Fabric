@@ -1,44 +1,43 @@
 package com.elfmcys.ysm.format.schema.baked.model;
 
-import com.elfmcys.ysm.buffer.BufferType;
+import com.elfmcys.ysm.buffer.BufferStorage;
 import com.elfmcys.ysm.buffer.ArrayBuffer;
-import com.elfmcys.ysm.buffer.UniBuffer;
+import com.elfmcys.ysm.buffer.BufferType;
 import com.elfmcys.ysm.format.container.AssetContainerReader;
 import com.elfmcys.ysm.format.container.AssetContainerView;
 import com.elfmcys.ysm.format.container.InlineChunkReader;
+import com.elfmcys.ysm.model.domain.Hash256;
 import com.elfmcys.ysm.natives.Blake3;
+import com.elfmcys.ysm.proto.mixel.asset.model.data.GeoModelProto;
 import com.elfmcys.ysm.util.ProtoUtil;
-import mixel.asset.model.data.GeoModelOuterClass;
-import org.apache.maven.artifact.versioning.DefaultArtifactVersion;
-import org.jetbrains.annotations.Nullable;
-
+import com.elfmcys.ysm.version.VersionCompatibility;
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
 import java.nio.channels.SeekableByteChannel;
-import java.util.Objects;
+import org.apache.maven.artifact.versioning.DefaultArtifactVersion;
+import org.jetbrains.annotations.Nullable;
 
 public class BakedModelView {
     private final AssetContainerView assetView;
-    private final GeoModelOuterClass.GeoModelIndex modelIndex;
-    private final byte[] modelHash;
+    private final GeoModelProto model;
+    private final Hash256 bakeHash;
 
     public BakedModelView(SeekableByteChannel file) throws IOException {
         assetView = AssetContainerReader.read(file);
+        var expectedSize = assetView.getChunkTable().values().stream()
+            .mapToLong(chunk -> (long)chunk.offset() + chunk.size()).max().orElse(0);
+        if (file.size() != expectedSize)
+            throw new IOException("Baked geometry contains trailing or missing chunk data");
         if (!BakedModelConstant.SCHEMA_ID.equals(assetView.getSchema())) {
             throw new IOException("Schema ID mismatch: " + assetView.getSchema());
         }
 
-        var version = new DefaultArtifactVersion(Objects.requireNonNull(
-                assetView.getSchemaProperty(BakedModelConstant.PROP_VERSION),
-                "Version property not found"));
-        if (!BakedModelConstant.CURRENT_VERSION.equals(version)) {
-            throw new UnsupportedEncodingException(String.format(
-                    "Unsupported baked model version: \"%s\".", version));
-        }
-        if (!assetView.isAcceptedVersion()) {
-            throw new UnsupportedEncodingException(String.format(
-                    "Unsupported baked model container version: \"%s\".",
-                    version));
+        var version = assetView.getSchemaProperty(BakedModelConstant.PROP_VERSION);
+        if (version == null)
+            throw new IOException("Version property not found");
+        if (!VersionCompatibility.isCompatible(BakedModelConstant.CURRENT_VERSION.toString(), version, (current,
+            candidate) -> new DefaultArtifactVersion(current).equals(new DefaultArtifactVersion(candidate)))) {
+            throw new UnsupportedEncodingException(String.format("Unsupported baked model version: \"%s\".", version));
         }
 
         var manifestChunk = assetView.getChunkInfo(BakedModelConstant.MANIFEST_CHUNK_NAME);
@@ -52,34 +51,33 @@ public class BakedModelView {
             if (!(manifestData instanceof ArrayBuffer arrayBuffer)) {
                 throw new IOException("Baked model manifest is not array-backed");
             }
-            modelIndex = GeoModelOuterClass.GeoModelIndex.parseFrom(ProtoUtil.source(arrayBuffer));
+            model = GeoModelProto.parseFrom(ProtoUtil.source(arrayBuffer));
         }
-        var hashChunk = assetView.getChunkInfo(BakedModelConstant.MODEL_HASH_CHUNK_NAME);
+        var hashChunk = assetView.getChunkInfo(BakedModelConstant.BAKE_HASH_CHUNK_NAME);
         if (hashChunk == null) {
-            throw new IOException("Invalid model hash");
+            throw new IOException("Invalid bake hash");
         }
         try (var hashData = InlineChunkReader.readPayload(file, hashChunk, BufferType.ARRAY)) {
             if (hashData.size() != Blake3.HASH_SIZE) {
-                throw new IOException("Invalid model hash");
+                throw new IOException("Invalid bake hash");
             }
-            modelHash = new byte[Blake3.HASH_SIZE];
             if (!(hashData instanceof ArrayBuffer arrayBuffer)) {
-                throw new IOException("Baked model hash is not array-backed");
+                throw new IOException("Baked model bake hash is not array-backed");
             }
-            System.arraycopy(arrayBuffer.array(), arrayBuffer.arrayOffset(), modelHash, 0, modelHash.length);
+            bakeHash = new Hash256(arrayBuffer.array(), arrayBuffer.arrayOffset(), arrayBuffer.size());
         }
     }
 
-    public GeoModelOuterClass.GeoModelIndex modelIndex() {
-        return modelIndex;
+    public GeoModelProto model() {
+        return model;
     }
 
-    public byte[] modelHash() {
-        return modelHash.clone();
+    public Hash256 bakeHash() {
+        return bakeHash;
     }
 
     @Nullable
-    public UniBuffer readModelData(SeekableByteChannel file) throws IOException {
+    public BufferStorage readModelData(SeekableByteChannel file) throws IOException {
         var chunk = assetView.getChunkInfo(BakedModelConstant.MODEL_CHUNK_NAME);
         return chunk == null ? null : InlineChunkReader.readPayload(file, chunk, BufferType.NATIVE);
     }

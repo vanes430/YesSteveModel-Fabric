@@ -14,7 +14,5 @@ public class ModSounds {
         return Registry.register(BuiltInRegistries.SOUND_EVENT, id, SoundEvent.createFixedRangeEvent(id, 16.0F));
     }
 
-    public static void init() {
-        // 仅触发类加载
-    }
+    public static void init() {}
 }

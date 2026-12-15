@@ -46,14 +46,15 @@ public class CustomPlayerRenderer extends GeoReplacedEntityRenderer<Player, Cust
     /**
      * 由 EntityRenderDispatcherMixin 在 submit 阶段调用。
      */
-    public void submitPlayer(Player player, float partialTick, PoseStack poseStack,
-                             SubmitNodeCollector collector, CameraRenderState cameraState) {
+    public void submitPlayer(Player player, float partialTick, PoseStack poseStack, SubmitNodeCollector collector,
+        CameraRenderState cameraState) {
         // 检查卓越前线的隐藏功能
         if (SWarfareCompat.shouldHidePlayerRender(player)) {
             return;
         }
 
-        PlayerAnimatableCapability cap = EntityCapabilityHolder.get(player, PlayerAnimatableCapabilityProvider.CAP).orElse(null);
+        PlayerAnimatableCapability cap =
+            EntityCapabilityHolder.get(player, PlayerAnimatableCapabilityProvider.CAP).orElse(null);
         if (cap == null) {
             return;
         }
@@ -65,14 +66,14 @@ public class CustomPlayerRenderer extends GeoReplacedEntityRenderer<Player, Cust
             return;
         }
 
-        renderAnimatableEntity(cap, event.getTextureLocationOverride(), player.getYRot(), partialTick,
-                poseStack, collector, getPackedLightCoords(player, partialTick), cameraState);
+        renderAnimatableEntity(cap, event.getTextureLocationOverride(), player.getYRot(), partialTick, poseStack,
+            collector, getPackedLightCoords(player, partialTick), cameraState);
     }
 
     @Override
     public boolean shouldShowName(Player entity, double distance) {
         float renderDistance = entity.isDiscrete() ? 32.0F : 64.0F;
-        if (distance >= (double) (renderDistance * renderDistance)) {
+        if (distance >= (double)(renderDistance * renderDistance)) {
             return false;
         } else {
             Minecraft minecraft = Minecraft.getInstance();
@@ -89,8 +90,8 @@ public class CustomPlayerRenderer extends GeoReplacedEntityRenderer<Player, Cust
                     return switch (team$visibility) {
                         case ALWAYS -> invisible;
                         case NEVER -> false;
-                        case HIDE_FOR_OTHER_TEAMS ->
-                                team2 == null ? invisible : team1.isAlliedTo(team2) && (team1.canSeeFriendlyInvisibles() || invisible);
+                        case HIDE_FOR_OTHER_TEAMS -> team2 == null ? invisible
+                            : team1.isAlliedTo(team2) && (team1.canSeeFriendlyInvisibles() || invisible);
                         case HIDE_FOR_OWN_TEAM -> team2 == null ? invisible : !team1.isAlliedTo(team2) && invisible;
                     };
                 }
@@ -101,12 +102,15 @@ public class CustomPlayerRenderer extends GeoReplacedEntityRenderer<Player, Cust
 
     @NotNull
     public Identifier getTextureLocation(Player pEntity) {
-        return textureOverride == null ? EntityCapabilityHolder.get(pEntity, PlayerAnimatableCapabilityProvider.CAP).map(CustomPlayerEntity::getTextureLocation).orElse(MissingTextureAtlasSprite.getLocation()) : textureOverride;
+        return textureOverride == null
+            ? EntityCapabilityHolder.get(pEntity, PlayerAnimatableCapabilityProvider.CAP)
+                .map(CustomPlayerEntity::getTextureLocation).orElse(MissingTextureAtlasSprite.getLocation())
+            : textureOverride;
     }
 
     @Override
     protected void renderNameTag(Player player, Component displayName, PoseStack poseStack,
-                                 SubmitNodeCollector collector, CameraRenderState cameraState, int packedLight, float partialTick) {
+        SubmitNodeCollector collector, CameraRenderState cameraState, int packedLight, float partialTick) {
         if (CustomGuiPlayerEntity.isFakePlayer(player)) {
             return;
         }
@@ -120,12 +124,12 @@ public class CustomPlayerRenderer extends GeoReplacedEntityRenderer<Player, Cust
             Objective objective = scoreboard.getDisplayObjective(net.minecraft.world.scores.DisplaySlot.BELOW_NAME);
             if (objective != null) {
                 var score = scoreboard.getPlayerScoreInfo(
-                        net.minecraft.world.scores.ScoreHolder.forNameOnly(player.getScoreboardName()), objective);
+                    net.minecraft.world.scores.ScoreHolder.forNameOnly(player.getScoreboardName()), objective);
                 if (score != null) {
                     Vec3 offset = new Vec3(0, player.getBbHeight() + 0.5F, 0);
-                    collector.submitNameTag(poseStack, offset, 0,
-                            Component.literal(Integer.toString(score.value())).append(" ").append(objective.getDisplayName()),
-                            !player.isDiscrete(), packedLight, distance, cameraState);
+                    collector.submitNameTag(poseStack, offset, 0, Component.literal(Integer.toString(score.value()))
+                        .append(" ").append(objective.getDisplayName()), !player.isDiscrete(), packedLight, distance,
+                        cameraState);
                     poseStack.translate(0, 9.0 * 1.15 * 0.025, 0);
                 }
             }
@@ -135,7 +139,8 @@ public class CustomPlayerRenderer extends GeoReplacedEntityRenderer<Player, Cust
     }
 
     @Override
-    protected void setupRotations(Player player, @NotNull PoseStack poseStack, float pAgeInTicks, float pRotationYaw, float pPartialTicks) {
+    protected void setupRotations(Player player, @NotNull PoseStack poseStack, float pAgeInTicks, float pRotationYaw,
+        float pPartialTicks) {
         super.setupRotations(player, poseStack, pAgeInTicks, pRotationYaw, pPartialTicks);
         // 如果是坐在女仆的实体上，则需要偏移回去（哎，屎山代码+1006）
         Entity vehicle = player.getVehicle();

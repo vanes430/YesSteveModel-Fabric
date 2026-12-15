@@ -1,5 +1,6 @@
 package com.elfmcys.ysm.client.gui;
 
+import com.elfmcys.ysm.util.RenderUtil;
 import com.elfmcys.ysm.config.ClientConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -33,10 +34,8 @@ public class DisclaimerScreen extends Screen {
 
         MutableComponent readCheckboxText = Component.translatable("gui.yes_steve_model.disclaimer.read");
         int readTextWidth = font.width(readCheckboxText);
-        readCheckbox = Checkbox.builder(readCheckboxText, font)
-                .pos((width - readTextWidth) / 2, y + totalHeight - 50)
-                .selected(!ClientConfig.DISCLAIMER_SHOW.get())
-                .build();
+        readCheckbox = Checkbox.builder(readCheckboxText, font).pos((width - readTextWidth) / 2, y + totalHeight - 50)
+            .selected(!ClientConfig.DISCLAIMER_SHOW.get()).maxWidth(readTextWidth + 24).build();
         addRenderableWidget(readCheckbox);
         addRenderableWidget(new Button.Builder(Component.translatable("gui.yes_steve_model.disclaimer.close"), b -> {
             if (readCheckbox.selected()) {
@@ -50,7 +49,9 @@ public class DisclaimerScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int pMouseX, int pMouseY, float pPartialTick) {
-        graphics.textWithWordWrap(font, Component.translatable("gui.yes_steve_model.disclaimer.text"), x, y, 400, 0xffffffff);
+        extractBackground(graphics, pMouseX, pMouseY, pPartialTick);
+        RenderUtil.drawWordWrap(graphics, font, Component.translatable("gui.yes_steve_model.disclaimer.text"), x, y,
+            400, 0xffffffff);
         super.extractRenderState(graphics, pMouseX, pMouseY, pPartialTick);
     }
 }

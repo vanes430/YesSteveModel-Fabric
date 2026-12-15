@@ -1,5 +1,6 @@
 package com.elfmcys.ysm.format.parser;
 
+import com.elfmcys.ysm.buffer.NativeStorage;
 import com.elfmcys.ysm.YesSteveModel;
 import com.elfmcys.ysm.buffer.NativeBuffer;
 import com.elfmcys.ysm.natives.image.Image;
@@ -30,15 +31,7 @@ final class RawImageCompressor {
         }
 
         try (var pixels = codec.decode(original)) {
-            var compressed = codec.encode(pixels, original.width(), original.height(), policy);
-            if (compressed.data().size() >= original.data().size()) {
-                YesSteveModel.LOGGER.debug(
-                        "Keeping original image {} because recompression did not reduce its size ({} >= {})",
-                        path, compressed.data().size(), original.data().size());
-                compressed.close();
-                return original.share();
-            }
-            return compressed;
+            return codec.encode(pixels, original.width(), original.height(), policy);
         } catch (IOException error) {
             YesSteveModel.LOGGER.warn("Failed to recompress image {}; keeping the original", path, error);
             return original.share();
@@ -46,28 +39,24 @@ final class RawImageCompressor {
     }
 
     enum Mode {
-        LOSSLESS,
-        LOSSY
+        LOSSLESS, LOSSY
     }
 
     record Policy(Mode mode, int maxWidth, int maxHeight) {
         boolean supports(Image.Format format) {
-            return switch (mode) {
-                case LOSSLESS -> format == Image.Format.PNG;
-                case LOSSY -> format == Image.Format.PNG || format == Image.Format.JPEG;
-            };
+            return format == Image.Format.PNG;
         }
     }
 
     interface Codec {
-        NativeBuffer decode(Image image) throws IOException;
+        NativeStorage decode(Image image) throws IOException;
 
         Image encode(NativeBuffer pixels, int width, int height, Policy policy) throws IOException;
     }
 
     private static final class NativeCodec implements Codec {
         @Override
-        public NativeBuffer decode(Image image) throws IOException {
+        public NativeStorage decode(Image image) throws IOException {
             return image.decodeToBuffer();
         }
 

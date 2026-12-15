@@ -1,8 +1,9 @@
 package com.elfmcys.ysm.format.container;
 
+import com.elfmcys.ysm.buffer.BufferStorage;
 import com.elfmcys.ysm.buffer.BufferType;
 import com.elfmcys.ysm.buffer.UniBuffer;
-import org.apache.commons.lang3.SerializationException;
+import com.elfmcys.ysm.format.AssetLoadException;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -10,12 +11,10 @@ import java.nio.channels.SeekableByteChannel;
 
 /** Reads and validates inline payloads described by an AssetContainerView. */
 public final class InlineChunkReader {
-    private InlineChunkReader() {
-    }
+    private InlineChunkReader() {}
 
-    public static UniBuffer readPayload(SeekableByteChannel channel,
-                                        AssetContainerView.ChunkInfo chunk,
-                                        BufferType bufferType) throws IOException {
+    public static BufferStorage readPayload(SeekableByteChannel channel, AssetContainerView.ChunkInfo chunk,
+        BufferType bufferType) throws IOException {
         if (!ChunkDecoding.isZstd(chunk)) {
             return readStoredVerified(channel, chunk, bufferType);
         }
@@ -24,35 +23,34 @@ public final class InlineChunkReader {
         }
     }
 
-    public static byte[] readPayloadBytes(SeekableByteChannel channel,
-                                          AssetContainerView.ChunkInfo chunk) throws IOException {
+    public static byte[] readPayloadBytes(SeekableByteChannel channel, AssetContainerView.ChunkInfo chunk)
+        throws IOException {
         try (var payload = readPayload(channel, chunk, BufferType.ARRAY)) {
             return toByteArray(payload);
         }
     }
 
-    public static UniBuffer readStoredVerified(SeekableByteChannel channel,
-                                               AssetContainerView.ChunkInfo chunk,
-                                               BufferType bufferType) throws IOException {
+    public static BufferStorage readStoredVerified(SeekableByteChannel channel, AssetContainerView.ChunkInfo chunk,
+        BufferType bufferType) throws IOException {
         var readType = ChunkDecoding.isZstd(chunk) ? BufferType.NATIVE : bufferType;
-        try (var stored = readStored(channel, chunk, readType)) {
+        try (var scope = com.elfmcys.ysm.util.ScopeGuard.create(readStored(channel, chunk, readType))) {
+            var stored = scope.get();
             ChunkDecoding.validateStored(stored, chunk);
-            return bufferType == BufferType.NATIVE
-                    ? stored.acquireNative()
-                    : stored.acquireArray();
+            if (stored.type() == bufferType)
+                return scope.release();
+            return bufferType == BufferType.NATIVE ? stored.copyNative() : stored.copyArray();
         }
     }
 
-    public static byte[] readStoredVerifiedBytes(SeekableByteChannel channel,
-                                                 AssetContainerView.ChunkInfo chunk) throws IOException {
+    public static byte[] readStoredVerifiedBytes(SeekableByteChannel channel, AssetContainerView.ChunkInfo chunk)
+        throws IOException {
         try (var stored = readStoredVerified(channel, chunk, BufferType.ARRAY)) {
             return toByteArray(stored);
         }
     }
 
-    private static UniBuffer readStored(SeekableByteChannel channel,
-                                        AssetContainerView.ChunkInfo chunk,
-                                        BufferType bufferType) throws IOException {
+    private static BufferStorage readStored(SeekableByteChannel channel, AssetContainerView.ChunkInfo chunk,
+        BufferType bufferType) throws IOException {
         validate(channel, chunk);
         try (var scope = UniBuffer.allocateWithScope(chunk.size(), bufferType)) {
             readFully(channel, chunk.offset(), scope.get().nio());
@@ -66,11 +64,15 @@ public final class InlineChunkReader {
         return result;
     }
 
-    private static void validate(SeekableByteChannel channel,
-                                 AssetContainerView.ChunkInfo chunk) throws IOException {
-        if ((long) chunk.offset() + chunk.size() > channel.size()) {
-            throw new SerializationException("Inline chunk data overflow");
+    private static void validate(SeekableByteChannel channel, AssetContainerView.ChunkInfo chunk) throws IOException {
+        if ((long)chunk.offset() + chunk.size() > channel.size()) {
+            throw AssetLoadException.content("Inline chunk data overflow");
         }
+        validatePadding(channel, chunk);
+    }
+
+    public static void validatePadding(SeekableByteChannel channel, AssetContainerView.ChunkInfo chunk)
+        throws IOException {
         if (chunk.alignSize() == 0) {
             return;
         }
@@ -84,7 +86,7 @@ public final class InlineChunkReader {
             scratch.flip();
             while (scratch.hasRemaining()) {
                 if (scratch.get() != 0) {
-                    throw new SerializationException("Illegal chunk align data");
+                    throw AssetLoadException.content("Illegal chunk align data");
                 }
             }
             position += length;
@@ -92,12 +94,11 @@ public final class InlineChunkReader {
         }
     }
 
-    private static void readFully(SeekableByteChannel channel, long offset,
-                                  ByteBuffer target) throws IOException {
+    private static void readFully(SeekableByteChannel channel, long offset, ByteBuffer target) throws IOException {
         channel.position(offset);
         while (target.hasRemaining()) {
             if (channel.read(target) < 0) {
-                throw new IOException("Unexpected end of chunk data");
+                throw AssetLoadException.content("Unexpected end of chunk data");
             }
         }
     }

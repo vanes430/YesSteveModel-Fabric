@@ -1,167 +1,86 @@
 package com.elfmcys.ysm.client.gui.button;
 
-import com.elfmcys.ysm.client.animation.AnimationRegister;
-import com.elfmcys.ysm.client.event.RegisterEntityRenderersEvent;
-import com.elfmcys.ysm.client.gui.CustomGuiPlayerEntity;
-import com.elfmcys.ysm.client.lang.LanguageManager;
-import com.elfmcys.ysm.client.model.ModelRenderTarget;
-import com.elfmcys.ysm.client.model.ClientModelService;
-import com.elfmcys.ysm.client.model.ModelRenderTargetLease;
-import com.elfmcys.ysm.client.texture.CustomTexture;
-import com.elfmcys.ysm.model.domain.Hash256;
-import com.elfmcys.ysm.task.TaskContext;
 import com.elfmcys.ysm.util.RenderUtil;
-import com.mojang.blaze3d.platform.Window;
-import com.mojang.blaze3d.systems.RenderSystem;
+import com.elfmcys.ysm.client.gui.PreviewRenderHost;
+import com.elfmcys.ysm.model.selection.SelectionTarget;
 import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.FormattedCharSequence;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.List;
-import java.util.concurrent.CancellationException;
-import java.util.concurrent.CompletionException;
-import java.util.concurrent.ExecutionException;
-import com.elfmcys.ysm.client.renderer.pip.YsmPreviewRenderState;
+import java.util.function.Consumer;
 
 public final class CatalogTextureButton extends Button implements AutoCloseable {
+    public static final int WIDTH = 54;
+    public static final int PREVIEW_HEIGHT = 82;
+    public static final int BACKGROUND = 0xFF434242;
+    private static final int HEIGHT = PREVIEW_HEIGHT + 20;
     private static final int CARD_OVERLAY_Z = 3500;
+    private static final int TEXT_COLOR = 0xFFF3EFE0;
 
-    private final Hash256 modelHash;
-    private final String path;
-    private final String texture;
-    private final CustomGuiPlayerEntity entity;
-    private final SelectionHandler selection;
-    private int slot;
-    private @Nullable ModelRenderTargetLease lease;
-    private @Nullable ModelRenderTarget renderTarget;
-    private @Nullable Throwable error;
-    private boolean closed;
+    private final SelectionTarget target;
+    private @Nullable PreviewRenderHost.Image preview;
+    private boolean failed;
 
-    public CatalogTextureButton(int x, int y, Hash256 modelHash, String path, String texture,
-                                TaskContext context, CustomGuiPlayerEntity entity, SelectionHandler selection,
-                                int slot) {
-        this.slot = slot;
-        super(x, y, 54, 102, Component.literal(texture), ignored -> { }, DEFAULT_NARRATION);
-        this.modelHash = modelHash;
-        this.path = path;
-        this.texture = texture;
-        this.entity = entity;
-        this.selection = selection;
-        ClientModelService.instance().acquire(context, modelHash, texture)
-                .whenComplete((nextLease, loadError) -> Minecraft.getInstance().execute(() -> {
-                    if (nextLease == null) {
-                        if (!isCancellation(loadError)) {
-                            error = loadError;
-                        }
-                        return;
-                    }
-                    if (closed) {
-                        nextLease.close();
-                        return;
-                    }
-                    lease = nextLease;
-                    renderTarget = nextLease.renderTarget();
-                    entity.reset();
-                    entity.getPreviewInfo().setPreview(AnimationRegister.IDLE);
-                    entity.updateModelAndTexture(modelHash, texture);
-                }));
+    public CatalogTextureButton(SelectionTarget target, Component name, Consumer<SelectionTarget> select) {
+        super(0, 0, WIDTH, HEIGHT, name, ignored -> select.accept(target), DEFAULT_NARRATION);
+        this.target = target;
     }
 
-    @Override
-    public void onPress(net.minecraft.client.input.InputWithModifiers input) {
-        selection.select(modelHash, path, texture, renderTarget);
+    public SelectionTarget target() {
+        return target;
+    }
+
+    public void setPreview(PreviewRenderHost.Image image) {
+        preview = image;
+    }
+
+    public void failPreview() {
+        failed = true;
     }
 
     @Override
     public void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        updateLazyFailure();
-        graphics.fillGradient(getX(), getY(), getX() + width, getY() + height, 0xFF434242, 0xFF434242);
-        if (renderTarget == null || error != null) {
-            var text = error == null ? ".".repeat((int) ((Util.getMillis() / 250L) % 4L)) : "!";
-            graphics.centeredText(Minecraft.getInstance().font, text, getX() + width / 2,
-                    getY() + (height - 20) / 2, error == null ? 0xFFF3EFE0 : 0xFFFF5555);
+        int x = getX();
+        int y = getY();
+        RenderUtil.fillGradient(graphics, x, y, x + width, y + height, BACKGROUND, BACKGROUND);
+        if (preview != null) {
+            preview.draw(graphics, x, y, width, PREVIEW_HEIGHT);
         } else {
-            renderEntity(graphics);
+            var status = failed ? "!" : ".".repeat((int)((Util.getMillis() / 250L) % 4L));
+            RenderUtil.drawCenteredString(graphics, Minecraft.getInstance().font, status, x + width / 2,
+                y + PREVIEW_HEIGHT / 2, failed ? 0xFFFF5555 : TEXT_COLOR);
         }
         renderName(graphics);
         if (isHoveredOrFocused()) {
-            graphics.fillGradient(getX(), getY() + 1, getX() + 1, getY() + height - 1, 0xFFF3EFE0, 0xFFF3EFE0);
-            graphics.fillGradient(getX(), getY(), getX() + width, getY() + 1, 0xFFF3EFE0, 0xFFF3EFE0);
-            graphics.fillGradient(getX() + width - 1, getY() + 1, getX() + width, getY() + height - 1, 0xFFF3EFE0, 0xFFF3EFE0);
-            graphics.fillGradient(getX(), getY() + height - 1, getX() + width, getY() + height, 0xFFF3EFE0, 0xFFF3EFE0);
+            RenderUtil.fillGradient(graphics, x, y + 1, x + 1, y + height - 1, TEXT_COLOR, TEXT_COLOR);
+            RenderUtil.fillGradient(graphics, x, y, x + width, y + 1, TEXT_COLOR, TEXT_COLOR);
+            RenderUtil.fillGradient(graphics, x + width - 1, y + 1, x + width, y + height - 1, TEXT_COLOR, TEXT_COLOR);
+            RenderUtil.fillGradient(graphics, x, y + height - 1, x + width, y + height, TEXT_COLOR, TEXT_COLOR);
         }
     }
 
-    private void updateLazyFailure() {
-        if (lease != null && !lease.isCurrent()) {
-            lease.close();
-            lease = null;
-            renderTarget = null;
-            error = new IllegalStateException("The model content changed while this page was open");
-            return;
-        }
-        if (error != null || renderTarget == null || renderTarget.playerResources() == null) {
-            return;
-        }
-        var resources = renderTarget.playerResources();
-        if (resources.defaultVariant().texture() instanceof CustomTexture customTexture) {
-            error = customTexture.failure().orElse(null);
-        }
-        if (error == null && (resources.animations().hasFailures()
-                || resources.fpArmAnimations().hasFailures())) {
-            error = new IllegalStateException("One or more preview animations failed to load");
+    private void renderName(GuiGraphicsExtractor graphics) {
+        var font = Minecraft.getInstance().font;
+        var name = getMessage();
+        var lines = font.split(name, width - 4);
+        int center = getX() + width / 2;
+        int bottom = getY() + height;
+        if (lines.size() > 1) {
+            RenderUtil.drawCenteredString(graphics, font, lines.get(0), center, bottom - 19, TEXT_COLOR);
+            RenderUtil.drawCenteredString(graphics, font, lines.get(1), center, bottom - 10, TEXT_COLOR);
+        } else {
+            RenderUtil.drawCenteredString(graphics, font, name, center, bottom - 15, TEXT_COLOR);
         }
     }
 
     @Override
     public void close() {
-        closed = true;
-        entity.reset();
-        if (lease != null) {
-            lease.close();
-            lease = null;
+        if (preview != null) {
+            preview.close();
+            preview = null;
         }
-    }
-
-    private void renderEntity(GuiGraphicsExtractor graphics) {
-        RenderUtil.pushScissor(graphics, getX(), getY(), getX() + width, getY() + height - 20);
-        RenderUtil.renderModelInGui(graphics, new ScreenRectangle(getX(), getY(), width, height - 20), 35f,
-                Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true), entity,
-                RegisterEntityRenderersEvent.getPlayerRenderer(), false, true,
-                YsmPreviewRenderState.Lane.textureCard(slot));
-        RenderUtil.popScissor(graphics);
-    }
-
-    private void renderName(GuiGraphicsExtractor graphics) {
-        Font font = Minecraft.getInstance().font;
-        var name = renderTarget == null ? texture
-                : LanguageManager.getI18n(renderTarget, "files.player.texture.%s".formatted(texture), texture);
-        List<FormattedCharSequence> split = font.split(Component.literal(name), 50);
-        if (split.size() > 1) {
-            graphics.centeredText(font, split.get(0), getX() + width / 2, getY() + height - 19, 0xFFF3EFE0);
-            graphics.centeredText(font, split.get(1), getX() + width / 2, getY() + height - 10, 0xFFF3EFE0);
-        } else {
-            graphics.centeredText(font, Component.literal(name), getX() + width / 2,
-                    getY() + height - 15, 0xFFF3EFE0);
-        }
-    }
-
-    private static boolean isCancellation(@Nullable Throwable error) {
-        while ((error instanceof CompletionException || error instanceof ExecutionException)
-                && error.getCause() != null) {
-            error = error.getCause();
-        }
-        return error instanceof CancellationException;
-    }
-
-    @FunctionalInterface
-    public interface SelectionHandler {
-        void select(Hash256 hash, String path, String texture, @Nullable ModelRenderTarget renderTarget);
     }
 }

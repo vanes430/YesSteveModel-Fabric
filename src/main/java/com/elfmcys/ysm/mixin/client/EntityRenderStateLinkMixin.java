@@ -8,8 +8,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 
 /**
- * 把实体引用直接挂在渲染状态对象上（渲染状态每帧新建，随 GC 回收，
- * 不会产生静态 Map 的泄漏问题）。
+ * 把实体引用直接挂在渲染状态对象上（渲染状态每帧新建，随 GC 回收， 不会产生静态 Map 的泄漏问题）。
  */
 @Mixin(EntityRenderState.class)
 public abstract class EntityRenderStateLinkMixin implements RenderStateEntityLink.Holder {

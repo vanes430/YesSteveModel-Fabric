@@ -2,7 +2,7 @@ package com.elfmcys.ysm.client.renderer.layer;
 
 import com.elfmcys.ysm.client.compat.swarfare.SWarfareCompat;
 import com.elfmcys.ysm.client.entity.CustomPlayerEntity;
-import com.elfmcys.ysm.client.model.PlayerLocator;
+import com.elfmcys.ysm.client.model.locator.PlayerLocator;
 import com.elfmcys.ysm.geckolib3.geo.GeoLayerRenderer;
 import com.elfmcys.ysm.geckolib3.geo.GeoRenderData;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -22,17 +22,20 @@ public class CustomPlayerItemInHandLayer extends GeoLayerRenderer<CustomPlayerEn
     }
 
     @Override
-    public void render(PoseStack poseStack, SubmitNodeCollector collector, CustomPlayerEntity animatable, GeoRenderData renderData, int packedLight, int overlay) {
+    public void render(PoseStack poseStack, SubmitNodeCollector collector, CustomPlayerEntity animatable,
+        GeoRenderData renderData, int packedLight, int overlay) {
         var entityLivingBaseIn = animatable.getEntity();
         var mainHandItem = entityLivingBaseIn.getMainHandItem();
         if (!mainHandItem.isEmpty()) {
-            renderData.modelState.visitLocatorGroup(PlayerLocator.get().rightHandLocator, poseStack, locatorPos -> {
-                this.renderArmWithItem(entityLivingBaseIn, mainHandItem, ItemDisplayContext.THIRD_PERSON_RIGHT_HAND, HumanoidArm.RIGHT, locatorPos, collector, packedLight);
+            renderData.modelState.visitLocatorGroup(PlayerLocator.get().rightHand, poseStack, locatorPos -> {
+                this.renderArmWithItem(entityLivingBaseIn, mainHandItem, ItemDisplayContext.THIRD_PERSON_RIGHT_HAND,
+                    HumanoidArm.RIGHT, locatorPos, collector, packedLight);
             });
         }
     }
 
-    protected void renderArmWithItem(LivingEntity livingEntity, ItemStack itemStack, ItemDisplayContext displayContext, HumanoidArm arm, PoseStack poseStack, SubmitNodeCollector collector, int packedLight) {
+    protected void renderArmWithItem(LivingEntity livingEntity, ItemStack itemStack, ItemDisplayContext displayContext,
+        HumanoidArm arm, PoseStack poseStack, SubmitNodeCollector collector, int packedLight) {
         if (!itemStack.isEmpty()) {
             // 渲染默认手部物品
             poseStack.translate(0, -0.0625, -0.1);
@@ -42,7 +45,8 @@ public class CustomPlayerItemInHandLayer extends GeoLayerRenderer<CustomPlayerEn
                 poseStack.translate(0.1, 0, 0);
                 poseStack.scale(1.25f, 1.25f, 1.25f);
             }
-            this.itemInHandRenderer.renderItem(livingEntity, itemStack, displayContext, poseStack, collector, packedLight);
+            this.itemInHandRenderer.renderItem(livingEntity, itemStack, displayContext, poseStack, collector,
+                packedLight);
         }
     }
 }

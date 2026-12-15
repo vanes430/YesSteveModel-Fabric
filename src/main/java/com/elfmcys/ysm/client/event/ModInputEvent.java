@@ -1,5 +1,6 @@
 package com.elfmcys.ysm.client.event;
 
+import net.minecraft.client.input.KeyEvent;
 import com.elfmcys.ysm.YesSteveModel;
 import com.elfmcys.ysm.client.input.YsmInputDispatcher;
 import com.elfmcys.ysm.client.input.YsmKeyEvent;
@@ -8,8 +9,9 @@ import com.elfmcys.ysm.util.InputCheckUtil;
 import org.lwjgl.glfw.GLFW;
 
 public class ModInputEvent {
-    public static volatile boolean[] KEY_STATES = new boolean[GLFW.GLFW_KEY_LAST + 1];
-    public static volatile boolean[] MOUSE_STATES = new boolean[GLFW.GLFW_MOUSE_BUTTON_LAST + 1];
+    // Input callbacks finish before animation publication; frame owners join readers before the next input poll.
+    public static final boolean[] KEY_STATES = new boolean[GLFW.GLFW_KEY_LAST + 1];
+    public static final boolean[] MOUSE_STATES = new boolean[GLFW.GLFW_MOUSE_BUTTON_LAST + 1];
 
     public static void register() {
         YsmInputDispatcher.registerKeyHandler(ModInputEvent::onKeyInput);

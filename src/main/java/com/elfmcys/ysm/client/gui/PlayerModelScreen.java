@@ -1,42 +1,52 @@
 package com.elfmcys.ysm.client.gui;
 
+import com.elfmcys.ysm.capability.fabric.EntityCapabilityHolder;
+import net.minecraft.client.input.CharacterEvent;
+import com.elfmcys.ysm.model.selection.SelectionTarget;
+import com.elfmcys.ysm.client.gui.button.CatalogCardPointer;
 import com.elfmcys.ysm.YesSteveModel;
 import com.elfmcys.ysm.util.RenderUtil;
 import com.elfmcys.ysm.capability.AuthModelsCapabilityProvider;
 import com.elfmcys.ysm.capability.PlayerAnimatableCapabilityProvider;
-import com.elfmcys.ysm.capability.StarModelsCapabilityProvider;
 import com.elfmcys.ysm.client.event.DownloadScreenInterModEvent;
 import com.elfmcys.ysm.client.gui.button.CatalogModelButton;
+import com.elfmcys.ysm.client.gui.button.FailedCatalogModelButton;
 import com.elfmcys.ysm.client.gui.button.FlatColorButton;
 import com.elfmcys.ysm.client.gui.button.FlatIconButton;
 import com.elfmcys.ysm.client.gui.button.PackButton;
 import com.elfmcys.ysm.client.gui.button.StarButton;
 import com.elfmcys.ysm.client.input.PlayerModelScreenKey;
-import com.elfmcys.ysm.client.model.ModelPackInfo;
-import com.elfmcys.ysm.client.model.ModelRenderTarget;
-import com.elfmcys.ysm.client.model.ClientAssetBatch;
-import com.elfmcys.ysm.client.model.catalog.ClientCatalogSnapshot;
-import com.elfmcys.ysm.client.model.ClientModelService;
 import com.elfmcys.ysm.config.ClientConfig;
 import com.elfmcys.ysm.config.ServerConfig;
-import com.elfmcys.ysm.model.domain.Hash256;
-import com.elfmcys.ysm.model.source.PackOffer;
+import com.elfmcys.ysm.model.session.client.ClientCatalogSnapshot;
+import com.elfmcys.ysm.model.domain.ModelId;
+import com.elfmcys.ysm.model.domain.ModelPackDescriptor;
+import com.elfmcys.ysm.model.resource.client.ModelRenderTarget;
+import com.elfmcys.ysm.model.resource.client.ModelResourcePurpose;
+import com.elfmcys.ysm.model.resource.client.ResourceRequest;
+import com.elfmcys.ysm.model.resource.client.ResourceLease;
+import com.elfmcys.ysm.model.resource.client.AcquireResult;
+import com.elfmcys.ysm.model.resource.client.asset.PageImages;
+import com.elfmcys.ysm.client.demand.ClientDemandCoordinator;
+import com.elfmcys.ysm.model.service.ClientModelService;
+import com.elfmcys.ysm.model.session.client.ClientModelSession;
 import com.elfmcys.ysm.network.NetworkHandler;
 import com.elfmcys.ysm.network.fabric.ClientProtocolGateway;
-import com.elfmcys.ysm.task.TaskScope;
 import com.elfmcys.ysm.util.ModelIdUtil;
 import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.systems.RenderSystem;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import net.minecraft.ChatFormatting;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Checkbox;
 import net.minecraft.client.gui.components.EditBox;
-import com.elfmcys.ysm.mixin.client.ScreenAccessor;
-import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.CharacterEvent;
-import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -47,77 +57,144 @@ import net.minecraft.util.FormattedCharSequence;
 import net.fabricmc.loader.api.FabricLoader;
 import org.apache.commons.lang3.StringUtils;
 import org.lwjgl.glfw.GLFW;
+import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import com.elfmcys.ysm.capability.fabric.EntityCapabilityHolder;
-import com.elfmcys.ysm.client.event.RegisterEntityRenderersEvent;
-import net.minecraft.client.gui.navigation.ScreenRectangle;
-
-public class PlayerModelScreen extends Screen {
+public class PlayerModelScreen extends ModelScreen {
     private final ClientModelService service = ClientModelService.instance();
     private final CatalogBrowserState browser = new CatalogBrowserState();
     private final HashSet<String> clientNotDisplayModels = new HashSet<>();
+    private final CatalogCardPointer pointer = new CatalogCardPointer();
     private final List<CatalogModelButton> modelButtons = new ArrayList<>();
+    private final List<FailedCatalogModelButton> failedButtons = new ArrayList<>();
     private final List<PackButton> packButtons = new ArrayList<>();
-    private final Map<String, PackOffer> packDescriptors = new LinkedHashMap<>();
-    private TaskScope pageScope;
+    private final Map<String, ModelPackDescriptor> packDescriptors = new LinkedHashMap<>();
+    private ClientDemandCoordinator.PageScope pageScope;
+    private com.elfmcys.ysm.client.gui.button.CatalogPageFrame pageFrame;
+    private final List<net.minecraft.client.gui.components.AbstractWidget> pageWidgets = new ArrayList<>();
+    private FlatColorButton textureButton;
     private EditBox textField;
     protected int x;
     protected int y;
 
     public PlayerModelScreen() {
         super(Component.literal("YSM Player Model GUI"));
+        service.reopenCatalog();
         if (NetworkHandler.isRemoteChannelPresent()) {
             clientNotDisplayModels.addAll(ServerConfig.CLIENT_NOT_DISPLAY_MODEL_PATHS.get());
         }
         rebuildCatalog(service.catalog());
     }
 
-    protected PlayerTextureScreen getTextureScreen(PlayerModelScreen parent, Hash256 modelHash,
-                                                    ModelRenderTarget renderTarget) {
-        return new PlayerTextureScreen(parent, modelHash, renderTarget);
+    protected PlayerTextureScreen getTextureScreen(ModelRenderTarget renderTarget) {
+        return new PlayerTextureScreen(this, renderTarget);
     }
 
     protected ModelInfoScreen getModelInfoScreen(PlayerModelScreen parent, ModelRenderTarget model) {
         return new ModelInfoScreen(parent, model);
     }
 
-    protected void selectModel(Hash256 hash, String path, String texture, ModelRenderTarget renderTarget) {
-        var player = Minecraft.getInstance().player;
-        if (player == null) {
+    private void selectModel(ModelId hash, String defaultTexture) {
+        if (!hasCurrentWorld())
             return;
-        }
-        EntityCapabilityHolder.get(player, PlayerAnimatableCapabilityProvider.CAP).ifPresent(capability -> {
-            if (NetworkHandler.isRemoteChannelPresent()) {
-                if (capability.hasRoamingStorage(hash.roamingHash())) {
-                    capability.updateModelAndTexture(hash, texture);
-                }
-                ClientProtocolGateway.selectModel(hash, texture);
-            } else {
-                capability.updateModelAndTexture(hash, texture);
+        var owner = service.selection();
+        if (owner != null)
+            owner.selectModel(hash, defaultTexture);
+    }
+
+    protected void selectTexture(SelectionTarget target) {
+        if (!hasCurrentWorld())
+            return;
+        var owner = service.selection();
+        if (owner != null)
+            owner.select(target);
+    }
+
+    protected @Nullable SelectionTarget currentTextureTarget() {
+        var owner = service.selection();
+        return owner == null ? null : owner.authority();
+    }
+
+    protected boolean canOpenTexturePage() {
+        if (!hasCurrentWorld())
+            return false;
+        var owner = service.selection();
+        return owner != null && owner.canSwitchModel() && !owner.isWaitingForSelectionOrInstall();
+    }
+
+    protected boolean permitsTextureTarget(SelectionTarget target) {
+        var owner = service.selection();
+        return owner != null && owner.permitsSelectionOf(target);
+    }
+
+    protected ResourceRequest textureRequest(SelectionTarget target) {
+        return service.resourceRequest(target.identity(), "player", target.texture(), ModelResourcePurpose.FULL, null);
+    }
+
+    protected @Nullable ResourceLease findTextureReady(ResourceRequest request) {
+        return service.findReady(request).orElse(null);
+    }
+
+    protected boolean permitsTextureRequest(ResourceRequest request) {
+        return service.permitsAcquisition(request);
+    }
+
+    protected final void openTexturePage(SelectionTarget target) {
+        if (!canOpenTexturePage() || !permitsTextureTarget(target))
+            return;
+        ResourceLease lease = null;
+        PlayerTextureScreen next = null;
+        try {
+            var request = textureRequest(target);
+            if (request.purpose() != ModelResourcePurpose.FULL || !permitsTextureRequest(request))
+                return;
+            lease = findTextureReady(request);
+            if (lease == null || lease.purpose() != ModelResourcePurpose.FULL || !lease.isCurrent(request)
+                || !(lease.poll() instanceof AcquireResult.Ready ready))
+                return;
+            next = getTextureScreen(ready.target());
+            if (next == null || !canOpenTexturePage())
+                return;
+            var received = lease;
+            lease = null;
+            if (!next.receiveReady(request, received))
+                return;
+            if (!canOpenTexturePage() || !permitsTextureTarget(target) || !received.isCurrent(request))
+                return;
+            if (showTextureScreen(next)) {
+                next = null;
+                received.recordDelivery();
             }
-        });
+        } catch (RuntimeException failure) {
+            YesSteveModel.LOGGER.debug("Texture page entry was rejected", failure);
+        } finally {
+            if (lease != null)
+                lease.close();
+            if (next != null)
+                next.releaseResources();
+        }
+    }
+
+    protected boolean showTextureScreen(PlayerTextureScreen screen) {
+        showScreen(screen);
+        return Minecraft.getInstance().screen == screen;
     }
 
     @Override
     protected void init() {
-        closePage();
+        if (!hasCurrentWorld() || service.demands() == null)
+            return;
+        var previousFocus = getFocused();
+        var searchFocused = textField != null && textField.isFocused();
         clearWidgets();
         if (browser.catalog() != service.catalog()) {
             rebuildCatalog(service.catalog());
         }
         calculateModelList();
-        pageScope = service.openRequestScope();
 
         x = (width - 420) / 2;
         y = (height - 235) / 2;
         var previousSearch = textField == null ? "" : textField.getValue();
-        var focused = textField != null && textField.isFocused();
+        var focused = searchFocused;
         textField = new EditBox(font, x + 144, y + 6, 140, 16, Component.literal("YSM Search Box"));
         textField.setValue(previousSearch);
         textField.setTextColor(0xFFF3EFE0);
@@ -127,9 +204,36 @@ public class PlayerModelScreen extends Screen {
 
         addHeaderButtons();
         addPageButtons();
-        var assets = service.createAssetBatch(pageScope);
-        addCatalogButtons(assets);
-        assets.submit();
+        var signature = pageSignature();
+        if (pageScope != null && pageScope.matches(signature)) {
+            for (var slot = 0; slot < pageWidgets.size(); slot++) {
+                var widget = pageWidgets.get(slot);
+                widget.setX(x + 143 + 55 * (slot % 5));
+                widget.setY(y + 28 + 93 * (slot / 5));
+                addRenderableWidget(widget);
+            }
+            if (pageWidgets.contains(previousFocus))
+                setFocused(previousFocus);
+        } else {
+            var previous = pageScope;
+            pageScope = service.demands().replacePage(previous, signature);
+            clearPageWidgets();
+            pageFrame = new com.elfmcys.ysm.client.gui.button.CatalogPageFrame(pageScope, service::createAssetBatch);
+            pageScope.action(pageFrame);
+            addCatalogButtons(pageFrame.images());
+        }
+        if (searchFocused)
+            setFocused(textField);
+    }
+
+    private net.minecraft.client.gui.components.Button.OnPress textureNavigationAction() {
+        return ignored -> {
+            if (!canOpenTexturePage())
+                return;
+            var target = currentTextureTarget();
+            if (target != null)
+                openTexturePage(target);
+        };
     }
 
     private void addHeaderButtons() {
@@ -138,50 +242,37 @@ public class PlayerModelScreen extends Screen {
             if (player != null) {
                 EntityCapabilityHolder.get(player, PlayerAnimatableCapabilityProvider.CAP).ifPresent(capability -> {
                     var model = capability.getModelRenderTarget();
-                    if (model != null && model.info().metadata() != null) {
-                        Minecraft.getInstance().setScreen(getModelInfoScreen(this, model));
+                    if (model != null && model.info().hasMetadata()) {
+                        showScreen(getModelInfoScreen(this, model));
                     }
                 });
             }
         })).setTooltips("gui.yes_steve_model.model.info");
-        addRenderableWidget(new FlatIconButton(x + 28, y + 5, 79, 20, 32, 16, ignored -> {
-            var player = Minecraft.getInstance().player;
-            if (player != null) {
-                EntityCapabilityHolder.get(player, PlayerAnimatableCapabilityProvider.CAP).ifPresent(capability -> {
-                    var model = capability.getModelRenderTarget();
-                    if (model != null && capability.getModelHash() != null) {
-                        Minecraft.getInstance().setScreen(getTextureScreen(this, capability.getModelHash(), model));
-                    }
-                });
-            }
-        })).setTooltips("gui.yes_steve_model.model.texture");
+        textureButton =
+            addRenderableWidget(new FlatIconButton(x + 28, y + 5, 79, 20, 32, 16, textureNavigationAction()))
+                .setTooltips("gui.yes_steve_model.model.texture");
         addRenderableWidget(new StarButton(x + 110, y + 5));
 
         if (StringUtils.isNotBlank(browser.currentPack())) {
-            addRenderableWidget(new FlatIconButton(x + 110, y + 27, 20, 20, 0, 32,
-                    ignored -> backToParent()).setTooltips("gui.back"));
+            addRenderableWidget(
+                new FlatIconButton(x + 110, y + 27, 20, 20, 0, 32, ignored -> backToParent()).setTooltips("gui.back"));
         }
 
-        addRenderableWidget(Checkbox.builder(
-                        Component.translatable("gui.yes_steve_model.show_model_id_first"), font)
-                .pos(x + 5, y - 22)
-                .selected(ClientConfig.SHOW_MODEL_ID_FIRST.get())
-                .onValueChange((checkbox, selected) -> {
-                    ClientConfig.SHOW_MODEL_ID_FIRST.set(selected);
-                })
-                .build());
+        addRenderableWidget(Checkbox.builder(Component.translatable("gui.yes_steve_model.show_model_id_first"), font)
+            .pos(x + 5, y - 22).selected(ClientConfig.SHOW_MODEL_ID_FIRST.get())
+            .onValueChange((checkbox, selected) -> ClientConfig.SHOW_MODEL_ID_FIRST.set(selected)).build());
 
         addCategoryButton(x + 328, 32, CatalogBrowserState.Category.ALL, "gui.yes_steve_model.all_models");
         addCategoryButton(x + 308, 48, CatalogBrowserState.Category.AUTH, "gui.yes_steve_model.auth_models");
         addCategoryButton(x + 288, 0, CatalogBrowserState.Category.STAR, "gui.yes_steve_model.star_models");
-        addRenderableWidget(new FlatIconButton(x + 397, y + 5, 18, 18, 16, 16,
-                ignored -> minecraft.setScreen(new ConfigScreen(this)))
+        addRenderableWidget(
+            new FlatIconButton(x + 397, y + 5, 18, 18, 16, 16, ignored -> showScreen(new ConfigScreen(this)))
                 .setTooltips("gui.yes_steve_model.config"));
         addRenderableWidget(new FlatIconButton(x + 377, y + 5, 18, 18, 0, 16,
-                ignored -> DownloadScreenInterModEvent.openDownloadScreen(this))
-                .setTooltips("gui.yes_steve_model.download"));
-        addRenderableWidget(new FlatIconButton(x + 357, y + 5, 18, 18, 80, 0,
-                ignored -> minecraft.setScreen(new OpenModelFolderScreen(this)))
+            ignored -> DownloadScreenInterModEvent.openDownloadScreen(this))
+            .setTooltips("gui.yes_steve_model.download"));
+        addRenderableWidget(
+            new FlatIconButton(x + 357, y + 5, 18, 18, 80, 0, ignored -> showScreen(new OpenModelFolderScreen(this)))
                 .setTooltips("gui.yes_steve_model.open_model_folder.open"));
     }
 
@@ -196,117 +287,143 @@ public class PlayerModelScreen extends Screen {
 
     private void addPageButtons() {
         addRenderableWidget(new FlatColorButton(x + 198, y + 215, 52, 14,
-                Component.translatable("gui.yes_steve_model.pre_page"), ignored -> {
-            if (browser.page() > 0) {
-                browser.page(browser.page() - 1);
-                init();
-            }
-        }));
+            Component.translatable("gui.yes_steve_model.pre_page"), ignored -> {
+                if (browser.page() > 0) {
+                    browser.page(browser.page() - 1);
+                    init();
+                }
+            }));
         addRenderableWidget(new FlatColorButton(x + 308, y + 215, 52, 14,
-                Component.translatable("gui.yes_steve_model.next_page"), ignored -> {
-            if (browser.page() < browser.maxPage()) {
-                browser.page(browser.page() + 1);
-                init();
-            }
-        }));
+            Component.translatable("gui.yes_steve_model.next_page"), ignored -> {
+                if (browser.page() < browser.maxPage()) {
+                    browser.page(browser.page() + 1);
+                    init();
+                }
+            }));
     }
 
-    private void addCatalogButtons(ClientAssetBatch assets) {
+    private void addCatalogButtons(PageImages assets) {
         var player = minecraft == null ? null : minecraft.player;
         if (player == null) {
             return;
         }
-        var auth = EntityCapabilityHolder.get(player, AuthModelsCapabilityProvider.AUTH_MODELS_CAP).orElse(null);
         for (var slot = 0; slot < 10; slot++) {
             var index = slot + browser.page() * 10;
             var xStart = x + 143 + 55 * (slot % 5);
             var yStart = y + 28 + 93 * (slot / 5);
             if (index < browser.packs().size()) {
                 var pack = browser.packs().get(index);
-                var button = new PackButton(xStart, yStart, 52, 90, pack,
-                        packDescriptors.get(pack.hierarchy()), assets, ignored -> {
-                    browser.enterPack(pack.hierarchy());
-                    init();
-                });
+                var button = new PackButton(xStart, yStart, 52, 90, pack, packDescriptors.get(pack.hierarchy()), assets,
+                    ignored -> {
+                        browser.enterPack(pack.hierarchy());
+                        init();
+                    });
                 packButtons.add(button);
+                pageWidgets.add(button);
                 addRenderableWidget(button);
                 continue;
             }
             index -= browser.packs().size();
-            if (index < 0 || index >= browser.models().size()) {
+            if (index >= 0 && index < browser.models().size()) {
+                var entry = browser.models().get(index);
+                var button = new CatalogModelButton(xStart, yStart, entry, () -> requiresAuthorization(entry),
+                    pageFrame, pageScope, new CustomGuiPlayerEntity(), this::selectModel, this::openTexturePage,
+                    this::canOpenTexturePage);
+                modelButtons.add(button);
+                pageWidgets.add(button);
+                addRenderableWidget(button);
                 continue;
             }
-            var entry = browser.models().get(index);
-            var needAuth = entry.authorizationRequired()
-                    && (auth == null || !auth.containModel(entry.modelHash()));
-            var button = new CatalogModelButton(xStart, yStart, entry, needAuth,
-                    pageScope, assets, this::selectModel,
-                    (hash, path, renderTarget) -> Minecraft.getInstance().setScreen(
-                            getTextureScreen(this, hash, renderTarget)), slot);
-            modelButtons.add(button);
-            addRenderableWidget(button);
+            index -= browser.models().size();
+            if (index >= 0 && index < browser.failed().size()) {
+                var button = new FailedCatalogModelButton(xStart, yStart, browser.failed().get(index));
+                failedButtons.add(button);
+                pageWidgets.add(button);
+                addRenderableWidget(button);
+            }
         }
+    }
+
+    private boolean requiresAuthorization(com.elfmcys.ysm.model.catalog.client.entry.ClientCatalogEntry entry) {
+        if (!entry.authorizationRequired())
+            return false;
+        var player = minecraft == null ? null : minecraft.player;
+        var auth = player == null ? null
+            : EntityCapabilityHolder.get(player, AuthModelsCapabilityProvider.AUTH_MODELS_CAP).orElse(null);
+        return service.modelSession().flatMap(session -> session.remoteSnapshot()).map(snapshot -> snapshot.grants())
+            .map(grants -> !grants.contains(entry.modelHash()))
+            .orElseGet(() -> auth == null || !auth.containModel(entry.modelHash()));
     }
 
     private void calculateModelList() {
         var player = minecraft == null ? null : minecraft.player;
         var auth = player == null ? null
-                : EntityCapabilityHolder.get(player, AuthModelsCapabilityProvider.AUTH_MODELS_CAP).orElse(null);
-        var stars = player == null ? null
-                : EntityCapabilityHolder.get(player, StarModelsCapabilityProvider.STAR_MODELS_CAP).orElse(null);
+            : EntityCapabilityHolder.get(player, AuthModelsCapabilityProvider.AUTH_MODELS_CAP).orElse(null);
+        var sessionGrants =
+            service.modelSession().flatMap(session -> session.remoteSnapshot()).map(snapshot -> snapshot.grants());
         browser.filter(textField == null ? "" : textField.getValue(), locale(), clientNotDisplayModels,
-                hash -> auth != null && auth.containModel(hash),
-                hash -> stars != null && stars.containModel(hash));
+            hash -> sessionGrants.map(grants -> grants.contains(hash))
+                .orElseGet(() -> auth != null && auth.containModel(hash)),
+            hash -> service.selection() != null && service.selection().favourite(hash));
     }
 
     private void rebuildCatalog(ClientCatalogSnapshot next) {
         packDescriptors.clear();
-        next.packs().forEach(pack -> packDescriptors.putIfAbsent(pack.subject().hierarchy(), pack));
-        browser.rebuild(next, this::packInfo);
-    }
-
-    private ModelPackInfo packInfo(PackOffer descriptor) {
-        var languages = new LinkedHashMap<String, Map<String, String>>();
-        descriptor.translations().forEach((locale, text) -> languages.put(locale,
-                Map.of("name", text.name(), "description", text.description())));
-        return new ModelPackInfo(descriptor.subject().hierarchy(), descriptor.name(), descriptor.description(),
-                null, Map.copyOf(languages));
+        next.packs().forEach(pack -> packDescriptors.putIfAbsent(pack.hierarchy(), pack));
+        browser.rebuild(next);
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        if (!hasCurrentWorld())
+            return;
+        updatePointer(mouseX, mouseY);
+        var currentPage = pageScope;
+        if (pageFrame != null)
+            pageFrame.prepare(List.copyOf(modelButtons), List.copyOf(packButtons),
+                minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(true), mouseX, mouseY, Util.getMillis());
+        if (!hasCurrentWorld() || pageScope != currentPage || currentPage != null && currentPage.isClosed())
+            return;
+        if (textureButton != null)
+            textureButton.active = canOpenTexturePage();
         extractBackground(graphics, mouseX, mouseY, partialTick);
-        graphics.fillGradient(x, y, x + 135, y + 235, 0xFF222222, 0xFF222222);
-        graphics.fillGradient(x + 138, y, x + 420, y + 235, 0xFF222222, 0xFF222222);
-        graphics.fillGradient(x + 351, y + 7, x + 352, y + 21, 0xFFF3EFE0, 0xFFF3EFE0);
+        RenderUtil.fillGradient(graphics, x, y, x + 135, y + 235, 0xFF222222, 0xFF222222);
+        RenderUtil.fillGradient(graphics, x + 138, y, x + 420, y + 235, 0xFF222222, 0xFF222222);
+        RenderUtil.fillGradient(graphics, x + 351, y + 7, x + 352, y + 21, 0xFFF3EFE0, 0xFFF3EFE0);
         textField.extractRenderState(graphics, mouseX, mouseY, partialTick);
         renderReferenceEntity(graphics, mouseX, mouseY, minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(true));
 
         if (textField.getValue().isEmpty() && !textField.isFocused()) {
-            graphics.text(font, Component.translatable("gui.yes_steve_model.search")
-                    .withStyle(ChatFormatting.ITALIC), x + 148, y + 10, 0xFF777777);
+            graphics.text(font, Component.translatable("gui.yes_steve_model.search").withStyle(ChatFormatting.ITALIC),
+                x + 148, y + 10, 0x777777);
         }
         var page = "%d/%d".formatted(browser.page() + 1, browser.maxPage() + 1);
-        graphics.text(font, page, x + 138 + (282 - font.width(page)) / 2,
-                y + 223 - font.lineHeight / 2, 0xFFF3EFE0);
-        var version = FabricLoader.getInstance().getModContainer(YesSteveModel.MOD_ID).map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("unknown");
+        graphics.text(font, page, x + 138 + (282 - font.width(page)) / 2, y + 223 - font.lineHeight / 2, 0xF3EFE0);
+        var version = net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer(YesSteveModel.MOD_ID)
+            .map(mod -> mod.getMetadata().getVersion().getFriendlyString()).orElse("dev");
         graphics.text(font, version, x + 2, y + 226, ChatFormatting.DARK_GRAY.getColor());
         if (!browser.currentPack().isBlank()) {
-            graphics.text(font, Component.literal("\uD83D\uDCC2 " + browser.currentPack())
-                    .withStyle(ChatFormatting.GRAY), x + 142, y - 12, 0xFFF3EFE0);
+            graphics.text(font,
+                Component
+                    .literal("\uD83D\uDCC2 "
+                        + com.elfmcys.ysm.model.domain.CatalogLocation.directory(browser.currentPack()).entry())
+                    .withStyle(ChatFormatting.GRAY),
+                x + 142, y - 12, 0xF3EFE0);
         }
-        if (service.loadingCount() > 0) {
-            var loading = Component.literal(Integer.toString(service.loadingCount()));
-            graphics.text(font, loading, x + 414 - font.width(loading), y + 218,
-                    ChatFormatting.DARK_GRAY.getColor());
+        var progress = service.catalogProgress();
+        if (progress != null) {
+            var loading = CatalogProgressText.of(progress);
+            graphics.text(font, loading, x + 414 - font.width(loading),
+                y + 215 + Math.round((14 - font.lineHeight) / 2f), ChatFormatting.DARK_GRAY.getColor());
         }
 
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
-        ((ScreenAccessor) this).ysm$renderables().stream().filter(FlatIconButton.class::isInstance).map(FlatIconButton.class::cast)
-                .forEach(button -> button.renderToolTip(graphics, this, mouseX, mouseY));
+        children().stream().filter(FlatIconButton.class::isInstance).map(FlatIconButton.class::cast)
+            .forEach(button -> button.renderToolTip(graphics, this, mouseX, mouseY));
         modelButtons.forEach(button -> button.renderTooltip(graphics, this, mouseX, mouseY));
-        ((ScreenAccessor) this).ysm$renderables().stream().filter(PackButton.class::isInstance).map(PackButton.class::cast)
-                .forEach(button -> button.renderComponentTooltip(graphics, this, mouseX, mouseY));
+        failedButtons.forEach(button -> button.renderTooltip(graphics, this, mouseX, mouseY));
+        children().stream().filter(PackButton.class::isInstance).map(PackButton.class::cast)
+            .forEach(button -> button.renderComponentTooltip(graphics, this, mouseX, mouseY));
     }
 
     protected void renderReferenceEntity(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
@@ -315,15 +432,19 @@ public class PlayerModelScreen extends Screen {
             return;
         }
         RenderUtil.pushScissor(graphics, x + 5, y + 29, x + 130, y + 200);
-        InventoryScreen.extractEntityInInventoryFollowsMouse(graphics, x + 5, y + 29, x + 130, y + 200, 70,
-                0, mouseX, mouseY, player);
+        InventoryScreen.extractEntityInInventoryFollowsMouse(graphics, x + 5, y + 29, x + 130, y + 200, 70, 0, mouseX,
+            mouseY, player);
         RenderUtil.popScissor(graphics);
 
         EntityCapabilityHolder.get(player, PlayerAnimatableCapabilityProvider.CAP).ifPresent(capability -> {
             var renderTarget = capability.getModelRenderTarget();
-            var fallback = capability.getModelHash() == null ? "default" : service.displayPath(capability.getModelHash());
+            var fallback =
+                capability.getModelHash() == null ? "default" : service.displayPath(capability.getModelHash());
             var name = renderTarget == null ? ModelIdUtil.getFileNameFromPath(fallback)
-                    : renderTarget.getDisplayName(ModelIdUtil.getFileNameFromPath(fallback));
+                : renderTarget.getDisplayName(ModelIdUtil.getFileNameFromPath(fallback));
+            var selection = service.selection();
+            if (selection != null && selection.isWaitingForSelectionOrInstall())
+                name = ".".repeat(1 + (int)((Util.getMillis() / 250L) % 3L));
             var lines = font.split(FormattedText.of(name), 125);
             var lineY = y + 205;
             for (FormattedCharSequence line : lines) {
@@ -335,13 +456,22 @@ public class PlayerModelScreen extends Screen {
 
     @Override
     public void tick() {
+        if (!hasCurrentWorld() || service.demands() == null || textField == null)
+            return;
         if (browser.catalog() != service.catalog()) {
-            init();
+            rebuildCatalog(service.catalog());
+            calculateModelList();
         }
+        if (pageScope == null || !pageScope.matches(pageSignature()))
+            init();
     }
 
     @Override
-    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+    public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
+        double mouseX = event.x();
+        double mouseY = event.y();
+        pointer.mouseMoved();
+        updatePointer(mouseX, mouseY);
         if (textField.mouseClicked(event, doubleClick)) {
             setFocused(textField);
             return true;
@@ -372,7 +502,9 @@ public class PlayerModelScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(KeyEvent event) {
+    public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+        int keyCode = event.key();
+        pointer.keyPressed();
         if (PlayerModelScreenKey.PLAYER_MODEL_KEY.matches(event) && !textField.isFocused()) {
             onClose();
             return true;
@@ -385,11 +517,12 @@ public class PlayerModelScreen extends Screen {
             }
             return true;
         }
-        return textField.isFocused() && textField.isVisible() && event.key() != 256
-                || super.keyPressed(event);
+        var handled = textField.isFocused() && textField.isVisible() && keyCode != GLFW.GLFW_KEY_ESCAPE
+            && keyCode != GLFW.GLFW_KEY_TAB || super.keyPressed(event);
+        updateKeyboardPointer();
+        return handled;
     }
 
-    @Override
     protected void insertText(String text, boolean overwrite) {
         if (overwrite) {
             textField.setValue(text);
@@ -401,6 +534,8 @@ public class PlayerModelScreen extends Screen {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         double delta = scrollY;
+        pointer.mouseMoved();
+        updatePointer(mouseX, mouseY);
         if (delta != 0 && mouseX > x + 143 && mouseX < x + 430 && mouseY > y + 25 && mouseY < y + 235) {
             if (delta > 0 && browser.page() > 0) {
                 browser.page(browser.page() - 1);
@@ -417,8 +552,17 @@ public class PlayerModelScreen extends Screen {
     @Override
     public void resize(int width, int height) {
         var search = textField == null ? "" : textField.getValue();
+        var previousFocus = getFocused();
+        var searchFocused = textField != null && textField.isFocused();
+        var previousPage = pageScope;
         super.resize(width, height);
+        if (textField == null)
+            return;
         textField.setValue(search);
+        if (searchFocused)
+            setFocused(textField);
+        else if (pageScope == previousPage && pageWidgets.contains(previousFocus))
+            setFocused(previousFocus);
     }
 
     @Override
@@ -432,24 +576,75 @@ public class PlayerModelScreen extends Screen {
         return false;
     }
 
-    private void closeModelButtons() {
-        modelButtons.forEach(CatalogModelButton::close);
+    private void clearPageWidgets() {
         modelButtons.clear();
+        failedButtons.clear();
+        packButtons.clear();
+        pageWidgets.clear();
     }
 
     private void closePage() {
-        closeModelButtons();
-        packButtons.forEach(PackButton::close);
-        packButtons.clear();
-        if (pageScope != null) {
-            pageScope.close();
-            pageScope = null;
-        }
+        var previous = pageScope;
+        pageScope = null;
+        pageFrame = null;
+        clearPageWidgets();
+        if (previous != null)
+            previous.close();
     }
 
     private void backToParent() {
         browser.backToParent();
         init();
+    }
+
+    @Override
+    public void mouseMoved(double mouseX, double mouseY) {
+        pointer.mouseMoved();
+        super.mouseMoved(mouseX, mouseY);
+        updatePointer(mouseX, mouseY);
+    }
+
+    private void updateKeyboardPointer() {
+        if (pageScope != null)
+            pageScope.pointer(getFocused() instanceof CatalogModelButton card ? card.target() : null);
+    }
+
+    private void updatePointer(double mouseX, double mouseY) {
+        if (pageScope != null)
+            pageScope.pointer(
+                pointer.current(minecraft.getLastInputType().isKeyboard(), getFocused(), modelButtons, mouseX, mouseY));
+    }
+
+    private PageSignature pageSignature() {
+        var result = new ArrayList<Object>(10);
+        for (var slot = 0; slot < 10; slot++) {
+            var index = slot + browser.page() * 10;
+            if (index < browser.packs().size()) {
+                var pack = browser.packs().get(index);
+                var descriptor = packDescriptors.get(pack.hierarchy());
+                result.add(descriptor == null ? "pack:" + pack.hierarchy() : descriptor);
+                continue;
+            }
+            index -= browser.packs().size();
+            if (index >= 0 && index < browser.models().size()) {
+                var entry = browser.models().get(index);
+                result.add("model:" + entry.modelHash() + ":" + entry.content().representation().identity() + ":"
+                    + entry.entry() + ":" + entry.origin());
+                continue;
+            }
+            index -= browser.models().size();
+            if (index >= 0 && index < browser.failed().size()) {
+                result.add("failed:" + browser.failed().get(index));
+            } else {
+                result.add("empty");
+            }
+        }
+        return new PageSignature(browser.page(), browser.category(), browser.currentPack(),
+            textField == null ? "" : textField.getValue(), List.copyOf(result));
+    }
+
+    private record PageSignature(int page, CatalogBrowserState.Category category, String pack, String query,
+        List<Object> members) {
     }
 
     private String locale() {

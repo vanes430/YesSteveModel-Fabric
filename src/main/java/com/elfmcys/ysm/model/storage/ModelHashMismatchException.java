@@ -1,15 +1,13 @@
 package com.elfmcys.ysm.model.storage;
 
-import com.elfmcys.ysm.model.catalog.CatalogModelLocation;
-import com.elfmcys.ysm.model.domain.Hash256;
+import com.elfmcys.ysm.model.domain.CatalogLocation;
+import com.elfmcys.ysm.model.domain.ModelId;
 
 import java.io.IOException;
 
 /** Indicates that packaged raw builtin content no longer matches its generated index. */
 public final class ModelHashMismatchException extends IOException {
-    public ModelHashMismatchException(CatalogModelLocation location, Hash256 expected,
-                                      Hash256 actual) {
-        super("Builtin model hash mismatch at " + location.path() + ": expected=" + expected
-                + ", actual=" + actual);
+    public ModelHashMismatchException(CatalogLocation location, ModelId expected, ModelId actual) {
+        super("Builtin model hash mismatch at " + location.path() + ": expected=" + expected + ", actual=" + actual);
     }
 }

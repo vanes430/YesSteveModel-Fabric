@@ -1,0 +1,4 @@
+com.elfmcys.ysm.testutil.MinecraftBootstrapExtension
+com.elfmcys.ysm.testutil.DerivedStorageTestScope
+com.elfmcys.ysm.testutil.NativeLibraryExtension
+com.elfmcys.ysm.testutil.TestFileLinks

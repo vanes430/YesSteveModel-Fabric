@@ -3,6 +3,17 @@ package com.elfmcys.ysm.natives.render;
 import com.elfmcys.ysm.natives.NativeProfiler;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 
+/**
+ * Replays completed native output to an unknown host consumer layout.
+ *
+ * <p>
+ * Execution: shares one process-wide carrier. NativeRenderer's caller excludes overlapping allocation, native fill, and
+ * replay, with no nested rendering from a consumer callback.
+ *
+ * <p>
+ * Seam: implements the fallback branch of the [host output
+ * handoff](docs/architecture/rendering/overview.md#rendertypecontext-与-vertexkind).
+ */
 class FallbackVertexWriter {
     private static final int STRIDE = 8;
 
@@ -15,42 +26,51 @@ class FallbackVertexWriter {
     private static final int INDEX_TEX_V = 6;
     private static final int INDEX_LIGHT = 7;
 
-    private static float[] VERTEX_DATA;
+    private static int[] VERTEX_DATA;
 
-    static float[] getVertexData(int vertexCount) {
-        var size = vertexCount * STRIDE;
+    /** Borrows at least vertexCount * 8 ints; elements beyond the native-filled prefix are not output. */
+    static int[] getVertexData(int vertexCount) {
+        var size = Math.multiplyExact(vertexCount, STRIDE);
         if (VERTEX_DATA == null || VERTEX_DATA.length < size) {
-            VERTEX_DATA = new float[size];
+            VERTEX_DATA = new int[size];
         }
         return VERTEX_DATA;
     }
 
+    /**
+     * <p>
+     * Requires: native rendering succeeded for exactly this prefix of the current carrier.
+     *
+     * <p>
+     * Failure: consumer exceptions propagate unchanged after any already accepted prefix. The caller must not replay
+     * that prefix as a recovery attempt.
+     */
     static void write(VertexConsumer vertexBuffer, int vertexCount, int overlayUv) {
         try (var ignored = NativeProfiler.beginFallbackVertexWrite()) {
             var vertexData = VERTEX_DATA;
             for (int i = 0; i < vertexCount; i++) {
                 var offset = i * STRIDE;
 
-                var color = Float.floatToRawIntBits(vertexData[offset + INDEX_COLOR]);
+                var color = vertexData[offset + INDEX_COLOR];
                 var r = (color & 0xFF) / 255f;
                 var g = ((color >>> 8) & 0xFF) / 255f;
                 var b = ((color >>> 16) & 0xFF) / 255f;
                 var a = (color >>> 24) / 255f;
 
-                var normal = Float.floatToRawIntBits(vertexData[offset + INDEX_NORMAL]);
-                var normalX = (byte) ((normal >> 16) & 0xFF) * 127;
-                var normalY = (byte) ((normal >> 8) & 0xFF) * 127;
-                var normalZ = (byte) ((normal & 0xFF)) * 127;
+                var normal = vertexData[offset + INDEX_NORMAL];
+                var normalX = ((byte)((normal & 0xFF))) / 127f;
+                var normalY = ((byte)((normal >>> 8) & 0xFF)) / 127f;
+                var normalZ = ((byte)((normal >>> 16) & 0xFF)) / 127f;
 
-                vertexBuffer.addVertex(
-                                vertexData[offset + INDEX_X],
-                                vertexData[offset + INDEX_Y],
-                                vertexData[offset + INDEX_Z])
-                        .setColor(r, g, b, a)
-                        .setUv(vertexData[offset + INDEX_TEX_U], vertexData[offset + INDEX_TEX_V])
-                        .setOverlay(overlayUv)
-                        .setLight(Float.floatToRawIntBits(vertexData[offset + INDEX_LIGHT]))
-                        .setNormal(normalX, normalY, normalZ);
+                vertexBuffer
+                    .addVertex(Float.intBitsToFloat(vertexData[offset + INDEX_X]),
+                        Float.intBitsToFloat(vertexData[offset + INDEX_Y]),
+                        Float.intBitsToFloat(vertexData[offset + INDEX_Z]))
+                    .setColor(r, g, b, a)
+                    .setUv(Float.intBitsToFloat(vertexData[offset + INDEX_TEX_U]),
+                        Float.intBitsToFloat(vertexData[offset + INDEX_TEX_V]))
+                    .setOverlay(overlayUv).setLight(vertexData[offset + INDEX_LIGHT])
+                    .setNormal(normalX, normalY, normalZ);
             }
         }
     }

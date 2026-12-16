@@ -167,6 +167,7 @@ public final class ServerModelService implements AutoCloseable {
             throw failure;
         }
         if (server.isDedicatedServer()) {
+            INSTANCE.catalog.activate(trace.context());
             INSTANCE.catalog.reload(trace.context());
         }
         return INSTANCE;

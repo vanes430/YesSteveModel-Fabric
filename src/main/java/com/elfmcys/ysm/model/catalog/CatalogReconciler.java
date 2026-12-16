@@ -295,16 +295,15 @@ public final class CatalogReconciler {
                 case INVALID_AUDIO -> ModelScanWarning.Kind.INVALID_AUDIO;
                 case MOLANG_SYNTAX_DEGRADED -> ModelScanWarning.Kind.MOLANG_SYNTAX_DEGRADED;
             };
-            var syntaxFailures = matching.stream().map(RawModelDiagnostic::sourceFailure).filter(Objects::nonNull)
-                .toList();
+            var syntaxFailures =
+                matching.stream().map(RawModelDiagnostic::sourceFailure).filter(Objects::nonNull).toList();
             for (var failure : syntaxFailures) {
-                MolangTrace.parseFailure(RuntimeTrace.clientIfStarted(), modelId.toString(),
-                    failure.location().value(), failure.segmentIndex(), failure.sourceOffset(), failure.detail());
+                MolangTrace.parseFailure(RuntimeTrace.clientIfStarted(), modelId.toString(), failure.location().value(),
+                    failure.segmentIndex(), failure.sourceOffset(), failure.detail());
             }
-            var syntaxDetails = syntaxFailures.stream()
-                .map(failure -> new ModelScanWarning.SyntaxDetail(failure.location().value(), failure.segmentIndex(),
-                    failure.sourceOffset(), failure.detail()))
-                .toList();
+            var syntaxDetails =
+                syntaxFailures.stream().map(failure -> new ModelScanWarning.SyntaxDetail(failure.location().value(),
+                    failure.segmentIndex(), failure.sourceOffset(), failure.detail())).toList();
             warnings.add(new ModelScanWarning(observation.key().root().rootKind(),
                 observation.key().relativePath().value(), modelId, warningKind, matching.size(), syntaxDetails));
         }

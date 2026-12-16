@@ -404,14 +404,14 @@ public final class RenderTargetExpressionModuleFactory {
 
     private static String semanticDetail(CompilationUnit unit, SemanticCompilationException failure) {
         var program = failure.programId().value();
-        var location = program < unit.programs().size() ? unit.programs().get(program).location().value()
-            : "program#" + program;
+        var location =
+            program < unit.programs().size() ? unit.programs().get(program).location().value() : "program#" + program;
         return " reason=" + failure.reason() + " program=" + location + " node=" + failure.nodePath();
     }
 
     private static String backendDetail(BackendException failure) {
-        var first = failure.diagnostics().isEmpty() ? "" : " first=" + failure.diagnostics().get(0).code() + ':'
-            + failure.diagnostics().get(0).message();
+        var first = failure.diagnostics().isEmpty() ? ""
+            : " first=" + failure.diagnostics().get(0).code() + ':' + failure.diagnostics().get(0).message();
         return " reason=" + failure.failureKind() + " diagnostics=" + failure.totalDiagnosticCount() + first;
     }
 

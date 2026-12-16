@@ -28,8 +28,8 @@ public final class MolangTrace {
         String detail, Throwable failure) {
         if (!global(scope))
             return;
-        scope.context().error(TraceCategory.ANIMATION, "molang-aot container=" + container + " target=" + target
-            + " set=" + set + detail, failure);
+        scope.context().error(TraceCategory.ANIMATION,
+            "molang-aot container=" + container + " target=" + target + " set=" + set + detail, failure);
     }
 
     private static boolean global(@Nullable TraceScope scope) {

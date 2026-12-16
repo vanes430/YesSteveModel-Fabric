@@ -38,9 +38,8 @@ public record ExpressionWarning(ProgramKey programKey, String sourceLocation, St
             return;
         for (var recovery : recoveries) {
             var body = new StringBuilder("container=").append(container).append(" target=").append(target)
-                .append(" set=").append(set.id()).append(" reason=").append(recovery.reason())
-                .append(" callee=").append(recovery.callee().canonical())
-                .append(" supplied=").append(recovery.suppliedArguments());
+                .append(" set=").append(set.id()).append(" reason=").append(recovery.reason()).append(" callee=")
+                .append(recovery.callee().canonical()).append(" supplied=").append(recovery.suppliedArguments());
             if (recovery.reason() == LocalCallRecovery.Reason.ARITY)
                 body.append(" range=").append(recovery.minimumArguments()).append("..")
                     .append(recovery.maximumArguments());

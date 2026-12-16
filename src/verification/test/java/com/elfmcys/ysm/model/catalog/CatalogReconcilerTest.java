@@ -188,8 +188,8 @@ class CatalogReconcilerTest {
         try (var capture = new TraceTestScope()) {
             candidate = scan(root);
             var parseFailures = capture.events().stream().filter(event -> event.getLevel() == Level.ERROR)
-                .map(event -> event.getMessage().getFormattedMessage())
-                .filter(line -> line.contains("molang-parse")).toList();
+                .map(event -> event.getMessage().getFormattedMessage()).filter(line -> line.contains("molang-parse"))
+                .toList();
             assertEquals(10, parseFailures.size());
             assertTrue(parseFailures.stream()
                 .allMatch(line -> line.contains("segment=0") && line.contains("offset=") && line.contains("detail=")));

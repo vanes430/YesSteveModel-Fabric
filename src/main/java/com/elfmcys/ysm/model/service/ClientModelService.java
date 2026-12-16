@@ -268,9 +268,7 @@ public final class ClientModelService implements AutoCloseable {
 
     private static void completeRequired(BootstrapCandidate candidate) {
         var minecraft = Minecraft.getInstance();
-        if (minecraft.isSameThread()) {
-            minecraft.managedBlock(candidate.required::isDone);
-        }
+        minecraft.managedBlock(candidate.required::isDone);
         candidate.required.join();
     }
 

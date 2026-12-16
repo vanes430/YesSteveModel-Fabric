@@ -77,7 +77,7 @@ public class YesSteveModel implements ModInitializer, ClientModInitializer {
 
         ClientSetupEvent.registerKeyMappings();
         ClientSetupEvent.registerGuiOverlays();
-        ClientSetupEvent.onClientSetup();
+        net.minecraft.client.Minecraft.getInstance().schedule(ClientSetupEvent::onClientSetup);
     }
 
     public static void registerEventHandler(Object handler) {

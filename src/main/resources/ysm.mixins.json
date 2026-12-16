@@ -4,7 +4,6 @@
   "package": "com.elfmcys.ysm.mixin",
   "plugin": "com.elfmcys.ysm.mixin.plugin.MixinTweaker",
   "compatibilityLevel": "JAVA_25",
-  "refmap": "ysm.refmap.json",
   "injectors": {
     "defaultRequire": 1
   },
@@ -14,7 +13,6 @@
     "client.MouseHandlerMixin",
     "client.ClientPacketListenerMixin",
     "client.ClientEntityPairingMixin",
-    "client.ClientLevelMixin",
     "client.ClientPlayerBindingMixin",
     "client.EntityRenderDispatcherMixin",
     "client.EntityRenderDispatcherExtractMixin",

@@ -4,7 +4,6 @@ import com.elfmcys.ysm.capability.fabric.EntityCapabilityHolder;
 import com.elfmcys.ysm.capability.ModelInfoCapability;
 import com.elfmcys.ysm.capability.ModelInfoCapabilityProvider;
 import com.elfmcys.ysm.network.fabric.ServerPlayerBinding;
-import net.minecraft.network.PacketSendListener;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundLoginPacket;
 import net.minecraft.network.protocol.game.ClientboundRespawnPacket;
@@ -25,9 +24,8 @@ public abstract class ServerPlayerBindingMixin implements ServerPlayerBinding {
     @Unique
     private long ysm$playerInstanceId;
 
-    @Inject(method = "send(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketSendListener;)V",
-        at = @At("RETURN"))
-    private void ysm$playerBindingSent(Packet<?> packet, PacketSendListener listener, CallbackInfo ci) {
+    @Inject(method = "send(Lnet/minecraft/network/protocol/Packet;)V", at = @At("RETURN"))
+    private void ysm$playerBindingSent(Packet<?> packet, CallbackInfo ci) {
         if (packet instanceof ClientboundLoginPacket) {
             ysm$playerInstanceId = 1;
         } else if (packet instanceof ClientboundRespawnPacket) {

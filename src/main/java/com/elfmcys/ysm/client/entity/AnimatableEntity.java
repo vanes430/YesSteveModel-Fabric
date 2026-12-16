@@ -1483,7 +1483,8 @@ public abstract class AnimatableEntity<TEntity extends Entity>
     /** Enables demand and presentation once the target and its role inputs refer to the same operation. */
     protected final void finishModelSelection() {
         registerDemandIfAvailable();
-        if (isWorldPlayer() && modelBinding.resourceHolder() == null) {
+        if (isWorldPlayer() && (modelBinding.resourceHolder() == null
+            || modelBinding.isIntrinsicDefault() && !modelBinding.installedForSelection(selectionOperation()))) {
             var request = worldAssignment().request();
             if (request == null || request.modelId().isIntrinsicDefault()
                 || !ClientModelService.instance().hasReadyForEntity(request)) {

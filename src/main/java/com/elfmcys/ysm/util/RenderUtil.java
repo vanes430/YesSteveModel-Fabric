@@ -421,6 +421,80 @@ public final class RenderUtil {
         }
     }
 
+    public static <T extends LivingEntity, TAnimatable extends CustomHumanoidEntity<T>> void renderModelInGui(
+        GuiGraphicsExtractor graphics, ScreenRectangle area, float scale, float partialTick,
+        TAnimatable animatableEntity, GeoReplacedEntityRenderer<T, TAnimatable> renderer,
+        boolean disablePreviewRotation, boolean disableEquipments) {
+        renderModelInGui(graphics, area, scale, partialTick, animatableEntity, renderer, disablePreviewRotation,
+            disableEquipments, YsmPreviewRenderState.Lane.MODEL_GRID);
+    }
+
+    public static <T extends LivingEntity, TAnimatable extends CustomHumanoidEntity<T>> void renderModelInGui(
+        GuiGraphicsExtractor graphics, ScreenRectangle area, float scale, float partialTick,
+        TAnimatable animatableEntity, GeoReplacedEntityRenderer<T, TAnimatable> renderer,
+        boolean disablePreviewRotation, boolean disableEquipments, YsmPreviewRenderState.Lane lane) {
+        submitPreview(graphics,
+            YsmPreviewRenderState.of(lane, List.of(),
+                modelInGuiTask(partialTick, animatableEntity, renderer, disableEquipments), List.of(), List.of(),
+                poseMatrixFor(area, scale, disablePreviewRotation, animatableEntity), area, scale,
+                peekScissor(graphics), false));
+    }
+
+    private static <T extends LivingEntity, TAnimatable extends CustomHumanoidEntity<T>>
+        YsmPreviewRenderState.YsmRenderTask modelInGuiTask(float partialTick, TAnimatable animatableEntity,
+            GeoReplacedEntityRenderer<T, TAnimatable> renderer, boolean disableEquipments) {
+        return (poseStack, collector, cameraState) -> renderModel(animatableEntity, 180, partialTick, renderer,
+            disableEquipments, poseStack, collector, cameraState);
+    }
+
+    private static <T extends LivingEntity, TAnimatable extends CustomHumanoidEntity<T>> Matrix4f
+        poseMatrixFor(ScreenRectangle area, float scale, boolean disablePreviewRotation, TAnimatable animatableEntity) {
+        float areaHeight = area.height() / scale;
+        float feet = areaHeight * 1.04F;
+        PoseStack pose = new PoseStack();
+        pose.translate(0, feet - areaHeight, 0);
+        pose.mulPose(Axis.ZP.rotationDegrees(180));
+        pose.mulPose(Axis.YP.rotationDegrees(20));
+        pose.mulPose(Axis.XP.rotationDegrees(disablePreviewRotation ? 0 : -10));
+        return new Matrix4f(pose.last().pose());
+    }
+
+    private static <T extends LivingEntity, TAnimatable extends CustomHumanoidEntity<T>> void renderModel(
+        TAnimatable animatableEntity, float yRotGui, float partialTick,
+        GeoReplacedEntityRenderer<T, TAnimatable> renderer, boolean disableEquipments, PoseStack poseStack,
+        net.minecraft.client.renderer.SubmitNodeCollector collector,
+        net.minecraft.client.renderer.state.level.CameraRenderState cameraState) {
+        T living = animatableEntity.getEntity();
+        EntitySnapshot snapshot = EntitySnapshot.capture(living, disableEquipments);
+        if (disableEquipments)
+            clearEquipment(living);
+        living.yBodyRot = yRotGui;
+        living.yBodyRotO = yRotGui;
+        living.setYRot(yRotGui);
+        living.yRotO = yRotGui;
+        living.setXRot(0);
+        living.xRotO = 0;
+        living.yHeadRot = yRotGui;
+        living.yHeadRotO = yRotGui;
+        Float vehicleYRot = null;
+        if (living.getVehicle() instanceof LivingEntity vehicle) {
+            vehicleYRot = vehicle.getYRot();
+            living.yHeadRot = vehicleYRot;
+            living.yHeadRotO = vehicleYRot;
+        }
+        poseStack.pushPose();
+        if (vehicleYRot != null)
+            poseStack.mulPose(Axis.YP.rotationDegrees(vehicleYRot - yRotGui));
+        renderer.renderAnimatableEntity(animatableEntity, 0, partialTick, poseStack, collector, 0xf000f0, cameraState);
+        poseStack.popPose();
+        snapshot.restore(living);
+    }
+
+    private static void clearEquipment(LivingEntity entity) {
+        for (EquipmentSlot slot : EquipmentSlot.values())
+            entity.setItemSlot(slot, ItemStack.EMPTY);
+    }
+
     public static void renderExtraPlayerEntity(GuiGraphicsExtractor graphics, LocalPlayer player, double posX,
         double posY, float scale, float yawOffset, int z, float partialTick) {
         EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();

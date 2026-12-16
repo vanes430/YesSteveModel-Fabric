@@ -328,7 +328,7 @@ public class PlayerModelScreen extends ModelScreen {
                 var entry = browser.models().get(index);
                 var button = new CatalogModelButton(xStart, yStart, entry, () -> requiresAuthorization(entry),
                     pageFrame, pageScope, new CustomGuiPlayerEntity(), this::selectModel, this::openTexturePage,
-                    this::canOpenTexturePage);
+                    this::canOpenTexturePage, slot);
                 modelButtons.add(button);
                 pageWidgets.add(button);
                 addRenderableWidget(button);
@@ -395,26 +395,26 @@ public class PlayerModelScreen extends ModelScreen {
 
         if (textField.getValue().isEmpty() && !textField.isFocused()) {
             graphics.text(font, Component.translatable("gui.yes_steve_model.search").withStyle(ChatFormatting.ITALIC),
-                x + 148, y + 10, 0x777777);
+                x + 148, y + 10, 0xFF777777);
         }
         var page = "%d/%d".formatted(browser.page() + 1, browser.maxPage() + 1);
-        graphics.text(font, page, x + 138 + (282 - font.width(page)) / 2, y + 223 - font.lineHeight / 2, 0xF3EFE0);
+        graphics.text(font, page, x + 138 + (282 - font.width(page)) / 2, y + 223 - font.lineHeight / 2, 0xFFF3EFE0);
         var version = net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer(YesSteveModel.MOD_ID)
             .map(mod -> mod.getMetadata().getVersion().getFriendlyString()).orElse("dev");
-        graphics.text(font, version, x + 2, y + 226, ChatFormatting.DARK_GRAY.getColor());
+        graphics.text(font, version, x + 2, y + 226, 0xFF000000 | ChatFormatting.DARK_GRAY.getColor());
         if (!browser.currentPack().isBlank()) {
             graphics.text(font,
                 Component
                     .literal("\uD83D\uDCC2 "
                         + com.elfmcys.ysm.model.domain.CatalogLocation.directory(browser.currentPack()).entry())
                     .withStyle(ChatFormatting.GRAY),
-                x + 142, y - 12, 0xF3EFE0);
+                x + 142, y - 12, 0xFFF3EFE0);
         }
         var progress = service.catalogProgress();
         if (progress != null) {
             var loading = CatalogProgressText.of(progress);
             graphics.text(font, loading, x + 414 - font.width(loading),
-                y + 215 + Math.round((14 - font.lineHeight) / 2f), ChatFormatting.DARK_GRAY.getColor());
+                y + 215 + Math.round((14 - font.lineHeight) / 2f), 0xFF000000 | ChatFormatting.DARK_GRAY.getColor());
         }
 
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);

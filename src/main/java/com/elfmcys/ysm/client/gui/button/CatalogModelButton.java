@@ -49,13 +49,22 @@ public final class CatalogModelButton extends Button implements AutoCloseable, C
     private final Component pathName;
     private final CatalogModelCardState state;
     private final java.util.function.BooleanSupplier navigation;
+    private final int slot;
 
     public CatalogModelButton(int x, int y, ClientCatalogEntry entry,
         java.util.function.BooleanSupplier authorizationRequired, CatalogPageFrame frame,
         ClientDemandCoordinator.PageScope page, CustomGuiPlayerEntity entity, SelectionHandler selection,
         RenderTargetHandler openRenderTarget, java.util.function.BooleanSupplier navigation) {
+        this(x, y, entry, authorizationRequired, frame, page, entity, selection, openRenderTarget, navigation, 0);
+    }
+
+    public CatalogModelButton(int x, int y, ClientCatalogEntry entry,
+        java.util.function.BooleanSupplier authorizationRequired, CatalogPageFrame frame,
+        ClientDemandCoordinator.PageScope page, CustomGuiPlayerEntity entity, SelectionHandler selection,
+        RenderTargetHandler openRenderTarget, java.util.function.BooleanSupplier navigation, int slot) {
         super(x, y, 52, 90, name(CatalogModelMetadata.from(entry)), ignored -> {
         }, DEFAULT_NARRATION);
+        this.slot = slot;
         this.entry = entry;
         this.metadata = CatalogModelMetadata.from(entry);
         this.entity = entity;
@@ -175,8 +184,12 @@ public final class CatalogModelButton extends Button implements AutoCloseable, C
     private void renderEntity(GuiGraphicsExtractor graphics) {
         RenderUtil.pushScissor(graphics, getX(), getY(), getX() + width, getY() + height - 20);
         try {
-            RenderUtil.renderPreparedModelInGui(getX() + width / 2.0F, getY() + height / 2.0F + 20.0F, 30.0F, entity,
-                RegisterEntityRenderersEvent.getPlayerRenderer(), state.frameInput(), state.prepared());
+            RenderUtil.renderModelInGui(graphics,
+                new net.minecraft.client.gui.navigation.ScreenRectangle(getX(), getY(), width, height - 20), 30.0F,
+                Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true), entity,
+                RegisterEntityRenderersEvent.getPlayerRenderer(),
+                metadata.info().getSettings().disablePreviewRotation(), true,
+                YsmPreviewRenderState.Lane.modelCard(slot));
         } finally {
             RenderUtil.popScissor(graphics);
         }

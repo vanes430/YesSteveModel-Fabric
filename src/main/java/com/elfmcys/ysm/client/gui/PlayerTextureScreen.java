@@ -302,9 +302,9 @@ public class PlayerTextureScreen extends ModelScreen {
 
         var texturePageInfo = "%d/%d".formatted(texturePage + 1, maxTexturePage + 1);
         graphics.text(font, texturePageInfo, x + 302 + (118 - font.width(texturePageInfo)) / 2,
-            y + 223 - font.lineHeight / 2, 0xF3EFE0);
+            y + 223 - font.lineHeight / 2, 0xFFF3EFE0);
         var animationPageInfo = "%d/%d".formatted(animationPage + 1, maxAnimationPage + 1);
-        graphics.text(font, animationPageInfo, x + 5 + (80 - font.width(animationPageInfo)) / 2, y + 218, 0xF3EFE0);
+        graphics.text(font, animationPageInfo, x + 5 + (80 - font.width(animationPageInfo)) / 2, y + 218, 0xFFF3EFE0);
         if (animationSource == null) {
             var failed = previewEntity.modelLoadFailure() != null;
             RenderUtil.drawCenteredString(graphics, font,

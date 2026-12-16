@@ -45,7 +45,7 @@ public class AnimationRouletteKey {
                         var model = cap.getModelRenderTarget();
                         if (model != null && !model.info().getExtraAnimations().isEmpty()) {
                             if (Minecraft.getInstance().screen == null) {
-                                Minecraft.getInstance().setScreen(new AnimationRouletteScreen(modelId, model, source));
+                                YsmInputDispatcher.openScreen(new AnimationRouletteScreen(modelId, model, source));
                                 return;
                             }
                             if (Minecraft.getInstance().screen instanceof AnimationRouletteScreen) {

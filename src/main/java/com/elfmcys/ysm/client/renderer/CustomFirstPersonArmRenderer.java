@@ -16,6 +16,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.util.Mth;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.world.entity.HumanoidArm;
 
@@ -95,6 +96,23 @@ public class CustomFirstPersonArmRenderer {
                 poseStack.mulPose(Axis.YP.rotationDegrees(ArmPoseState.yaw()));
             }
             boolean mainIsRight = player.getMainArm() == HumanoidArm.RIGHT;
+            float invert = mainIsRight ? 1.0F : -1.0F;
+            float attackValue = player.getAttackAnim(partialTick);
+            float sqrtAttack = Mth.sqrt(attackValue);
+            float xSwing = -0.3F * Mth.sin(sqrtAttack * (float)Math.PI);
+            float ySwing = 0.4F * Mth.sin(sqrtAttack * (float)(Math.PI * 2));
+            float zSwing = -0.4F * Mth.sin(attackValue * (float)Math.PI);
+            poseStack.translate(invert * (xSwing + 0.64F), ySwing - 0.6F, zSwing - 0.72F);
+            poseStack.mulPose(Axis.YP.rotationDegrees(invert * 45.0F));
+            float zSwingRot = Mth.sin(attackValue * attackValue * (float)Math.PI);
+            float ySwingRot = Mth.sin(sqrtAttack * (float)Math.PI);
+            poseStack.mulPose(Axis.YP.rotationDegrees(invert * ySwingRot * 70.0F));
+            poseStack.mulPose(Axis.ZP.rotationDegrees(invert * zSwingRot * -20.0F));
+            poseStack.translate(invert * -1.0F, 3.6F, 3.5F);
+            poseStack.mulPose(Axis.ZP.rotationDegrees(invert * 120.0F));
+            poseStack.mulPose(Axis.XP.rotationDegrees(200.0F));
+            poseStack.mulPose(Axis.YP.rotationDegrees(invert * -135.0F));
+            poseStack.translate(invert * 5.6F, 0.0F, 0.0F);
             poseStack.translate(mainIsRight ? -0.25F : 0.25F, 1.8F, 0.0F);
             poseStack.scale(-1.0F, -1.0F, 1.0F);
             poseStack.scale(ArmPoseState.sx(), ArmPoseState.sy(), ArmPoseState.sz());

@@ -400,6 +400,24 @@ tasks.register('verifyExpressionRuntimeBundle') {
                 throw new GradleException("Duplicate packaged entries: ${duplicates.take(20)}")
             }
             def names = counts.keySet()
+            def mixinConfig = zip.getInputStream(zip.getEntry('ysm.mixins.json')).withCloseable {
+                new groovy.json.JsonSlurper().parseText(it.getText('UTF-8'))
+            }
+            def declaredMixins = (mixinConfig.client + mixinConfig.mixins).collect {
+                "com/elfmcys/ysm/mixin/${it.replace('.', '/')}.class".toString()
+            }
+            def duplicateMixins = declaredMixins.countBy { it }.findAll { it.value > 1 }.keySet()
+            if (!duplicateMixins.isEmpty()) {
+                throw new GradleException("Duplicate declared mixins: ${duplicateMixins}")
+            }
+            def missingMixins = declaredMixins.findAll { !names.contains(it) }
+            if (!missingMixins.isEmpty()) {
+                throw new GradleException("Missing declared mixin classes: ${missingMixins}")
+            }
+            def pluginClass = mixinConfig.plugin.replace('.', '/') + '.class'
+            if (!names.contains(pluginClass)) {
+                throw new GradleException("Missing declared mixin plugin: ${pluginClass}")
+            }
             def manifest = zip.getInputStream(zip.getEntry('META-INF/MANIFEST.MF')).withCloseable {
                 new java.util.jar.Manifest(it)
             }

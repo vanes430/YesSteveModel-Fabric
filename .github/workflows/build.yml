@@ -51,6 +51,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build shadowJar
+        env:
+          YSM_NATIVE_PATH: ${{ github.workspace }}\native\ysm.dll
         run: .\gradlew.bat shadowJar -x test --no-daemon
 
       - name: Upload JAR artifact

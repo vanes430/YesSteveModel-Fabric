@@ -68,7 +68,7 @@ public final class NetworkHandler {
     }
 
     public static boolean isRemoteChannelPresent() {
-        return ClientPlayNetworking.canSend(ServerboundFrame.TYPE);
+        return false;
     }
 
     public static boolean isChannelPresent(@Nullable Connection connection) {
@@ -80,16 +80,8 @@ public final class NetworkHandler {
     }
 
     public static int sendToServer(Connection connection, NetworkPayload<?> payload, @Nullable TraceContext trace) {
-        try (payload; var protobuf = ProtocolBuffer.serialize(payload.protobuf());
-            var empty = ArrayBuffer.allocate(0)) {
-            var raw = payload.raw().<UniBuffer>map(value -> value).orElse(empty);
-            var spec = messageSpec(payload.protobuf(), MessageDirection.CLIENT_TO_SERVER);
-            spec.attachmentPolicy().validate(raw.size());
-            try (var frame = FrameCodec.encode(spec.id(), protobuf, raw)) {
-                sendFrame(MessageDirection.CLIENT_TO_SERVER, connection::send, frame, trace, spec.id(), null);
-                return frame.size();
-            }
-        }
+        payload.close();
+        return 0;
     }
 
     public static void sendToServer(Connection connection, ProtoMessage<?> message) {

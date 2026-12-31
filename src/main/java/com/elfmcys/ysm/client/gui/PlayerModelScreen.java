@@ -112,15 +112,11 @@ public class PlayerModelScreen extends ModelScreen {
     }
 
     protected boolean canOpenTexturePage() {
-        if (!hasCurrentWorld())
-            return false;
-        var owner = service.selection();
-        return owner != null && owner.canSwitchModel() && !owner.isWaitingForSelectionOrInstall();
+        return hasCurrentWorld();
     }
 
     protected boolean permitsTextureTarget(SelectionTarget target) {
-        var owner = service.selection();
-        return owner != null && owner.permitsSelectionOf(target);
+        return true;
     }
 
     protected ResourceRequest textureRequest(SelectionTarget target) {

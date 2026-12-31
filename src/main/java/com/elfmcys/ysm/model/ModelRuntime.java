@@ -38,7 +38,10 @@ public final class ModelRuntime {
     private static AssetPaths discoverDirectories() {
         var loader = FabricLoader.getInstance();
         var mod = loader.getModContainer(YesSteveModel.MOD_ID).orElseThrow();
-        var builtin = mod.findPath("assets/ysm/builtin").orElseThrow();
+        var builtin = mod.findPath("assets/ysm/builtin")
+            .or(() -> loader.getModContainer("ysm_assets").flatMap(m -> m.findPath("assets/ysm/builtin")))
+            .orElseThrow(() -> new IllegalStateException(
+                "Missing assets/ysm/builtin! Install ysm-assets-<hash>.jar alongside ysm-update.jar, or use ysm-full.jar."));
         var environment = java.util.Map.copyOf(System.getenv());
         AssetDirectoryPlatform.MacDirectories mac = null;
         var platform = environment.containsKey("YSM_HOME") ? AssetDirectoryPlatform.Kind.UNSUPPORTED

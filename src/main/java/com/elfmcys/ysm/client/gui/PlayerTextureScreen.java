@@ -128,7 +128,7 @@ public class PlayerTextureScreen extends ModelScreen {
         maxAnimationPage = Math.max(0, (animations.size() - 1) / 11);
         animationPage = Math.min(animationPage, maxAnimationPage);
 
-        addToolbar();
+        addPanelControls();
         addAnimationButtons();
         addTexturePageButtons();
         var visible = visibleTextureButtons();
@@ -142,13 +142,13 @@ public class PlayerTextureScreen extends ModelScreen {
             setFocused(previousFocus);
     }
 
-    /** Labelled controls above the panels: Back, Stop, Reset, Ground. */
-    private void addToolbar() {
-        int by = y - 24;
+    /** Return sits in the left panel header; preview controls overlay the top of the 3D view. */
+    private void addPanelControls() {
         addRenderableWidget(Button.builder(Component.translatable("gui.yes_steve_model.model.return"),
-            button -> showScreen(parent)).bounds(x, by, 80, 20).build());
+            button -> showScreen(parent)).bounds(x + 5, y + 1, 80, 20).build());
+
         stopAnimation = Button.builder(Component.translatable("gui.yes_steve_model.model.stop"),
-            button -> selectPreviewAnimation(null)).bounds(x + 84, by, 110, 20)
+            button -> selectPreviewAnimation(null)).bounds(x + 95, y + 2, 64, 20)
             .tooltip(Tooltip.create(Component.translatable("gui.yes_steve_model.model.stop"))).build();
         stopAnimation.active = animationSource != null;
         addRenderableWidget(stopAnimation);
@@ -158,12 +158,29 @@ public class PlayerTextureScreen extends ModelScreen {
             scale = 80;
             yaw = 165;
             pitch = -5;
-        }).bounds(x + 198, by, 90, 20).tooltip(Tooltip.create(Component.translatable("gui.yes_steve_model.model.reset")))
+        }).bounds(x + 163, y + 2, 62, 20).tooltip(Tooltip.create(Component.translatable("gui.yes_steve_model.model.reset")))
             .build());
-        addRenderableWidget(Button.builder(Component.translatable("gui.yes_steve_model.model.ground"), button -> {
-            showGround = !showGround;
-        }).bounds(x + 292, by, 128, 20)
-            .tooltip(Tooltip.create(Component.translatable("gui.yes_steve_model.model.ground"))).build());
+        addRenderableWidget(new GroundButton(x + 229, y + 2, 68, 20));
+    }
+
+    /** Toggle whose label shows the current ground state. */
+    private final class GroundButton extends Button {
+        GroundButton(int x, int y, int width, int height) {
+            super(x, y, width, height, Component.empty(), button -> showGround = !showGround, DEFAULT_NARRATION);
+            setTooltip(Tooltip.create(Component.translatable("gui.yes_steve_model.model.ground")));
+        }
+
+        @Override
+        public Component getMessage() {
+            return Component.translatable(showGround ? "gui.yes_steve_model.model.ground_on"
+                : "gui.yes_steve_model.model.ground_off");
+        }
+
+        @Override
+        public void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+            extractDefaultSprite(graphics);
+            extractDefaultLabel(graphics.textRenderer());
+        }
     }
 
     private void replaceTexturePage(ClientDemandCoordinator demands, TexturePage signature,
@@ -220,7 +237,7 @@ public class PlayerTextureScreen extends ModelScreen {
                 animationPage--;
                 init();
             }
-        }).bounds(x + 11, y + 214, 24, 16).build();
+        }).bounds(x + 5, y + 214, 26, 18).build();
         previous.active = animationPage > 0;
         addRenderableWidget(previous);
         var next = Button.builder(Component.literal(">"), button -> {
@@ -228,7 +245,7 @@ public class PlayerTextureScreen extends ModelScreen {
                 animationPage++;
                 init();
             }
-        }).bounds(x + 63, y + 214, 24, 16).build();
+        }).bounds(x + 59, y + 214, 26, 18).build();
         next.active = animationPage < maxAnimationPage;
         addRenderableWidget(next);
     }
@@ -239,7 +256,7 @@ public class PlayerTextureScreen extends ModelScreen {
                 texturePage--;
                 init();
             }
-        }).bounds(x + 321, y + 213, 24, 18).build();
+        }).bounds(x + 304, y + 213, 24, 18).build();
         previous.active = texturePage > 0;
         addRenderableWidget(previous);
         var next = Button.builder(Component.literal(">"), button -> {
@@ -247,7 +264,7 @@ public class PlayerTextureScreen extends ModelScreen {
                 texturePage++;
                 init();
             }
-        }).bounds(x + 375, y + 213, 24, 18).build();
+        }).bounds(x + 394, y + 213, 24, 18).build();
         next.active = texturePage < maxTexturePage;
         addRenderableWidget(next);
     }
@@ -305,7 +322,7 @@ public class PlayerTextureScreen extends ModelScreen {
             if (page != pageScope || page.isClosed() || !hasCurrentWorld())
                 return;
         }
-        RenderUtil.fillGradient(graphics, x, y + 22, x + 90, y + 235, 0xFF222222, 0xFF222222);
+        RenderUtil.fillGradient(graphics, x, y, x + 90, y + 235, 0xFF222222, 0xFF222222);
         RenderUtil.fillGradient(graphics, x + 93, y, x + 299, y + 235, 0xFF222222, 0xFF222222);
         RenderUtil.fillGradient(graphics, x + 302, y, x + 420, y + 235, 0xFF222222, 0xFF222222);
 

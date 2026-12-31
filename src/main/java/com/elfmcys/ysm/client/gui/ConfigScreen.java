@@ -27,12 +27,17 @@ public class ConfigScreen extends ModelScreen {
         int x = (width - 420) / 2;
         int y = (height - 320) / 2;
 
+        var title = new StringWidget(Component.translatable("gui.yes_steve_model.config.title"), font);
+        title.setPosition(x + 5, y + 6);
+        title.setMaxWidth(200);
+        addRenderableWidget(title);
         addRenderableWidget(Button.builder(Component.translatable("gui.yes_steve_model.model.return"),
-            button -> showScreen(parent)).bounds(x + 5, y, 90, 20).build());
+            button -> showScreen(parent)).bounds(x + 325, y + 2, 90, 20).build());
 
-        addRenderableWidget(new VolumeSlider(x + 5, y + 28, 330));
+        addRenderableWidget(new VolumeSlider(x + 5, y + 32, 330));
 
-        int row = y + 52;
+        int row = y + 60;
+        row = checkbox(x, row, "show_model_id_first", ClientConfig.SHOW_MODEL_ID_FIRST);
         row = checkbox(x, row, "disable_self_model", ClientConfig.DISABLE_SELF_MODEL);
         row = checkbox(x, row, "disable_other_model", ClientConfig.DISABLE_OTHER_MODEL);
         row = checkbox(x, row, "print_animation_roulette_msg", ClientConfig.PRINT_ANIMATION_ROULETTE_MSG);
@@ -46,11 +51,12 @@ public class ConfigScreen extends ModelScreen {
 
         var positionLabel = new StringWidget(
             Component.translatable("gui.yes_steve_model.config.loading_state_position"), font);
-        positionLabel.setPosition(x + 5, row + 8);
+        positionLabel.setPosition(x + 5, row + 6);
         positionLabel.setMaxWidth(200);
         addRenderableWidget(positionLabel);
         addRenderableWidget(CycleButton.<LoadingStateScreenConfig.Position>builder(
-            position -> Component.literal(position.name()),
+            position -> Component.translatable("gui.yes_steve_model.config.loading_state_position."
+                + position.name().toLowerCase()),
             () -> LoadingStateScreenConfig.LOADING_STATE_POSITION.get())
             .withValues(LoadingStateScreenConfig.Position.values())
             .displayOnlyValue()
@@ -63,7 +69,7 @@ public class ConfigScreen extends ModelScreen {
             .builder(Component.translatable("gui.yes_steve_model.config." + key), font)
             .pos(x + 5, y).maxWidth(400).selected(config.get())
             .onValueChange((checkbox, selected) -> config.set(selected)).build());
-        return y + 22;
+        return y + 20;
     }
 
     private static class VolumeSlider extends AbstractSliderButton {

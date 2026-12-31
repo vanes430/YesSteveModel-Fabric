@@ -116,14 +116,14 @@ public class ModelInfoScreen extends ModelScreen {
                 startAuthorIndex = Math.max(0, startAuthorIndex - 5);
                 this.init();
             }
-        }).bounds(x + 2, y + 25, 18, 100).tooltip(net.minecraft.client.gui.components.Tooltip
+        }).bounds(x + 2, y + 70, 20, 20).tooltip(net.minecraft.client.gui.components.Tooltip
             .create(Component.translatable("gui.yes_steve_model.pre_page"))).build());
         addRenderableWidget(net.minecraft.client.gui.components.Button.builder(Component.literal(">"), button -> {
             if (startAuthorIndex + 5 < authors.size()) {
                 startAuthorIndex = startAuthorIndex + 5;
                 this.init();
             }
-        }).bounds(x + 25 + 75 * 5, y + 25, 18, 100).tooltip(net.minecraft.client.gui.components.Tooltip
+        }).bounds(x + 398, y + 70, 20, 20).tooltip(net.minecraft.client.gui.components.Tooltip
             .create(Component.translatable("gui.yes_steve_model.next_page"))).build());
 
         int y = this.y + 150;
@@ -137,13 +137,13 @@ public class ModelInfoScreen extends ModelScreen {
                 : Component.literal(title);
 
             addRenderableWidget(net.minecraft.client.gui.components.Button.builder(displayText, button -> openUrl(value))
-                .bounds(this.x + 310, y, 85, 20).build());
+                .bounds(this.x + 308, y, 107, 20).build());
             y += 25;
         }
         addRenderableWidget(net.minecraft.client.gui.components.Button.builder(
             Component.translatable("gui.yes_steve_model.model.return"), button -> {
                 showScreen(parent);
-            }).bounds(this.x + 310, y, 85, 20).build());
+            }).bounds(this.x + 308, y, 107, 20).build());
     }
 
     @Override

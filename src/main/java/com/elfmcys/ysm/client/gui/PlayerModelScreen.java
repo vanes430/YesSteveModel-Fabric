@@ -14,7 +14,6 @@ import com.elfmcys.ysm.client.gui.button.FailedCatalogModelButton;
 import com.elfmcys.ysm.client.gui.button.FavouriteButton;
 import com.elfmcys.ysm.client.gui.button.PackButton;
 import com.elfmcys.ysm.client.input.PlayerModelScreenKey;
-import com.elfmcys.ysm.config.ClientConfig;
 import com.elfmcys.ysm.model.session.client.ClientCatalogSnapshot;
 import com.elfmcys.ysm.model.domain.ModelId;
 import com.elfmcys.ysm.model.domain.ModelPackDescriptor;
@@ -39,7 +38,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.Checkbox;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
@@ -194,7 +192,7 @@ public class PlayerModelScreen extends ModelScreen {
         textField.moveCursorToEnd(false);
         addWidget(textField);
 
-        addToolbar();
+        addHeaderButtons();
         addPageButtons();
         var signature = pageSignature();
         if (pageScope != null && pageScope.matches(signature)) {
@@ -228,33 +226,30 @@ public class PlayerModelScreen extends ModelScreen {
         };
     }
 
-    /** Labelled action row above the panel: every control says what it does. */
-    private void addToolbar() {
+    /** Model actions live in the left panel header; app actions sit in a strip above the panel. */
+    private void addHeaderButtons() {
         var player = Minecraft.getInstance().player;
         var playerCap = player == null ? java.util.Optional.<com.elfmcys.ysm.capability.PlayerAnimatableCapability>empty()
             : EntityCapabilityHolder.get(player, PlayerAnimatableCapabilityProvider.CAP);
         var model = playerCap.map(com.elfmcys.ysm.capability.PlayerAnimatableCapability::getModelRenderTarget)
             .orElse(null);
 
-        int bx = x + 143;
-        int by = y - 24;
+        // Left panel header row: favourite star, info, textures.
+        addRenderableWidget(new FavouriteButton(x + 5, y + 5, 20, 20));
         addRenderableWidget(Button.builder(Component.translatable("gui.yes_steve_model.model.info"), button -> {
             if (model != null && model.info().hasMetadata())
                 showScreen(getModelInfoScreen(this, model));
-        }).bounds(bx, by, 60, 20).build());
-
+        }).bounds(x + 29, y + 5, 42, 20).build());
         textureButton = Button.builder(Component.translatable("gui.yes_steve_model.model.texture"),
-            textureNavigationAction()).bounds(bx + 64, by, 70, 20).build();
+            textureNavigationAction()).bounds(x + 75, y + 5, 58, 20).build();
         addRenderableWidget(textureButton);
 
-        addRenderableWidget(new FavouriteButton(bx + 138, by, 24, 20));
-
-        // Category filter: one cycle button instead of three cryptic icons.
+        // Category filter next to the search box in the catalog panel.
         addRenderableWidget(CycleButton.<CatalogBrowserState.Category>builder(category -> categoryLabel(category),
             () -> browser.category())
             .withValues(CatalogBrowserState.Category.values())
             .displayOnlyValue()
-            .create(bx + 166, by, 90, 20, Component.translatable("gui.yes_steve_model.category"),
+            .create(x + 290, y + 5, 122, 20, Component.translatable("gui.yes_steve_model.category"),
                 (button, category) -> {
                     if (browser.category() != category) {
                         browser.category(category);
@@ -262,16 +257,23 @@ public class PlayerModelScreen extends ModelScreen {
                     }
                 }));
 
-        int rx = x + PANEL_WIDTH - 24;
-        addRenderableWidget(Button.builder(Component.literal("⚙"), button -> showScreen(new ConfigScreen(this)))
-            .bounds(rx, by, 20, 20).tooltip(net.minecraft.client.gui.components.Tooltip
-                .create(Component.translatable("gui.yes_steve_model.config"))).build());
-        addRenderableWidget(Button.builder(Component.literal("↓"),
-            button -> DownloadScreenInterModEvent.openDownloadScreen(this)).bounds(rx - 24, by, 20, 20)
+        // Strip above the panel: folder-back (only inside a pack) plus app actions, right-aligned.
+        int by = y - 21;
+        if (!browser.currentPack().isBlank()) {
+            addRenderableWidget(Button.builder(Component.translatable("gui.yes_steve_model.back"),
+                button -> backToParent()).bounds(x + 5, by, 44, 20).build());
+        }
+        addRenderableWidget(Button.builder(Component.translatable("gui.yes_steve_model.config"),
+            button -> showScreen(new ConfigScreen(this))).bounds(x + 199, by, 48, 20)
+            .tooltip(net.minecraft.client.gui.components.Tooltip
+                .create(Component.translatable("gui.yes_steve_model.config.title"))).build());
+        addRenderableWidget(Button.builder(Component.translatable("gui.yes_steve_model.download"),
+            button -> DownloadScreenInterModEvent.openDownloadScreen(this)).bounds(x + 251, by, 60, 20)
             .tooltip(net.minecraft.client.gui.components.Tooltip
                 .create(Component.translatable("gui.yes_steve_model.download"))).build());
-        addRenderableWidget(Button.builder(Component.literal("📁"), button -> showScreen(new OpenModelFolderScreen(this)))
-            .bounds(rx - 48, by, 20, 20).tooltip(net.minecraft.client.gui.components.Tooltip
+        addRenderableWidget(Button.builder(Component.translatable("gui.yes_steve_model.folder"),
+            button -> showScreen(new OpenModelFolderScreen(this))).bounds(x + 315, by, 44, 20)
+            .tooltip(net.minecraft.client.gui.components.Tooltip
                 .create(Component.translatable("gui.yes_steve_model.open_model_folder.open"))).build());
         addRenderableWidget(Button.builder(Component.translatable("gui.yes_steve_model.refresh"), button -> {
             service.reloadLocalCatalog().whenComplete((result, error) ->
@@ -279,12 +281,7 @@ public class PlayerModelScreen extends ModelScreen {
                     rebuildCatalog(service.catalog());
                     rebuildWidgets();
                 }));
-        }).bounds(rx - 118, by, 66, 20).build());
-
-        addRenderableWidget(Checkbox
-            .builder(Component.translatable("gui.yes_steve_model.show_model_id_first"), font)
-            .pos(x + 5, y - 24).selected(ClientConfig.SHOW_MODEL_ID_FIRST.get())
-            .onValueChange((checkbox, selected) -> ClientConfig.SHOW_MODEL_ID_FIRST.set(selected)).build());
+        }).bounds(x + 363, by, 52, 20).build());
     }
 
     private static Component categoryLabel(CatalogBrowserState.Category category) {
@@ -301,13 +298,13 @@ public class PlayerModelScreen extends ModelScreen {
                 browser.page(browser.page() - 1);
                 init();
             }
-        }).bounds(x + 198, y + 215, 52, 14).build());
+        }).bounds(x + 143, y + 213, 64, 20).build());
         addRenderableWidget(Button.builder(Component.translatable("gui.yes_steve_model.next_page"), button -> {
             if (browser.page() < browser.maxPage()) {
                 browser.page(browser.page() + 1);
                 init();
             }
-        }).bounds(x + 308, y + 215, 52, 14).build());
+        }).bounds(x + 350, y + 213, 64, 20).build());
     }
 
     private void addCatalogButtons(PageImages assets) {
@@ -403,18 +400,16 @@ public class PlayerModelScreen extends ModelScreen {
             .map(mod -> mod.getMetadata().getVersion().getFriendlyString()).orElse("dev");
         graphics.text(font, version, x + 2, y + 226, 0xFF000000 | ChatFormatting.DARK_GRAY.getColor());
         if (!browser.currentPack().isBlank()) {
-            graphics.text(font,
-                Component
-                    .literal("\uD83D\uDCC2 "
-                        + com.elfmcys.ysm.model.domain.CatalogLocation.directory(browser.currentPack()).entry())
-                    .withStyle(ChatFormatting.GRAY),
-                x + 142, y - 12, 0xFFF3EFE0);
+            var path = com.elfmcys.ysm.model.domain.CatalogLocation.directory(browser.currentPack()).entry();
+            var truncated = font.plainSubstrByWidth(path, 140);
+            graphics.text(font, Component.literal(truncated).withStyle(ChatFormatting.GRAY), x + 53, y - 14,
+                0xFFF3EFE0);
         }
         var progress = service.catalogProgress();
         if (progress != null) {
             var loading = CatalogProgressText.of(progress);
-            graphics.text(font, loading, x + 414 - font.width(loading),
-                y + 215 + Math.round((14 - font.lineHeight) / 2f), 0xFF000000 | ChatFormatting.DARK_GRAY.getColor());
+            graphics.text(font, loading, x + 210, y + 225,
+                0xFF000000 | ChatFormatting.DARK_GRAY.getColor());
         }
 
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);

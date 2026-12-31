@@ -193,15 +193,15 @@ public class AnimationRouletteScreen extends Screen {
 
         if (this.animatableEntity.getEntity() instanceof Player) {
             // If entity is a player, add the lock button with a plain text label.
-            this.addRenderableWidget(new LockButton(this.x - 40, this.y - 10, 80, 20));
+            this.addRenderableWidget(new LockButton(this.x - 32, this.y - 10, 64, 20));
         }
 
         // Page turn buttons
         this.addRenderableWidget(
-            Button.builder(Component.literal("<"), button -> this.pageUp()).bounds(this.x + 125, this.y - 102, 30, 30)
+            Button.builder(Component.literal("<"), button -> this.pageUp()).bounds(this.x + 128, this.y - 102, 28, 20)
                 .build());
         this.addRenderableWidget(
-            Button.builder(Component.literal(">"), button -> this.pageDown()).bounds(this.x + 240, this.y - 102, 30, 30)
+            Button.builder(Component.literal(">"), button -> this.pageDown()).bounds(this.x + 242, this.y - 102, 28, 20)
                 .build());
 
         // Add back button
@@ -212,7 +212,7 @@ public class AnimationRouletteScreen extends Screen {
         // Config button
         if (configButtons != null) {
             // Config up/down scroll buttons
-            this.scrollConfigUpBtn = Button.builder(Component.literal("↑"), button -> {
+            this.scrollConfigUpBtn = Button.builder(Component.literal("▲"), button -> {
                 this.configScrollUp(50);
                 if (this.configScrollY == 0 && this.scrollConfigUpBtn != null) {
                     this.scrollConfigUpBtn.active = false;
@@ -220,8 +220,8 @@ public class AnimationRouletteScreen extends Screen {
                 if (this.scrollConfigDownBtn != null) {
                     this.scrollConfigDownBtn.active = true;
                 }
-            }).bounds(this.x + 242, this.y - 46, 28, 60).build();
-            this.scrollConfigDownBtn = Button.builder(Component.literal("↓"), button -> {
+            }).bounds(this.x + 244, this.y - 46, 26, 20).build();
+            this.scrollConfigDownBtn = Button.builder(Component.literal("▼"), button -> {
                 this.configScrollDown(50);
                 if (this.configScrollY == this.maxScrollY && this.scrollConfigDownBtn != null) {
                     this.scrollConfigDownBtn.active = false;
@@ -229,7 +229,7 @@ public class AnimationRouletteScreen extends Screen {
                 if (this.scrollConfigUpBtn != null) {
                     this.scrollConfigUpBtn.active = true;
                 }
-            }).bounds(this.x + 242, this.y + 50, 28, 60).build();
+            }).bounds(this.x + 244, this.y + 90, 26, 20).build();
             this.addRenderableWidget(this.scrollConfigUpBtn);
             this.addRenderableWidget(this.scrollConfigDownBtn);
 
@@ -246,7 +246,7 @@ public class AnimationRouletteScreen extends Screen {
         if (configForm.type().equals("checkbox")) {
             var result = animatableEntity.readConfigBoolean(expressionGeneration, route);
             this.addConfigCheckbox(configForm, route, result, yOffset, index);
-            yOffset[0] += 14;
+            yOffset[0] += 20;
             index[0]++;
             this.maxScrollY = Math.max(0, yOffset[0] - 110);
         }
@@ -254,7 +254,7 @@ public class AnimationRouletteScreen extends Screen {
         if (configForm.type().equals("range")) {
             var result = animatableEntity.readConfigFloat(expressionGeneration, route);
             this.addConfigSlider(configForm, route, result, yOffset, index);
-            yOffset[0] += 17;
+            yOffset[0] += 26;
             index[0]++;
             this.maxScrollY = Math.max(0, yOffset[0] - 110);
         }
@@ -282,7 +282,7 @@ public class AnimationRouletteScreen extends Screen {
         // Title as a plain vanilla text widget; description as tooltip.
         var title = new StringWidget(Component.literal(titleStr), font);
         title.setPosition(this.x + 125, this.y + yOffset[0]);
-        title.setMaxWidth(140);
+        title.setMaxWidth(115);
         if (StringUtils.isNotBlank(descStr)) {
             title.setTooltip(Tooltip.create(Component.literal(descStr)));
         }
@@ -304,7 +304,7 @@ public class AnimationRouletteScreen extends Screen {
 
         var cycle = CycleButton.<String>builder(name -> Component.literal(display.getOrDefault(name, name)), () -> initial)
             .withValues(values).displayOnlyValue()
-            .create(this.x + 125, this.y + yOffset[0] + 12, 140, 20,
+            .create(this.x + 125, this.y + yOffset[0] + 12, 115, 20,
                 Component.translatable("gui.yes_steve_model.roulette.config_choice"),
                 (button, name) -> {
                     int labelIndex = values.indexOf(name);
@@ -330,7 +330,7 @@ public class AnimationRouletteScreen extends Screen {
                 cycle.setValue(wanted);
         });
 
-        yOffset[0] = yOffset[0] + 38;
+        yOffset[0] = yOffset[0] + 40;
         index[0] = index[0] + 1;
         this.maxScrollY = Math.max(0, yOffset[0] - 110);
     }
@@ -342,7 +342,7 @@ public class AnimationRouletteScreen extends Screen {
         String descStr = LanguageManager.getI18n(this.model, CONFIG_DESC.formatted(this.configButtons.id(), index[0]),
             rangeForms.description());
 
-        var slider = new ConfigSlider(this.x + 125, this.y + yOffset[0], 140, Component.literal(titleStr), result,
+        var slider = new ConfigSlider(this.x + 125, this.y + yOffset[0], 115, Component.literal(titleStr), result,
             this.animatableEntity, expressionGeneration, route, rangeForms.step(), rangeForms.min(), rangeForms.max());
         if (StringUtils.isNotBlank(descStr)) {
             slider.setTooltip(Tooltip.create(Component.literal(descStr)));
@@ -359,7 +359,7 @@ public class AnimationRouletteScreen extends Screen {
             checkboxForms.description());
 
         var checkbox = Checkbox.builder(Component.literal(titleStr), font)
-            .pos(this.x + 125, this.y + yOffset[0]).maxWidth(140).selected(result)
+            .pos(this.x + 125, this.y + yOffset[0]).maxWidth(115).selected(result)
             .onValueChange((box, value) -> {
                 try {
                     ClientModelActions.submitConfigBoolean(animatableEntity, expressionGeneration, route, value);
@@ -386,8 +386,10 @@ public class AnimationRouletteScreen extends Screen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         String patText = StringUtils.joinWith(" > ", CACHE.stream().map(Pair::getLeft).toArray());
-        RenderUtil.drawCenteredString(graphics, font,
-            Component.translatable("gui.yes_steve_model.roulette.path", patText), this.x + 195, this.y - 100, 0xFFFFFF);
+        var pathLine = font.plainSubstrByWidth(
+            Component.translatable("gui.yes_steve_model.roulette.path", patText).getString(), 84);
+        RenderUtil.drawCenteredString(graphics, font, Component.literal(pathLine), this.x + 199, this.y - 100,
+            0xFFFFFF);
 
         this.drawRouletteBg(graphics, mouseX, mouseY);
         this.drawRouletteText(graphics);

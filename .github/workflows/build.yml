@@ -56,38 +56,57 @@ jobs:
         run: .\gradlew.bat shadowJar -x test --no-daemon
 
       - name: Package split mods (assets + update) and full JAR
+        id: pkg
         shell: pwsh
         run: |
           $ver = "${{ steps.version.outputs.mod_version }}"
           $srcJar = Get-ChildItem build/libs/*.jar | Where-Object { $_.Name -notmatch 'declaration-processor' } | Select-Object -First 1
           if (-not $srcJar) { throw "No built JAR found in build/libs/" }
 
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+
+          # Compute deterministic 8-char SHA-256 hash of all asset entries
+          $sha = [System.Security.Cryptography.SHA256]::Create()
+          $srcZip = [System.IO.Compression.ZipFile]::OpenRead($srcJar.FullName)
+          $assetEntries = @($srcZip.Entries | Where-Object {
+            $_.FullName -like 'assets/ysm/builtin/*' -or $_.FullName -eq 'META-INF/native/ysm.dll'
+          } | Sort-Object FullName)
+
+          $ms = New-Object System.IO.MemoryStream
+          $sw = New-Object System.IO.StreamWriter($ms)
+          foreach ($entry in $assetEntries) {
+            $sw.WriteLine("$($entry.FullName):$($entry.Length):$($entry.Crc32)")
+          }
+          $sw.Flush()
+          $hashBytes = $sha.ComputeHash($ms.ToArray())
+          $assetsHash = ([System.BitConverter]::ToString($hashBytes) -replace '-','').Substring(0,8).ToLower()
+          $sw.Dispose()
+          $ms.Dispose()
+          $sha.Dispose()
+
+          echo "assets_hash=$assetsHash" >> $env:GITHUB_OUTPUT
+
           $fullJar = "build/libs/ysm-$ver-full.jar"
           $updateJar = "build/libs/ysm-$ver-update.jar"
-          $assetsJar = "build/libs/ysm-$ver-assets.jar"
+          $assetsJar = "build/libs/ysm-assets-$assetsHash.jar"
           Copy-Item $srcJar.FullName $fullJar -Force
           Copy-Item $srcJar.FullName $updateJar -Force
 
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-
-          # 1. Build ysm-assets.jar (download once: built-in models + native ysm.dll)
-          $srcZip = [System.IO.Compression.ZipFile]::OpenRead($srcJar.FullName)
+          # 1. Build ysm-assets-<hash>.jar (download once unless hash changes)
           $assetsZip = [System.IO.Compression.ZipFile]::Open($assetsJar, [System.IO.Compression.ZipArchiveMode]::Create)
-          foreach ($entry in $srcZip.Entries) {
-            if ($entry.FullName -like 'assets/ysm/builtin/*' -or $entry.FullName -eq 'META-INF/native/ysm.dll') {
-              $dest = $assetsZip.CreateEntry($entry.FullName, [System.IO.Compression.CompressionLevel]::Optimal)
-              $inStream = $entry.Open()
-              $outStream = $dest.Open()
-              $inStream.CopyTo($outStream)
-              $outStream.Dispose()
-              $inStream.Dispose()
-            }
+          foreach ($entry in $assetEntries) {
+            $dest = $assetsZip.CreateEntry($entry.FullName, [System.IO.Compression.CompressionLevel]::Optimal)
+            $inStream = $entry.Open()
+            $outStream = $dest.Open()
+            $inStream.CopyTo($outStream)
+            $outStream.Dispose()
+            $inStream.Dispose()
           }
           $assetsModJson = @"
           {
             "schemaVersion": 1,
             "id": "ysm_assets",
-            "version": "$ver",
+            "version": "$assetsHash",
             "name": "Yes Steve Model Assets",
             "description": "Built-in models and native library (ysm.dll) for Yes Steve Model.",
             "environment": "client"
@@ -100,7 +119,7 @@ jobs:
           $assetsZip.Dispose()
           $srcZip.Dispose()
 
-          # 2. Build ysm-update.jar (code & resources only, ~6.8 MB)
+          # 2. Build ysm-<ver>-update.jar (code & resources + embedded ysm-assets-hash.txt)
           $zip = [System.IO.Compression.ZipFile]::Open($updateJar, [System.IO.Compression.ZipArchiveMode]::Update)
           $toRemove = @($zip.Entries | Where-Object {
             $_.FullName -like 'assets/ysm/builtin/*' -or $_.FullName -eq 'META-INF/native/ysm.dll'
@@ -108,6 +127,10 @@ jobs:
           foreach ($entry in $toRemove) {
             $entry.Delete()
           }
+          $hashEntry = $zip.CreateEntry("ysm-assets-hash.txt")
+          $hashWriter = New-Object System.IO.StreamWriter($hashEntry.Open())
+          $hashWriter.Write($assetsHash)
+          $hashWriter.Dispose()
           $zip.Dispose()
 
           Get-Item $fullJar, $assetsJar, $updateJar | Select-Object Name, @{N='SizeMB';E={[math]::Round($_.Length/1MB,2)}}
@@ -118,7 +141,7 @@ jobs:
           name: ysm-${{ steps.version.outputs.mod_version }}
           path: |
             build/libs/ysm-${{ steps.version.outputs.mod_version }}-full.jar
-            build/libs/ysm-${{ steps.version.outputs.mod_version }}-assets.jar
+            build/libs/ysm-assets-${{ steps.pkg.outputs.assets_hash }}.jar
             build/libs/ysm-${{ steps.version.outputs.mod_version }}-update.jar
 
       - name: Create GitHub Release
@@ -129,10 +152,11 @@ jobs:
         run: |
           $tag = "${{ steps.version.outputs.tag }}"
           $ver = "${{ steps.version.outputs.mod_version }}"
+          $assetsHash = "${{ steps.pkg.outputs.assets_hash }}"
           gh release create $tag `
-            "build/libs/ysm-$ver-assets.jar" `
+            "build/libs/ysm-assets-$assetsHash.jar" `
             "build/libs/ysm-$ver-update.jar" `
             "build/libs/ysm-$ver-full.jar" `
             --title "Yes Steve Model $tag" `
-            --notes "Automated build for Minecraft 26.1.2 (Fabric) — version ``$ver``.`n`n- **assets** (download once): built-in models & native ``ysm.dll```n- **update** (~6.8 MB): mod code & resources only — replace this file on updates while keeping ``ysm-*-assets.jar```n- **full**: all-in-one single JAR" `
+            --notes "Automated build for Minecraft 26.1.2 (Fabric) — version ``$ver``.`n`n- **Assets hash:** ``$assetsHash```n- **ysm-assets-$assetsHash.jar** (download once unless hash changes): built-in models & native ``ysm.dll```n- **ysm-$ver-update.jar** (~6.8 MB): mod code & resources + embedded ``ysm-assets-hash.txt```n- **ysm-$ver-full.jar**: all-in-one single JAR" `
             --latest

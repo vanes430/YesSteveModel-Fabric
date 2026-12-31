@@ -73,7 +73,7 @@ def packagedHostLibraries = configurations.compileClasspath.filter {
 
 def packagedMixinSmokeClasses = layout.buildDirectory.dir('packaged-mixin-smoke/classes')
 tasks.register('compilePackagedMixinPluginAbi', JavaCompile) {
-    source = fileTree('src/verification/mixin/java') { include '**/*.java' }
+    source = fileTree('src/mixin/java') { include '**/*.java' }
     classpath = files()
     destinationDirectory = packagedMixinSmokeClasses
     options.compilerArgs += ['-proc:none']
@@ -94,7 +94,7 @@ tasks.register('verifyPackagedMixinPluginAbi', JavaExec) {
 }
 tasks.register('compilePackagedGameStubs', JavaCompile) {
     dependsOn tasks.named('shadowJar')
-    source = fileTree('src/verification/molang/packagedExpressionSmoke/java') {
+    source = fileTree('src/molang/packagedExpressionSmoke/java') {
         include 'net/**/*.java', 'com/elfmcys/ysm/YesSteveModel.java',
                 'com/elfmcys/ysm/client/entity/AnimatableEntity.java'
     }
@@ -107,7 +107,7 @@ tasks.register('compilePackagedGameStubs', JavaCompile) {
 
 tasks.register('compilePackagedExpressionProvider', JavaCompile) {
     dependsOn tasks.named('shadowJar'), tasks.named('compilePackagedGameStubs')
-    source = fileTree('src/verification/molang/packagedExpressionProvider/java') { include '**/*.java' }
+    source = fileTree('src/molang/packagedExpressionProvider/java') { include '**/*.java' }
     classpath = files(packagedGameStubs, tasks.named('shadowJar').flatMap { it.archiveFile },
             packagedHostLibraries)
     options.annotationProcessorPath = files(tasks.named('shadowJar').flatMap { it.archiveFile })
@@ -124,7 +124,7 @@ def packagedExpressionProviderJar = tasks.register('packagePackagedExpressionPro
 
 tasks.register('compilePackagedExpressionSmoke', JavaCompile) {
     dependsOn packagedExpressionProviderJar
-    source = fileTree('src/verification/molang/packagedExpressionSmoke/java') { include 'com/elfmcys/ysm/verification/**/*.java' }
+    source = fileTree('src/molang/packagedExpressionSmoke/java') { include 'com/elfmcys/ysm/verification/**/*.java' }
     classpath = files(packagedGameStubs, tasks.named('shadowJar').flatMap { it.archiveFile },
             packagedExpressionProviderJar.flatMap { it.archiveFile }, packagedHostLibraries)
     options.compilerArgs += ['-proc:none']
@@ -152,7 +152,7 @@ def optionalDependencyJars = [:]
     def classes = layout.buildDirectory.dir("packaged-expression-matrix/${dependency}-classes")
     def compile = tasks.register("compileExpressionDependency_${suffix}", JavaCompile) {
         dependsOn tasks.named('compilePackagedGameStubs')
-        source = fileTree("src/verification/molang/packagedExpressionDependencies/${dependency}") { include '**/*.java' }
+        source = fileTree("src/molang/packagedExpressionDependencies/${dependency}") { include '**/*.java' }
         classpath = files(packagedGameStubs)
         destinationDirectory = classes
         options.compilerArgs += ['-proc:none']
@@ -167,7 +167,7 @@ def optionalDependencyJars = [:]
 def optionalProviderClasses = layout.buildDirectory.dir('packaged-expression-matrix/provider-classes')
 def compileOptionalProvider = tasks.register('compilePackagedOptionalProvider', JavaCompile) {
     dependsOn tasks.named('shadowJar'), optionalDependencyJars.values()
-    source = fileTree('src/verification/molang/packagedOptionalProvider/java') { include '**/*.java' }
+    source = fileTree('src/molang/packagedOptionalProvider/java') { include '**/*.java' }
     classpath = files(packagedGameStubs, tasks.named('shadowJar').flatMap { it.archiveFile },
             optionalDependencyJars['a'].flatMap { it.archiveFile },
             optionalDependencyJars['b'].flatMap { it.archiveFile }, packagedHostLibraries)
@@ -264,7 +264,7 @@ tasks.register('verifyExpressionSemanticMatrix') {
     dependsOn semanticMatrixWarmTasks
 }
 
-def arrowSemanticSource = file('src/verification/molang/arrowSemanticMatrix/java')
+def arrowSemanticSource = file('src/molang/arrowSemanticMatrix/java')
 def arrowSemanticClass = 'com.elfmcys.ysm.verification.MolangArrowSemanticProcess'
 def arrowSemanticRoots = [:]
 def arrowSemanticWarmTasks = ['ordinary', 'packaged'].collect { mode ->

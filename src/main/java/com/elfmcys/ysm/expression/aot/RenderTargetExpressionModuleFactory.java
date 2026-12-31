@@ -12,7 +12,7 @@ import com.elfmcys.ysm.model.resource.client.render.AnimationInputStore;
 import com.elfmcys.ysm.model.resource.client.render.DefaultAnimationRuntime;
 import com.elfmcys.ysm.expression.host.ExpressionHost;
 import com.elfmcys.ysm.expression.host.ExpressionIdentityHash;
-import com.elfmcys.ysm.network.protocol.ProtocolLimits;
+import com.elfmcys.ysm.model.roaming.RoamingLimits;
 import com.elfmcys.ysm.expression.host.MolangContext;
 import com.elfmcys.ysm.expression.host.HostLinkage;
 import com.elfmcys.ysm.expression.host.ExpressionBinding;
@@ -373,10 +373,10 @@ public final class RenderTargetExpressionModuleFactory {
     }
 
     private static void requireWireCompatibleRoamingLayout(List<String> fields) {
-        if (fields.size() > ProtocolLimits.MAX_ROAMING_VARIABLES)
+        if (fields.size() > RoamingLimits.MAX_ROAMING_VARIABLES)
             throw new IllegalArgumentException("roaming layout exceeds wire field capacity");
         for (var name : fields)
-            if (name.getBytes(StandardCharsets.UTF_8).length > ProtocolLimits.MAX_ROAMING_VARIABLE_NAME_BYTES)
+            if (name.getBytes(StandardCharsets.UTF_8).length > RoamingLimits.MAX_ROAMING_VARIABLE_NAME_BYTES)
                 throw new IllegalArgumentException("roaming field name exceeds wire capacity: " + name);
     }
 

@@ -11,33 +11,25 @@ import com.elfmcys.ysm.client.event.PlayerMoveEvent;
 import com.elfmcys.ysm.client.event.RegisterEntityRenderersEvent;
 import com.elfmcys.ysm.client.event.VanillaPlayerRenderEvent;
 import com.elfmcys.ysm.config.ClientConfig;
-import com.elfmcys.ysm.config.ServerConfig;
-import com.elfmcys.ysm.event.CapabilityEvent;
-import com.elfmcys.ysm.event.CommandRegistry;
-import com.elfmcys.ysm.event.LoggedOutEvent;
-import com.elfmcys.ysm.event.LoginEvent;
-import com.elfmcys.ysm.event.ServerStartingEvent;
 import com.elfmcys.ysm.event.bus.YsmEvent;
 import com.elfmcys.ysm.event.bus.YsmEventBus;
 import com.elfmcys.ysm.init.ModSounds;
 import com.elfmcys.ysm.model.ModelRuntime;
-import com.elfmcys.ysm.network.NetworkHandler;
 import com.elfmcys.ysm.util.NativeLibUtil;
 import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.api.ModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.io.IOException;
 
-public class YesSteveModel implements ModInitializer, ClientModInitializer {
+public class YesSteveModel implements ClientModInitializer {
     public static final String MOD_ID = "ysm";
     public static final Logger LOGGER = LogManager.getLogger(MOD_ID);
 
     @Override
-    public void onInitialize() {
-        ServerConfig.init().load(FabricLoader.getInstance().getConfigDir().resolve("ysm-server.json"));
+    public void onInitializeClient() {
+        ClientConfig.init().load(FabricLoader.getInstance().getConfigDir().resolve("ysm-client.json"));
 
         try {
             NativeLibUtil.load();
@@ -46,25 +38,11 @@ public class YesSteveModel implements ModInitializer, ClientModInitializer {
         }
         if (!NativeLibUtil.isAvailable()) {
             LOGGER.error("YSM native library unavailable, mod features are disabled");
-            return;
+        } else {
+            ModelRuntime.initialize();
+            ExtensionEventHandlerLoader.attach();
+            ModSounds.init();
         }
-        ModelRuntime.initialize();
-        com.elfmcys.ysm.command.CommandArguments.init();
-        ExtensionEventHandlerLoader.attach();
-
-        NetworkHandler.init();
-        ModSounds.init();
-        CapabilityEvent.register();
-        LoginEvent.register();
-        LoggedOutEvent.register();
-        ServerStartingEvent.register();
-        CommandRegistry.register();
-    }
-
-    @Override
-    public void onInitializeClient() {
-        ClientConfig.init().load(FabricLoader.getInstance().getConfigDir().resolve("ysm-client.json"));
-        NetworkHandler.initClient();
 
         ClientLoggedEvent.register();
         ClientCommandHandler.register();

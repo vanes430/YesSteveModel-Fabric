@@ -36,7 +36,6 @@ import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
-import com.elfmcys.ysm.model.resource.client.remote.RemoteModelContent;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Executor;
@@ -138,7 +137,7 @@ public final class ModelRenderTargetCache implements AutoCloseable {
             if (cached == null) {
                 return Optional.empty();
             }
-            var lease = new ResourceLeaseImpl(this, cached, request, currentLookup, content);
+            var lease = new ResourceLeaseImpl(this, cached, request, currentLookup);
             cached.consumers++;
             unused.remove(resourceKey);
             reportReuse(trace, READY_REUSE, resourceKey);
@@ -211,7 +210,7 @@ public final class ModelRenderTargetCache implements AutoCloseable {
             requireOpen();
             var cached = currentReady(resourceKey, request, currentLookup);
             if (cached != null) {
-                var result = new ResourceLeaseImpl(this, cached, request, currentLookup, content);
+                var result = new ResourceLeaseImpl(this, cached, request, currentLookup);
                 cached.consumers++;
                 unused.remove(resourceKey);
                 reportReuse(trace, READY_REUSE, resourceKey);
@@ -236,10 +235,8 @@ public final class ModelRenderTargetCache implements AutoCloseable {
             }
             flight = existing;
             var interest = new Interest(offline);
-            if (!offline)
-                flight.onlineInterests++;
             flight.interests.add(interest);
-            lease = new ResourceLeaseImpl(this, flight, interest, request, currentLookup, content);
+            lease = new ResourceLeaseImpl(this, flight, interest, request, currentLookup);
             if (!start) {
                 reportReuse(trace, FLIGHT_REUSE, resourceKey);
                 if (priority == WorkPriority.LOCAL_PLAYER)
@@ -415,13 +412,10 @@ public final class ModelRenderTargetCache implements AutoCloseable {
 
     private void release(LeaseState state) {
         Flight cancellation = null;
-        Flight downgrade = null;
         synchronized (lock) {
             var flight = state.flight;
             var entry = state.ready;
             if (flight != null && flight.interests.remove(state.interest)) {
-                if (!state.interest.offline && --flight.onlineInterests == 0)
-                    downgrade = flight;
                 if (flight.result == PENDING && flight.interests.isEmpty()) {
                     removeFlight(flight);
                     removeCompletion(flight);
@@ -439,8 +433,6 @@ public final class ModelRenderTargetCache implements AutoCloseable {
         }
         if (cancellation != null)
             cancellation.cancel(new CancellationException("The last resource interest was released"));
-        else if (downgrade != null)
-            downgrade.withdrawNetwork();
     }
 
     private void evictUnused() {
@@ -701,7 +693,7 @@ public final class ModelRenderTargetCache implements AutoCloseable {
         void load(FlightWork work, BiConsumer<ModelRenderTargetLoader.LoadResult, Throwable> completion);
     }
 
-    public interface FlightWork extends RemoteModelContent.NetworkAuthority {
+    public interface FlightWork {
         BooleanSupplier cancelled();
 
         ClientResourceScheduler.Dispatch dispatch();
@@ -725,25 +717,22 @@ public final class ModelRenderTargetCache implements AutoCloseable {
         private final Cleaner.Cleanable cleanable;
         private ResourceRequest originalRequest;
         private CurrentLookup currentLookup;
-        private Runnable onDelivery;
 
         private ResourceLeaseImpl(ModelRenderTargetCache cache, Flight flight, Interest interest,
-            ResourceRequest originalRequest, CurrentLookup currentLookup, ModelContent content) {
+            ResourceRequest originalRequest, CurrentLookup currentLookup) {
             this.cache = cache;
             this.originalRequest = originalRequest;
             this.currentLookup = currentLookup;
-            onDelivery = content instanceof RemoteModelContent remote ? remote::recordDelivery : null;
             state = new LeaseState(cache, flight, interest);
             interest.state = state;
             cleanable = CleanerUtil.ref(this, state, LeaseState::release);
         }
 
         private ResourceLeaseImpl(ModelRenderTargetCache cache, ReadyEntry ready, ResourceRequest originalRequest,
-            CurrentLookup currentLookup, ModelContent content) {
+            CurrentLookup currentLookup) {
             this.cache = cache;
             this.originalRequest = originalRequest;
             this.currentLookup = currentLookup;
-            onDelivery = content instanceof RemoteModelContent remote ? remote::recordDelivery : null;
             state = new LeaseState(cache, ready);
             cleanable = CleanerUtil.ref(this, state, LeaseState::release);
         }
@@ -762,11 +751,6 @@ public final class ModelRenderTargetCache implements AutoCloseable {
 
         @Override
         public void recordDelivery() {
-            if (onDelivery != null && !state.released.get() && state.ready != null) {
-                var recording = onDelivery;
-                onDelivery = null;
-                recording.run();
-            }
         }
 
         private AcquireResult readyResult() {
@@ -795,7 +779,6 @@ public final class ModelRenderTargetCache implements AutoCloseable {
             if (state.released.compareAndSet(false, true))
                 cache.release(state);
             cleanable.clean();
-            onDelivery = null;
             originalRequest = null;
             currentLookup = null;
         }
@@ -857,10 +840,7 @@ public final class ModelRenderTargetCache implements AutoCloseable {
         private final ReadyKey key;
         private final ResourceRequest request;
         private final CurrentLookup currentLookup;
-        private volatile int onlineInterests;
         private volatile AssetLoadException offlineCorruption;
-        private final Object networkLock = new Object();
-        private Runnable withdraw;
         private final ClientResourceScheduler.Dispatch dispatch;
         private final TraceContext trace;
         private Completion completion;
@@ -897,46 +877,6 @@ public final class ModelRenderTargetCache implements AutoCloseable {
         @Override
         public void onCancel(Runnable action) {
             guard(action::run);
-        }
-
-        @Override
-        public boolean canRecoverCorruption(AssetLoadException failure) {
-            synchronized (admissionLock) {
-                if (onlineInterests > 0)
-                    return true;
-                offlineCorruption = failure;
-                return false;
-            }
-        }
-
-        @Override
-        public void recordOfflineCorruption(AssetLoadException failure) {
-            synchronized (admissionLock) {
-                offlineCorruption = failure;
-            }
-        }
-
-        @Override
-        public void startNetwork(Supplier<Runnable> start, Runnable missing) {
-            synchronized (networkLock) {
-                synchronized (admissionLock) {
-                    if (onlineInterests == 0 || retired || isCancelled()) {
-                        // Seal the disk result before a new admission can join a completed probe.
-                        missing.run();
-                        return;
-                    }
-                }
-                withdraw = start.get();
-            }
-        }
-
-        private void withdrawNetwork() {
-            synchronized (networkLock) {
-                if (onlineInterests == 0 && withdraw != null) {
-                    withdraw.run();
-                    withdraw = null;
-                }
-            }
         }
 
         private void observe(Consumer<AcquireResult> completion) {

@@ -15,28 +15,19 @@ import com.elfmcys.ysm.model.resource.client.ClientModelRenderTargetManager;
 import com.elfmcys.ysm.model.resource.client.ModelResourcePurpose;
 import com.elfmcys.ysm.model.resource.client.ResourceLease;
 import com.elfmcys.ysm.model.resource.client.ResourceRequest;
-import com.elfmcys.ysm.model.resource.client.remote.RemoteModelContent;
-import com.elfmcys.ysm.model.resource.client.remote.RemoteChunkFetcher;
 import com.elfmcys.ysm.format.AssetLoadException;
-import com.elfmcys.ysm.format.schema.file.ChunkImageSource;
 import com.elfmcys.ysm.model.storage.PreviewStore;
 import com.elfmcys.ysm.model.storage.PreviewPixels;
-import com.elfmcys.ysm.buffer.UniBuffer;
 import com.elfmcys.ysm.buffer.SharedBuffer;
-import com.elfmcys.ysm.natives.image.Image;
 import com.elfmcys.ysm.natives.image.ImageEncoder;
 import com.elfmcys.ysm.natives.image.ImageInput;
-import com.elfmcys.ysm.util.ScopeGuard;
 import com.elfmcys.ysm.util.Closeable;
 import com.mojang.blaze3d.platform.NativeImage;
 import java.io.IOException;
-import java.net.ProtocolException;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
@@ -48,7 +39,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Client-tick owner for bounded preview and export operations.
+ * Client-tick owner for bounded preview generation operations.
  *
  * <p>
  * Failure: admission after close completes the result with CancellationException; a full submission queue completes it
@@ -64,9 +55,6 @@ import java.util.concurrent.atomic.AtomicReference;
  * terminates preparation and rejected target candidates after this operation releases its lease. A successfully
  * delivered image transfers to the consumer, which must close it. Cancellation requests cleanup but does not join
  * workers; the service that owns the executors must drain them during shutdown.
- *
- * <p>
- * Seam: implements [preview operation ownership](docs/architecture/asset-pipeline/overview.md#preview-acquisition-and-generation).
  */
 public final class ClientPreviewGenerator implements Closeable {
     private static final int DEFAULT_MAX_ACTIVE = 16;
@@ -75,14 +63,11 @@ public final class ClientPreviewGenerator implements Closeable {
     private static final AtomicLong NEXT_OPERATION_ID = new AtomicLong();
 
     private final TargetSource targetSource;
-    private java.util.function.BiFunction<ModelContent, RemoteChunkFetcher, TargetUse> managementTargets;
-    private TargetSource exportTargets;
     private final HostRenderer hostRenderer;
     private final Encoder encoder;
     private final Executor hostExecutor;
     private final Executor workers;
     private final PreviewStorage previewStore;
-    private final ExportPreparer exportPreparer;
     private final int maxActive;
     private final ArrayBlockingQueue<Submission> submissions = new ArrayBlockingQueue<>(DEFAULT_PENDING_CAPACITY);
     private final Map<Long, Operation> active = new LinkedHashMap<>();
@@ -93,11 +78,7 @@ public final class ClientPreviewGenerator implements Closeable {
         HostRenderer renderer, Executor hostExecutor, ClientResourceScheduler scheduler) {
         this(content -> new TargetUse(previewRequest(targets, content), targets.acquirePreview(content)), renderer,
             ClientPreviewGenerator::encode, hostExecutor, scheduler.backgroundExecutor(), previewStore,
-            PreviewExport::prepare, DEFAULT_MAX_ACTIVE);
-        exportTargets =
-            content -> new TargetUse(previewRequest(targets, content), targets.acquireDetachedPreview(content, null));
-        managementTargets = (content, fetcher) -> new TargetUse(previewRequest(targets, content),
-            targets.acquireDetachedPreview(content, fetcher));
+            DEFAULT_MAX_ACTIVE);
     }
 
     private static ResourceRequest previewRequest(ClientModelRenderTargetManager targets, ModelContent content) {
@@ -105,14 +86,13 @@ public final class ClientPreviewGenerator implements Closeable {
     }
 
     ClientPreviewGenerator(TargetSource targetSource, HostRenderer hostRenderer, Encoder encoder, Executor hostExecutor,
-        Executor workers, PreviewStorage previewStore, ExportPreparer exportPreparer, int maxActive) {
+        Executor workers, PreviewStorage previewStore, int maxActive) {
         this.targetSource = Objects.requireNonNull(targetSource, "targetSource");
         this.hostRenderer = Objects.requireNonNull(hostRenderer, "hostRenderer");
         this.encoder = Objects.requireNonNull(encoder, "encoder");
         this.hostExecutor = Objects.requireNonNull(hostExecutor, "hostExecutor");
         this.workers = Objects.requireNonNull(workers, "workers");
         this.previewStore = previewStore;
-        this.exportPreparer = Objects.requireNonNull(exportPreparer, "exportPreparer");
         if (maxActive <= 0) {
             throw new IllegalArgumentException("Preview operation limits must be positive");
         }
@@ -126,33 +106,6 @@ public final class ClientPreviewGenerator implements Closeable {
         Objects.requireNonNull(content, "content");
         var output = new CompletableFuture<ImageInput>();
         return submit(new LocalPreviewSubmission(nextId(), content, output, requestTrace()), output);
-    }
-
-    /** An empty result allows transport to fetch the preview. Failed reads of embedded previews stay exceptional. */
-    public CompletableFuture<Optional<ImageInput>> probeRemote(ModelContent content) {
-        Objects.requireNonNull(content, "content");
-        var output = new CompletableFuture<Optional<ImageInput>>();
-        return submit(new RemotePreviewSubmission(nextId(), content, output, requestTrace()), output);
-    }
-
-    public CompletableFuture<PreviewStore.EncodedPreview> resolveEncoded(ModelContent content,
-        RemoteChunkFetcher fetcher) {
-        Objects.requireNonNull(content, "content");
-        var output = new CompletableFuture<PreviewStore.EncodedPreview>();
-        return submit(new EncodedPreviewSubmission(nextId(), content, fetcher, output, requestTrace()), output);
-    }
-
-    /** Retains the complete reply. The worker interprets it using the content fixed by the request. */
-    public CompletableFuture<ImageInput> resolveRemoteReply(ModelContent content, UniBuffer bytes) {
-        var output = new CompletableFuture<ImageInput>();
-        return submit(new ReplyPreviewSubmission(nextId(), content, bytes.share(), output, requestTrace()), output);
-    }
-
-    public CompletableFuture<Path> export(PreviewExport request, TraceContext trace) {
-        Objects.requireNonNull(request, "request");
-        var output = new CompletableFuture<Path>();
-        var submission = new ExportSubmission(nextId(), request, output, Objects.requireNonNull(trace, "trace"));
-        return submit(submission, output);
     }
 
     private static long nextId() {
@@ -229,18 +182,6 @@ public final class ClientPreviewGenerator implements Closeable {
     private void start(Operation operation) {
         if (operation.submission instanceof LocalPreviewSubmission local) {
             startProbe(operation, local.content());
-        } else if (operation.submission instanceof RemotePreviewSubmission remote) {
-            startProbe(operation, remote.content());
-        } else if (operation.submission instanceof EncodedPreviewSubmission encoded) {
-            startProbe(operation, encoded.content());
-        } else if (operation.submission instanceof ReplyPreviewSubmission reply) {
-            var slot = operation.begin();
-            dispatchWorker(operation, slot,
-                () -> new DecodedFact(decodeReply(reply.content(), reply.bytes(), previewStore, pixelOwner), false,
-                    null),
-                FailureCleanup.NONE);
-        } else if (operation.submission instanceof ExportSubmission export) {
-            startExportPreparation(operation, export);
         } else {
             finishFailure(operation, new IllegalStateException("Unsupported preview operation submission"));
         }
@@ -248,37 +189,18 @@ public final class ClientPreviewGenerator implements Closeable {
 
     private void startProbe(Operation operation, ModelContent content) {
         var slot = operation.begin();
-        var display = !(operation.submission instanceof EncodedPreviewSubmission);
-        dispatchWorker(operation, slot, () -> probe(content, display, operation.submission.trace()),
-            FailureCleanup.NONE);
+        dispatchWorker(operation, slot, () -> probe(content, operation.submission.trace()), FailureCleanup.NONE);
     }
 
-    private Fact probe(ModelContent content, boolean display, TraceContext trace) throws IOException {
+    private Fact probe(ModelContent content, TraceContext trace) throws IOException {
         var view = content.modelFile();
         var chunk = view.thumbnailChunk();
         if (chunk != null) {
-            var readable = content;
-            if (content instanceof RemoteModelContent remote) {
-                try {
-                    readable = remote.cachedImage(chunk).orElse(null);
-                } catch (IOException | RuntimeException | Error failure) {
-                    if (!(failure instanceof CancellationException))
-                        ResourceTrace.error(trace, "preview_chunk_lookup", content.representation().containerId(),
-                            failure);
-                    throw failure;
-                }
-                if (readable == null)
-                    return new ProbeFact(null, false);
-            }
             try {
-                var source = view.thumbnailSource(readable.chunks());
-                if (display) {
-                    var pixels = pixelOwner.prepare(source);
-                    (content instanceof RemoteModelContent ? TextureTrace.CACHE_DECODE : TextureTrace.COLD_DECODE)
-                        .report(trace, content.representation().identity());
-                    return new DecodedFact(pixels, false, null);
-                }
-                return new ProbeFact(PreviewStore.pending(source, chunk.size()), false);
+                var source = view.thumbnailSource(content.chunks());
+                var pixels = pixelOwner.prepare(source);
+                TextureTrace.COLD_DECODE.report(trace, content.representation().identity());
+                return new DecodedFact(pixels, false, null);
             } catch (IOException | RuntimeException | Error failure) {
                 TextureTrace.decodeFailed(trace, content.representation().identity(), failure);
                 throw failure;
@@ -307,73 +229,17 @@ public final class ClientPreviewGenerator implements Closeable {
         return new ProbeFact(null, false);
     }
 
-    private void startExportPreparation(Operation operation, ExportSubmission export) {
-        var slot = operation.begin();
-        dispatchWorker(operation, slot, () -> {
-            try {
-                return new ExportPreparedFact(exportPreparer.prepare(export.request()), null);
-            } catch (Throwable failure) {
-                return new ExportPreparedFact(null, failure);
-            }
-        }, FailureCleanup.NONE);
-    }
-
-    /** Checks and decodes a reassembled preview reply using the original request's immutable model content. */
-    public static ImageInput decodeReply(ModelContent content, SharedBuffer bytes, PreviewStorage storage,
-        PreviewPixels.Owner pixels) throws IOException {
-        var trace = requestTrace();
-        var identity = content.representation().identity();
-        var chunk = content.modelFile().thumbnailChunk();
-        ImageInput decoded;
-        try {
-            if (chunk != null) {
-                decoded = pixels.prepare(() -> {
-                    try (var opened = ScopeGuard.create(ChunkImageSource.openNamedReply(chunk, bytes))) {
-                        requireNetworkDimensions(opened.get().width(), opened.get().height());
-                        return opened.release();
-                    }
-                });
-            } else {
-                try (var pending = PreviewStore.pending(
-                    () -> Image.probe(bytes, ClientPreviewGenerator::requireNetworkDimensions), bytes.size())) {
-                    decoded = pending.verify(pixels, true);
-                }
-            }
-            TextureTrace.COLD_DECODE.report(trace, identity);
-        } catch (IOException | RuntimeException | Error failure) {
-            TextureTrace.decodeFailed(trace, identity, failure);
-            throw failure;
-        }
-        if (storage != null && decoded instanceof PreviewStore.EncodedPreview standalone) {
-            try (var preview = ScopeGuard.create(standalone)) {
-                storage.forBinding(content.storageBinding()).acceptForDisplay(identity.containerId(), preview.get());
-                return preview.release();
-            }
-        }
-        return decoded;
-    }
-
-    private static void requireNetworkDimensions(long width, long height) throws ProtocolException {
-        if (!PreviewStore.hasSupportedDimensions(width, height))
-            throw new ProtocolException("Network preview dimensions exceed their bound: " + width + "x" + height);
-    }
-
     private void startDecode(Operation operation, PreviewStore.PendingPreview input, boolean generated,
         boolean standalone) {
-        var prepared = operation.export;
-        if (operation.submission instanceof ExportSubmission)
-            operation.export = null;
         var slot = operation.begin();
         dispatchWorker(operation, slot, () -> {
             PreviewStore.EncodedPreview preview = null;
-            var display = operation.submission instanceof LocalPreviewSubmission
-                || operation.submission instanceof RemotePreviewSubmission;
             try (input) {
-                var content = prepared == null ? operation.content() : prepared.content();
-                var cached = standalone || (!generated && content instanceof RemoteModelContent);
+                var content = operation.content();
+                var cached = standalone || !generated;
                 var identity = content.representation().identity();
                 try {
-                    preview = input.verify(pixelOwner, display);
+                    preview = input.verify(pixelOwner, true);
                     (cached ? TextureTrace.CACHE_DECODE : TextureTrace.COLD_DECODE).report(operation.submission.trace(),
                         identity);
                 } catch (IOException | RuntimeException | Error failure) {
@@ -384,11 +250,6 @@ public final class ClientPreviewGenerator implements Closeable {
                             identity.containerId(), failure);
                     throw failure;
                 }
-                if (prepared != null) {
-                    try (var owned = preview) {
-                        return finishExport(prepared, owned);
-                    }
-                }
                 if (generated && operation.submission instanceof LocalPreviewSubmission && previewStore != null) {
                     previewStore.forBinding(operation.content().storageBinding())
                         .accept(operation.content().representation().containerId(), preview);
@@ -397,8 +258,6 @@ public final class ClientPreviewGenerator implements Closeable {
             } catch (Throwable failure) {
                 if (preview != null)
                     preview.close();
-                if (prepared != null)
-                    failure = prepared.closeOwned(failure);
                 if (standalone && failure instanceof AssetLoadException invalid
                     && invalid.reason() == AssetLoadException.Reason.CONTENT)
                     return new DecodedFact(null, false, null);
@@ -406,20 +265,14 @@ public final class ClientPreviewGenerator implements Closeable {
             }
         }, failure -> {
             input.close();
-            return prepared == null ? failure : prepared.closeOwned(failure);
+            return failure;
         });
     }
 
     private void startTarget(Operation operation, ModelContent content) {
         try (var ignored = StorageTrace.use(operation.submission.trace())) {
-            if (operation.submission instanceof ExportSubmission export)
-                export.request().requireActive();
             operation.closeSlot();
-            operation.target =
-                operation.submission instanceof EncodedPreviewSubmission encoded && managementTargets != null
-                    ? managementTargets.apply(content, encoded.fetcher())
-                    : operation.submission instanceof ExportSubmission && exportTargets != null
-                        ? exportTargets.plan(content) : targetSource.plan(content);
+            operation.target = targetSource.plan(content);
         } catch (Throwable failure) {
             finishFailure(operation, failure);
             return;
@@ -510,35 +363,11 @@ public final class ClientPreviewGenerator implements Closeable {
         }, failure -> closePixels(pixels, failure));
     }
 
-    private ExportFinishedFact finishExport(PreviewExport.Prepared prepared, PreviewStore.EncodedPreview encoded) {
-        Path output = null;
-        Throwable failure = null;
-        try {
-            output = prepared.finish(encoded);
-            if (previewStore != null)
-                previewStore.forBinding(prepared.content().storageBinding())
-                    .accept(prepared.content().representation().containerId(), encoded);
-        } catch (Throwable finishFailure) {
-            failure = finishFailure;
-        } finally {
-            failure = prepared.closeOwned(failure);
-        }
-        return new ExportFinishedFact(output, failure);
-    }
-
     private void dispatchWorker(Operation operation, FactSlot slot, FactSupplier supplier, FailureCleanup cleanup) {
-        var request = operation.submission instanceof ExportSubmission export ? export.request() : null;
-        if (request != null && !request.beginWorker()) {
-            slot.close();
-            finishFailure(operation, cleanup.apply(new CancellationException("Export environment ended")));
-            return;
-        }
         var pending = new AtomicBoolean(true);
         slot.onClose(() -> {
             if (pending.compareAndSet(true, false)) {
                 cleanup.apply(new CancellationException("Preview stage was cancelled before execution"));
-                if (request != null)
-                    request.endWorker();
             }
         });
         try {
@@ -553,15 +382,10 @@ public final class ClientPreviewGenerator implements Closeable {
                         fact = new FailureFact(failure);
                     }
                     slot.publish(fact);
-                } finally {
-                    if (request != null)
-                        request.endWorker();
                 }
             });
         } catch (Throwable failure) {
             if (pending.compareAndSet(true, false)) {
-                if (request != null)
-                    request.endWorker();
                 failure = cleanup.apply(failure);
             }
             finishFailure(operation, failure);
@@ -584,8 +408,6 @@ public final class ClientPreviewGenerator implements Closeable {
                 applyProbe(operation, null);
             else
                 startDecode(operation, probe.preview(), false, probe.standalone());
-        } else if (fact instanceof ExportPreparedFact prepared) {
-            applyPreparedExport(operation, prepared.prepared());
         } else if (fact instanceof PixelsFact pixels) {
             if (pixels.pixels() == null) {
                 finishFailure(operation, new NullPointerException("Preview host completed without pixels"));
@@ -595,49 +417,27 @@ public final class ClientPreviewGenerator implements Closeable {
         } else if (fact instanceof EncodedFact encoded) {
             startDecode(operation, encoded.pending(), true, false);
         } else if (fact instanceof DecodedFact preview) {
-            if (preview.generated() || operation.submission instanceof ReplyPreviewSubmission)
+            if (preview.generated())
                 finishSuccess(operation, preview.preview());
             else
                 applyProbe(operation, preview.preview());
-        } else if (fact instanceof ExportFinishedFact export) {
-            finishSuccess(operation, export.output());
         } else {
             finishFailure(operation, new IllegalStateException("Unsupported preview operation fact"));
         }
     }
 
     private void applyProbe(Operation operation, ImageInput preview) {
-        if (operation.submission instanceof RemotePreviewSubmission) {
-            finishSuccess(operation, Optional.ofNullable(preview));
-        } else if (preview != null) {
+        if (preview != null) {
             finishSuccess(operation, preview);
         } else {
             startTarget(operation, operation.content());
         }
     }
 
-    private void applyPreparedExport(Operation operation, PreviewExport.Prepared prepared) {
-        if (prepared == null) {
-            finishFailure(operation, new NullPointerException("Export preparation completed without a result"));
-        } else if (prepared.completed() != null) {
-            operation.export = prepared;
-            finishSuccess(operation, prepared.completed());
-        } else {
-            operation.export = prepared;
-            startTarget(operation, prepared.content());
-        }
-    }
-
     @SuppressWarnings("unchecked")
     private void finishSuccess(Operation operation, Object result) {
-        var failure = closePrepared(operation, null);
         active.remove(operation.submission.id());
         operation.closeSlot();
-        if (failure != null) {
-            closeResult(result);
-            operation.output().completeExceptionally(failure);
-            return;
-        }
         if (!((CompletableFuture<Object>)operation.output()).complete(result))
             closeResult(result);
     }
@@ -645,8 +445,6 @@ public final class ClientPreviewGenerator implements Closeable {
     private static void closeResult(Object result) {
         if (result instanceof ImageInput image)
             image.close();
-        else if (result instanceof Optional<?> optional)
-            optional.ifPresent(ClientPreviewGenerator::closeResult);
     }
 
     private void finishFailure(Operation operation, Throwable failure) {
@@ -656,18 +454,11 @@ public final class ClientPreviewGenerator implements Closeable {
         } catch (Throwable closeFailure) {
             failure = append(failure, closeFailure);
         }
-        failure = closePrepared(operation, failure);
         active.remove(operation.submission.id());
         operation.closeSlot();
         if (!operation.output().isDone()) {
             operation.output().completeExceptionally(failure);
         }
-    }
-
-    private static Throwable closePrepared(Operation operation, Throwable failure) {
-        var prepared = operation.export;
-        operation.export = null;
-        return prepared == null ? failure : prepared.closeOwned(failure);
     }
 
     /**
@@ -691,7 +482,6 @@ public final class ClientPreviewGenerator implements Closeable {
             } catch (Throwable closeFailure) {
                 failure = append(failure, closeFailure);
             }
-            failure = closePrepared(operation, failure);
             operation.output().cancel(false);
         }
         active.clear();
@@ -704,9 +494,7 @@ public final class ClientPreviewGenerator implements Closeable {
     private static void dispose(Fact fact) {
         Throwable failure = null;
         try {
-            if (fact instanceof ExportPreparedFact prepared && prepared.prepared() != null) {
-                failure = prepared.prepared().closeOwned(null);
-            } else if (fact instanceof ProbeFact probe && probe.preview() != null) {
+            if (fact instanceof ProbeFact probe && probe.preview() != null) {
                 probe.preview().close();
             } else if (fact instanceof DecodedFact finished && finished.preview() != null) {
                 finished.preview().close();
@@ -786,11 +574,6 @@ public final class ClientPreviewGenerator implements Closeable {
     }
 
     @FunctionalInterface
-    interface ExportPreparer {
-        PreviewExport.Prepared prepare(PreviewExport request) throws Exception;
-    }
-
-    @FunctionalInterface
     private interface FactSupplier {
         Fact get() throws Exception;
     }
@@ -802,7 +585,7 @@ public final class ClientPreviewGenerator implements Closeable {
         Throwable apply(Throwable failure);
     }
 
-    private sealed interface Submission permits LocalPreviewSubmission, RemotePreviewSubmission, EncodedPreviewSubmission, ReplyPreviewSubmission, ExportSubmission {
+    private sealed interface Submission permits LocalPreviewSubmission {
         long id();
 
         CompletableFuture<?> output();
@@ -814,23 +597,7 @@ public final class ClientPreviewGenerator implements Closeable {
         TraceContext trace) implements Submission {
     }
 
-    private record RemotePreviewSubmission(long id, ModelContent content,
-        CompletableFuture<Optional<ImageInput>> output, TraceContext trace) implements Submission {
-    }
-
-    private record EncodedPreviewSubmission(long id, ModelContent content, RemoteChunkFetcher fetcher,
-        CompletableFuture<PreviewStore.EncodedPreview> output, TraceContext trace) implements Submission {
-    }
-
-    private record ReplyPreviewSubmission(long id, ModelContent content, SharedBuffer bytes,
-        CompletableFuture<ImageInput> output, TraceContext trace) implements Submission {
-    }
-
-    private record ExportSubmission(long id, PreviewExport request, CompletableFuture<Path> output,
-        TraceContext trace) implements Submission {
-    }
-
-    private sealed interface Fact permits ProbeFact, ExportPreparedFact, PixelsFact, EncodedFact, DecodedFact, ExportFinishedFact, FailureFact {
+    private sealed interface Fact permits ProbeFact, PixelsFact, EncodedFact, DecodedFact, FailureFact {
         Throwable failure();
     }
 
@@ -841,9 +608,6 @@ public final class ClientPreviewGenerator implements Closeable {
         }
     }
 
-    private record ExportPreparedFact(PreviewExport.Prepared prepared, Throwable failure) implements Fact {
-    }
-
     private record PixelsFact(NativeImage pixels, Throwable failure) implements Fact {
     }
 
@@ -851,9 +615,6 @@ public final class ClientPreviewGenerator implements Closeable {
     }
 
     private record DecodedFact(ImageInput preview, boolean generated, Throwable failure) implements Fact {
-    }
-
-    private record ExportFinishedFact(Path output, Throwable failure) implements Fact {
     }
 
     private record FailureFact(Throwable failure) implements Fact {
@@ -866,7 +627,6 @@ public final class ClientPreviewGenerator implements Closeable {
         private final Submission submission;
         private FactSlot slot;
         private TargetUse target;
-        private PreviewExport.Prepared export;
 
         private Operation(Submission submission) {
             this.submission = submission;
@@ -890,14 +650,7 @@ public final class ClientPreviewGenerator implements Closeable {
             if (submission instanceof LocalPreviewSubmission local) {
                 return local.content();
             }
-            if (submission instanceof RemotePreviewSubmission remote) {
-                return remote.content();
-            }
-            if (submission instanceof EncodedPreviewSubmission encoded)
-                return encoded.content();
-            if (submission instanceof ReplyPreviewSubmission reply)
-                return reply.content();
-            throw new IllegalStateException("Export content has not been prepared");
+            throw new IllegalStateException("Preview content is unavailable");
         }
 
         private void closeTarget() {

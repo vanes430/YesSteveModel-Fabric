@@ -1,7 +1,7 @@
 package com.elfmcys.ysm.expression.inventory;
 
 import com.elfmcys.ysm.format.AssetLoadException;
-import com.elfmcys.ysm.network.protocol.ProtocolLimits;
+import com.elfmcys.ysm.model.roaming.RoamingLimits;
 import com.elfmcys.ysm.proto.mixel.asset.model.ModelDataProto;
 import com.elfmcys.ysm.proto.mixel.asset.strings.StringDataProto;
 import com.elfmcys.ysm.proto.mixel.manifest.info.SettingsProto;
@@ -18,9 +18,9 @@ public final class RoamingFieldsClosure {
     private RoamingFieldsClosure() {}
 
     public static void requireDeclaration(String targetId, List<String> fields) throws AssetLoadException {
-        if (fields.size() > ProtocolLimits.MAX_ROAMING_VARIABLES)
+        if (fields.size() > RoamingLimits.MAX_ROAMING_VARIABLES)
             throw AssetLoadException.content(
-                "Roaming declaration exceeds " + ProtocolLimits.MAX_ROAMING_VARIABLES + " fields for " + targetId);
+                "Roaming declaration exceeds " + RoamingLimits.MAX_ROAMING_VARIABLES + " fields for " + targetId);
         var previous = "";
         for (var name : fields) {
             if (previous.compareTo(name) >= 0 || !NAME.matcher(name).matches())

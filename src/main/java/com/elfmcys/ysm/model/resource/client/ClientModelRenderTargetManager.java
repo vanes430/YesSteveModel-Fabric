@@ -22,8 +22,6 @@ import com.elfmcys.ysm.model.resource.RuntimeContentStore;
 import com.elfmcys.ysm.model.resource.client.audio.VerifiedChunkAccess;
 import com.elfmcys.ysm.model.resource.client.failure.ModelFailureNotificationAggregator;
 import com.elfmcys.ysm.model.resource.client.failure.ModelFailureRegistry;
-import com.elfmcys.ysm.model.resource.client.remote.RemoteChunkFetcher;
-import com.elfmcys.ysm.model.resource.client.remote.RemoteModelContent;
 import com.elfmcys.ysm.model.resource.client.render.DefaultAnimationRuntime;
 import com.elfmcys.ysm.model.resource.client.render.ModelRenderTargetCache;
 import com.elfmcys.ysm.model.resource.client.render.ModelRenderTargetCache.CurrentLookup;
@@ -174,26 +172,15 @@ public final class ClientModelRenderTargetManager implements AutoCloseable {
         return bakeProfile;
     }
 
-    public synchronized Object beginSession(Object warmupOwner, boolean remote) {
+    public synchronized Object beginSession(Object warmupOwner) {
         if (closed || sessionOwner != null)
             throw new IllegalStateException("Cannot begin resource session");
-        sessionOwner = new SessionOwner(warmupOwner == null ? new Object() : warmupOwner, remote);
+        sessionOwner = new SessionOwner(warmupOwner == null ? new Object() : warmupOwner);
         return sessionOwner;
     }
 
     public synchronized boolean hasActiveSession() {
         return sessionOwner != null;
-    }
-
-    public synchronized boolean isRemoteSession() {
-        return sessionOwner != null && sessionOwner.remote;
-    }
-
-    public synchronized void bindRemoteFetcher(Object owner, RemoteChunkFetcher fetcher) {
-        if (sessionOwner != owner) {
-            throw new IllegalStateException("Client model session is not current");
-        }
-        sessionOwner.remoteFetcher = Objects.requireNonNull(fetcher, "fetcher");
     }
 
     public ResourceRequest request(ModelId modelId, String targetId, String textureName) {
@@ -343,7 +330,7 @@ public final class ClientModelRenderTargetManager implements AutoCloseable {
         var resolved = resolve(request, allowFallback);
         if (resolved == null || !resolved.entry().hasLocalSource())
             return ResourceLease.missing(request);
-        return acquire(request, resolved, new WorkContext(Objects.requireNonNull(warmupOwner), null, trace),
+        return acquire(request, resolved, new WorkContext(Objects.requireNonNull(warmupOwner), trace),
             WorkPriority.BACKGROUND, true, allowFallback);
     }
 
@@ -368,14 +355,13 @@ public final class ClientModelRenderTargetManager implements AutoCloseable {
         var request = request(content.modelId(), RenderTargetIds.PLAYER, "", ModelResourcePurpose.GUI, null);
         var published = catalogs.get().find(content.modelId()).map(ClientCatalogEntry::content)
             .filter(current -> sameSource(current, content));
-        return published.isPresent() ? getOrStart(request) : acquireDetachedPreview(content, null);
+        return published.isPresent() ? getOrStart(request) : acquireDetachedPreview(content);
     }
 
     /**
-     * Acquires fixed, verified input for export or management preview generation. Only exact existing Ready may be
-     * reused; new work has no Catalog publication or ordinary session-fetcher authority.
+     * Acquires fixed, verified input for unpublished preview generation. Only exact existing Ready may be reused.
      */
-    public synchronized ResourceLease acquireDetachedPreview(ModelContent content, RemoteChunkFetcher fetcher) {
+    private synchronized ResourceLease acquireDetachedPreview(ModelContent content) {
         requireAvailable();
         var request = request(content.modelId(), RenderTargetIds.PLAYER, "", ModelResourcePurpose.GUI, null);
         var published = catalogs.get().find(content.modelId()).map(ClientCatalogEntry::content)
@@ -387,9 +373,10 @@ public final class ClientModelRenderTargetManager implements AutoCloseable {
         }
         var key = resolveEffectiveKey(content.representation().view().getManifest(), request);
         try (var ignored = StorageTrace.use(clientTrace())) {
-            return renderTargets.getOrStartDetached(request, content, key, (work, done) -> loadContent(work, content,
-                key, () -> fetcher, processOwner, content, ModelResourceFailures.none(), done), processOwner,
-                WorkPriority.BACKGROUND);
+            return renderTargets.getOrStartDetached(request, content, key,
+                (work, done) -> loadContent(work, content, key, processOwner, content, ModelResourceFailures.none(),
+                    done),
+                processOwner, WorkPriority.BACKGROUND);
         }
     }
 
@@ -471,47 +458,21 @@ public final class ClientModelRenderTargetManager implements AutoCloseable {
         if (!entry.content().representation().identity().equals(source.representation())) {
             throw AssetLoadException.access("Model audio representation is no longer current");
         }
-        var context = currentWorkContext();
         return VerifiedChunkAccess.create(source,
-            source.modelId().isIntrinsicDefault() ? entry.content() : contentStore.exact(entry.content()),
-            source.modelId().isIntrinsicDefault() ? null : context.fetcher(), workers, hostExecutor);
+            source.modelId().isIntrinsicDefault() ? entry.content() : contentStore.exact(entry.content()), workers,
+            hostExecutor);
     }
 
-    private void loadContent(FlightWork work, ModelContent content, RenderTargetKey key,
-        Supplier<RemoteChunkFetcher> fetcher, Object owner, Object detached, ModelResourceFailures failures,
-        BiConsumer<LoadResult, Throwable> done) {
-        if (!(content instanceof RemoteModelContent remote)) {
-            work.onCancel(loader.load(work.cancelled(), work.dispatch(), content, key, false, owner, detached, failures,
-                (result, error) -> {
-                    done.accept(result, error);
-                    if (result instanceof LoadResult.Failed failed
-                        && failed.failure().cause() instanceof AssetLoadException asset
-                        && asset.reason() == AssetLoadException.Reason.CONTENT && content.storageBinding() != null)
-                        content.storageBinding().reportCorruption(
-                            problem -> YesSteveModel.LOGGER.warn("Converted source revocation failed", problem));
-                }));
-            return;
-        }
-        var texture = loader.selectTexture(remote.modelFile(), key);
-        work.onCancel(remote.prepareTarget(work.cancelled(), key.targetId(), texture.components(), fetcher, work,
-            work.dispatch(), (prepared, error) -> {
-                if (error != null) {
-                    if (error instanceof Error)
-                        done.accept(null, error);
-                    else {
-                        Throwable cause = error;
-                        if (error instanceof RejectedExecutionException
-                            || error instanceof IOException && !(error instanceof AssetLoadException))
-                            cause = AssetLoadException.access("Remote target preparation unavailable", error);
-                        else if (!(error instanceof AssetLoadException) && !(error instanceof CancellationException))
-                            cause = AssetLoadException.content("Failed to prepare remote target", error);
-                        done.accept(ModelRenderTargetLoader.failure(cause), null);
-                    }
-                } else if (prepared == null)
-                    done.accept(LoadResult.Missing.INSTANCE, null);
-                else
-                    work.onCancel(loader.load(work.cancelled(), work.dispatch(), prepared, key, texture, false, owner,
-                        detached, failures, done));
+    private void loadContent(FlightWork work, ModelContent content, RenderTargetKey key, Object owner,
+        Object detached, ModelResourceFailures failures, BiConsumer<LoadResult, Throwable> done) {
+        work.onCancel(loader.load(work.cancelled(), work.dispatch(), content, key, false, owner, detached, failures,
+            (result, error) -> {
+                done.accept(result, error);
+                if (result instanceof LoadResult.Failed failed
+                    && failed.failure().cause() instanceof AssetLoadException asset
+                    && asset.reason() == AssetLoadException.Reason.CONTENT && content.storageBinding() != null)
+                    content.storageBinding().reportCorruption(
+                        problem -> YesSteveModel.LOGGER.warn("Converted source revocation failed", problem));
             }));
     }
 
@@ -643,7 +604,7 @@ public final class ClientModelRenderTargetManager implements AutoCloseable {
         var key = resolved.key();
         ModelRenderTargetCache.Loader preparation = (work, done) -> {
             var startedAt = System.nanoTime();
-            loadContent(work, content, key, context::fetcher, context.owner(), null,
+            loadContent(work, content, key, context.owner(), null,
                 resourceFailures(failures, entry.content().representation().identity(), entry.displayPath()),
                 (result, error) -> {
                     done.accept(result, error);
@@ -661,8 +622,8 @@ public final class ClientModelRenderTargetManager implements AutoCloseable {
     }
 
     private synchronized WorkContext currentWorkContext() {
-        return sessionOwner == null ? new WorkContext(processOwner, null, clientTrace())
-            : new WorkContext(sessionOwner.workOwner, sessionOwner, clientTrace());
+        return sessionOwner == null ? new WorkContext(processOwner, clientTrace())
+            : new WorkContext(sessionOwner.workOwner, clientTrace());
     }
 
     private static TraceContext clientTrace() {
@@ -807,21 +768,14 @@ public final class ClientModelRenderTargetManager implements AutoCloseable {
     private record ResolvedResource(ClientCatalogEntry entry, RenderTargetKey key) {
     }
 
-    private record WorkContext(Object owner, SessionOwner session, TraceContext trace) {
-        RemoteChunkFetcher fetcher() {
-            return session == null ? null : session.remoteFetcher;
-        }
+    private record WorkContext(Object owner, TraceContext trace) {
     }
 
     private static final class SessionOwner {
         private final Object workOwner;
-        private final boolean remote;
 
-        private SessionOwner(Object workOwner, boolean remote) {
+        private SessionOwner(Object workOwner) {
             this.workOwner = workOwner;
-            this.remote = remote;
         }
-
-        private volatile RemoteChunkFetcher remoteFetcher;
     }
 }

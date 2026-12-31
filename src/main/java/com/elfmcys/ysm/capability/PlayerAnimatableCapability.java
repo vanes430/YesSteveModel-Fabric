@@ -1,7 +1,6 @@
 package com.elfmcys.ysm.capability;
 
 import com.elfmcys.ysm.client.animation.AnimationParallelTicker;
-import com.elfmcys.ysm.diagnostics.TraceContext;
 import com.elfmcys.ysm.model.domain.ModelId;
 import com.elfmcys.ysm.model.domain.PublishedModelId;
 import com.elfmcys.ysm.client.compat.FirstPersonCompat;
@@ -13,13 +12,10 @@ import com.elfmcys.ysm.expression.aot.EntityExpressionRuntime;
 import com.elfmcys.ysm.geckolib3.core.event.predicate.AnimationEvent;
 import com.elfmcys.ysm.client.entity.AnimatableEntity;
 import com.elfmcys.ysm.geckolib3.model.AnimatedGeoModel;
-import it.unimi.dsi.fastutil.ints.Int2FloatMap;
-import it.unimi.dsi.fastutil.ints.Int2FloatOpenHashMap;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.util.function.Supplier;
 
@@ -27,8 +23,6 @@ import java.util.function.Supplier;
 public final class PlayerAnimatableCapability extends CustomPlayerEntity
     implements com.elfmcys.ysm.model.selection.ClientSelectionOwner.Player {
     private final ClientRoamingSession roamingSession;
-    private @Nullable TraceContext stateOrigin;
-    private @Nullable TraceContext stateTrace;
 
     public PlayerAnimatableCapability(Player player) {
         super(player, player instanceof LocalPlayer, true);
@@ -78,10 +72,6 @@ public final class PlayerAnimatableCapability extends CustomPlayerEntity
         return () -> {
             player.run();
             roaming.run();
-            var selected = roamingSession.remoteSelection();
-            if (selected != null && roamingSession.remoteOperation() == selectionOperation()
-                && selected.model().equals(target.publishedId()))
-                setRemoteAnimation(selected, roamingSession.remoteTrace(), "applied-on-install");
         };
     }
 
@@ -127,98 +117,6 @@ public final class PlayerAnimatableCapability extends CustomPlayerEntity
                 model.getFirstPersonAllHead().setHidden(false);
             }
         }
-    }
-
-    void applyRemoteAnimation(CommittedSelection selected, @Nullable TraceContext trace) {
-        waitForAsyncUpdate();
-        if (installedForSelection(roamingSession.remoteOperation()))
-            setRemoteAnimation(selected, trace, "applied-to-installed");
-    }
-
-    private void setRemoteAnimation(CommittedSelection selected, @Nullable TraceContext trace, String result) {
-        var animation = selected.animation();
-        extraAnimationName = animation.isEmpty() ? "idle" : animation;
-        isPlayingExtraAnimation = !animation.isEmpty();
-        isExtraAnimationDirty = true;
-        PlayerStateTrace.wheel(trace, entityId(), selected, result);
-    }
-
-    public CommittedSelection remoteSelection() {
-        return roamingSession.remoteSelection();
-    }
-
-    public Object remoteSelectionOperation() {
-        return roamingSession.remoteOperation();
-    }
-
-    @Nullable
-    TraceContext stateTrace(@Nullable TraceContext incoming) {
-        if (incoming == null)
-            return null;
-        if (stateOrigin != incoming) {
-            stateOrigin = incoming;
-            stateTrace = incoming.withSubject(traceSubject(), incoming.isGui());
-        }
-        return stateTrace;
-    }
-
-    void acceptRemoteSelection(CommittedSelection selected, Object operation, RemoteSyncBudget budget,
-        @Nullable TraceContext trace) {
-        var hash = selected.model() instanceof PublishedModelId.Model model ? model.hash() : null;
-        updateModelSelection(hash, selected.texture(), operation);
-        roamingSession.acceptSelection(getExpressionRuntime(), selected, operation, budget, trace);
-        // A newly published installation applies the wheel state in preparePlayerRole.
-        boolean updateInstalledAnimation = installedForSelection(operation);
-        PlayerStateTrace.wheel(trace, entityId(), selected, "accepted");
-        finishModelSelection();
-        prepareStateInputs();
-        if (updateInstalledAnimation)
-            applyRemoteAnimation(selected, trace);
-    }
-
-    public void updateRemoteRoamingVars(com.elfmcys.ysm.network.protocol.RoamingValues values) {
-        waitForAsyncUpdate();
-        roamingSession.updateRemote(getExpressionRuntime(), values);
-        prepareStateInputs();
-    }
-
-    public void acceptRemoteSync(com.elfmcys.ysm.expression.host.EventArguments arguments) {
-        waitForAsyncUpdate();
-        roamingSession.acceptSync(getExpressionRuntime(), arguments, this::dispatchRemoteSync);
-    }
-
-    private void dispatchRemoteSync(com.elfmcys.ysm.expression.host.EventArguments arguments) {
-        dispatchSync(arguments, roamingSession.remoteTrace());
-    }
-
-    boolean ownsRemoteSelection(RemoteSyncBudget budget) {
-        return roamingSession.ownsRemoteSelection(budget);
-    }
-
-    void clearRemoteSelection(RemoteSyncBudget budget) {
-        if (!ownsRemoteSelection(budget))
-            return;
-        try {
-            waitForAsyncUpdate();
-        } finally {
-            if (ownsRemoteSelection(budget))
-                roamingSession.clearRemote();
-        }
-    }
-
-    @Override
-    protected void onEntityRetired() {
-        roamingSession.clearRemote();
-    }
-
-    @Override
-    protected void prepareStateInputs() {
-        roamingSession.drain(getExpressionRuntime(), this::dispatchRemoteSync);
-    }
-
-    @Override
-    protected boolean hasDeferredStateInputs() {
-        return roamingSession.hasDeferredInputs();
     }
 
     @Override

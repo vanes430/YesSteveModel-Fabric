@@ -9,7 +9,6 @@ import com.elfmcys.ysm.model.domain.CatalogRootKind;
 import com.elfmcys.ysm.model.domain.ModelId;
 import com.elfmcys.ysm.model.domain.ModelPackDescriptor;
 import com.elfmcys.ysm.model.domain.PublishedModelId;
-import com.elfmcys.ysm.model.session.client.state.RemotePublicationSnapshot;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,33 +19,18 @@ import java.util.Optional;
 public final class ClientCatalogSnapshot {
     private final CatalogSnapshot catalog;
     private final List<ClientFailedCatalogEntry> failed;
-    private final RemotePublicationSnapshot publication;
 
     public ClientCatalogSnapshot(CatalogSnapshot catalog) {
         this(catalog, List.of());
     }
 
     public ClientCatalogSnapshot(CatalogSnapshot catalog, List<ClientFailedCatalogEntry> failed) {
-        this(catalog, failed, null);
-    }
-
-    public ClientCatalogSnapshot(CatalogSnapshot catalog, List<ClientFailedCatalogEntry> failed,
-        RemotePublicationSnapshot publication) {
         this.catalog = Objects.requireNonNull(catalog, "catalog");
         this.failed = List.copyOf(failed);
-        this.publication = publication;
     }
 
     public boolean permitsRuntimeContent(ModelId modelId) {
-        var record = catalog.byModelId().get(modelId);
-        if (record == null)
-            return false;
-        if (publication == null)
-            return true;
-        var entry = publication.entries().get(modelId);
-        if (entry != null)
-            return entry.runtimeContentAllowed();
-        return false;
+        return catalog.byModelId().containsKey(modelId);
     }
 
     public boolean permitsRuntimeContent(PublishedModelId modelId) {

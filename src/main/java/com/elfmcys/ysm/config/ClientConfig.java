@@ -1,7 +1,6 @@
 package com.elfmcys.ysm.config;
 
 import com.elfmcys.ysm.natives.NativeRuntime;
-import com.elfmcys.ysm.network.session.SessionMode;
 import com.elfmcys.ysm.config.spec.YsmConfigSpec;
 
 public class ClientConfig {
@@ -20,7 +19,6 @@ public class ClientConfig {
     public static YsmConfigSpec.BooleanValue SHOW_MODEL_ID_FIRST;
     public static YsmConfigSpec.BooleanValue ENABLE_SOPHISTICATED_BACKPACK_COMPAT;
     public static YsmConfigSpec.BooleanValue ENABLE_PARCOOL_COMPAT;
-    public static YsmConfigSpec.EnumValue<SessionMode> NETWORK_SESSION_MODE;
 
     public static YsmConfigSpec init() {
         YsmConfigSpec.Builder builder = new YsmConfigSpec.Builder();
@@ -79,12 +77,6 @@ public class ClientConfig {
             "Whether to display model ID first in the model selection screen, instead of the model name filled in by the model author.");
         SHOW_MODEL_ID_FIRST = builder.define("ShowModelIdFirst", false);
 
-        builder.pop();
-
-        builder.push("network");
-        builder.comment("AUTO uses the game-server YSM session when its channel is present.");
-        builder.comment("LOCAL declines the server session and keeps the local catalog.");
-        NETWORK_SESSION_MODE = builder.defineEnum("SessionMode", SessionMode.AUTO);
         builder.pop();
 
         builder.push("Integration");

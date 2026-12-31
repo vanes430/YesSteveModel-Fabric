@@ -2,15 +2,12 @@ package com.elfmcys.ysm.model.session.client;
 
 import com.elfmcys.ysm.YesSteveModel;
 import com.elfmcys.ysm.model.catalog.ReloadableModelCatalog;
-
 import com.elfmcys.ysm.model.catalog.client.entry.ClientCatalogEntry;
-import com.elfmcys.ysm.model.catalog.client.entry.ClientFailedCatalogEntry;
 import com.elfmcys.ysm.model.catalog.snapshot.CatalogIndexSnapshot;
 import com.elfmcys.ysm.model.catalog.snapshot.CatalogSnapshot;
 import com.elfmcys.ysm.model.domain.ModelId;
-import com.elfmcys.ysm.model.domain.PublishedModelId;
 import com.elfmcys.ysm.model.domain.ModelPackDescriptor;
-
+import com.elfmcys.ysm.model.domain.PublishedModelId;
 import com.elfmcys.ysm.model.catalog.content.ManagedContainer;
 import com.elfmcys.ysm.proto.mixel.manifest.asset.RenderTargetKind;
 import com.elfmcys.ysm.util.ModelIdUtil;
@@ -22,24 +19,19 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import net.minecraft.resources.Identifier;
-import org.jetbrains.annotations.Nullable;
 
 /**
- * Client-side presentation adapter over its main-thread Catalog owner.
+ * Client-side presentation adapter over its local Catalog owner.
  *
  * <p>
  * Execution: current projection reads use the client owner or the published animation/GUI read window. The local index
  * also serves cross-frame activation workers and retains independent publication.
- *
- * <p>
- * Seam: consumes [shared-fact windows](docs/architecture/integration/overview.md#shared-fact-read-write-windows).
  */
 public final class ClientCatalogProjection implements AutoCloseable {
     private final ReloadableModelCatalog owner;
 
     private ClientCatalogSnapshot catalog = ClientCatalogSnapshot.empty();
-    private ClientModelSession session;
-    private final Map<ModelId, ClientModelSession.MemberIncarnation> localMembers = new LinkedHashMap<>();
+    private final Map<ModelId, MemberIncarnation> localMembers = new LinkedHashMap<>();
     private Consumer<CatalogChange> listener = ignored -> {
     };
 
@@ -107,50 +99,20 @@ public final class ClientCatalogProjection implements AutoCloseable {
         return owner.index();
     }
 
-    public ClientModelSession.MemberIncarnation member(ModelId id) {
-        if (usesLocalCatalog(session))
-            return localMembers.get(id);
-        return session.member(id);
+    public MemberIncarnation member(ModelId id) {
+        return localMembers.get(id);
     }
 
     public long previewReload() {
         return owner.reloadGeneration();
     }
 
-    /** Adopts the current scope or a remote publication in the client write window. Null denotes the main menu. */
-    public void adopt(@Nullable ClientModelSession nextSession) {
-        if (usesLocalCatalog(nextSession)) {
-            adoptLocalPublication(nextSession);
-            return;
-        }
-        retireLocalMembers();
-        session = nextSession;
-        var activation = nextSession.activationSnapshot().orElse(null);
-        var failed = activation == null ? List.<ClientFailedCatalogEntry>of()
-            : activation.failures().stream().map(value -> new ClientFailedCatalogEntry(value.publication().modelId(),
-                value.publication().path(), value.publication().access(), value.failure().message())).toList();
-        publish(new ClientCatalogSnapshot(nextSession.catalog(), failed, nextSession.remoteSnapshot().orElse(null)));
-    }
-
     /** Adopts a process catalog publication after the client catalog tick. */
     public void adoptLocalPublication() {
-        if (usesLocalCatalog(session))
-            adoptLocalPublication(session);
-    }
-
-    private static boolean usesLocalCatalog(@Nullable ClientModelSession session) {
-        return session == null || session.state() == ClientModelSession.State.LOCAL;
-    }
-
-    private void adoptLocalPublication(@Nullable ClientModelSession nextSession) {
         var previous = catalog.catalog();
         var published = owner.current();
-        if (session != nextSession) {
-            retireLocalMembers();
-            session = nextSession;
-        } else if (previous == published) {
+        if (previous == published)
             return;
-        }
         localMembers.entrySet().removeIf(entry -> {
             var old = previous.byModelId().get(entry.getKey());
             var next = published.byModelId().get(entry.getKey());
@@ -160,9 +122,8 @@ public final class ClientCatalogProjection implements AutoCloseable {
             return true;
         });
         published.byModelId().keySet()
-            .forEach(id -> localMembers.computeIfAbsent(id, ignored -> new ClientModelSession.MemberIncarnation()));
-        if (previous != published)
-            publish(new ClientCatalogSnapshot(published));
+            .forEach(id -> localMembers.computeIfAbsent(id, ignored -> new MemberIncarnation()));
+        publish(new ClientCatalogSnapshot(published));
     }
 
     private void publish(ClientCatalogSnapshot next) {
@@ -178,13 +139,25 @@ public final class ClientCatalogProjection implements AutoCloseable {
     @Override
     public void close() {
         retireLocalMembers();
-        session = null;
         catalog = ClientCatalogSnapshot.empty();
     }
 
     private void retireLocalMembers() {
-        localMembers.values().forEach(ClientModelSession.MemberIncarnation::retire);
+        localMembers.values().forEach(MemberIncarnation::retire);
         localMembers.clear();
+    }
+
+    /** Identity token detached from its catalog entry. Readable by asynchronous image consumers. */
+    public static final class MemberIncarnation {
+        private volatile boolean retired;
+
+        void retire() {
+            retired = true;
+        }
+
+        public boolean current() {
+            return !retired;
+        }
     }
 
     public record LocalCatalogState(CatalogIndexSnapshot index, CatalogSnapshot snapshot) {

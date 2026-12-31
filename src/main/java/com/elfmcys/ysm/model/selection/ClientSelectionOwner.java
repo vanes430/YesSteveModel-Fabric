@@ -9,27 +9,24 @@ import com.elfmcys.ysm.model.catalog.snapshot.CatalogSnapshot.SelectionResolutio
 import com.elfmcys.ysm.model.domain.ModelId;
 import com.elfmcys.ysm.model.domain.PublishedModelId;
 import com.elfmcys.ysm.model.domain.TextureId;
+import com.elfmcys.ysm.model.roaming.RoamingDictionary;
 import com.elfmcys.ysm.model.storage.NamedRoamingSnapshot;
 import com.elfmcys.ysm.model.storage.PlayerPreferences;
 import com.elfmcys.ysm.model.storage.StorageQuery;
 import com.elfmcys.ysm.model.storage.StorageWriteBuffer;
 import com.elfmcys.ysm.natives.storage.StorageDeliveryException;
-import com.elfmcys.ysm.network.protocol.NegotiatedSessionPolicy;
-import com.elfmcys.ysm.network.protocol.RoamingDictionary;
 import java.util.*;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
-/** One connection owns all intent numbers, producer scopes, install feedback and preference adoptions. */
+/** One local session owns all intent numbers, producer scopes, install feedback and preference adoptions. */
 public final class ClientSelectionOwner implements AutoCloseable {
     private static final SelectionTarget INTRINSIC = new SelectionTarget(null, "");
     private static final long WAIT_MILLIS = 30_000;
     private final Host host;
     private final PlayerPreferences store;
     private final PlayerPreferenceSession roaming;
-    private final LocalPlayerStateReporter reporter;
-    private final SelectionTransportPort transport;
     private final LongSupplier clock;
     private final SwitchCooldown cooldown = new SwitchCooldown();
     private final Supplier<TraceContext> trace;
@@ -43,8 +40,6 @@ public final class ClientSelectionOwner implements AutoCloseable {
     private UUID account;
     private Object authority;
     private long lastIntentId;
-    private long playerInstanceId;
-    private long lastSentActiveIntentId;
     private Intent pending;
     private CurrentSelection current;
     private Object committedMember;
@@ -85,12 +80,7 @@ public final class ClientSelectionOwner implements AutoCloseable {
     public interface Host {
         Object authority();
 
-        @Nullable
-        NegotiatedSessionPolicy businessPolicy();
-
         boolean canSwitchModel();
-
-        boolean local();
 
         /** The adopted Local catalog, shared with member and field qualification. */
         CatalogSnapshot localCatalog();
@@ -99,14 +89,8 @@ public final class ClientSelectionOwner implements AutoCloseable {
 
         Player player();
 
-        long playerInstanceId();
-
         /** Stable member identity including its container, available before remote metadata activation. */
         Object member(SelectionTarget target);
-
-        /** A denial in the current publication or a failed activation attempt. */
-        @Nullable
-        String directiveDenial(SelectionTarget target);
 
         /** Null until the published member has metadata. Rejected textures throw. */
         List<String> fields(SelectionTarget target);
@@ -127,15 +111,10 @@ public final class ClientSelectionOwner implements AutoCloseable {
     }
 
     private enum Kind {
-        USER, MODEL_CARD, DIRECTIVE, CLEAR, AUTHORITY_DEFAULT, RESTORE, RESTORE_MISSING, RESTORE_FAILED,
-        RESTORE_UNAVAILABLE, RESTORE_REPLACEMENT;
+        USER, MODEL_CARD, CLEAR, RESTORE, RESTORE_MISSING, RESTORE_FAILED, RESTORE_UNAVAILABLE, RESTORE_REPLACEMENT;
 
         boolean user() {
             return this == USER || this == MODEL_CARD;
-        }
-
-        boolean respondsToAuthority() {
-            return this == DIRECTIVE || this == AUTHORITY_DEFAULT;
         }
 
         boolean restoresLocal() {
@@ -157,9 +136,7 @@ public final class ClientSelectionOwner implements AutoCloseable {
         RoamingDictionary dictionary;
         StorageQuery<String> textureRead;
         StorageWriteBuffer.Operation<NamedRoamingSnapshot> query;
-        String denial;
         boolean preparationFailed;
-        boolean timeoutReported;
 
         Intent(SelectionTarget target, Object member, long started, long id, Kind kind,
             @Nullable SwitchCooldown.Base cooldownBase) {
@@ -184,20 +161,16 @@ public final class ClientSelectionOwner implements AutoCloseable {
         }
     }
 
-    public ClientSelectionOwner(Host host, PlayerPreferences store, SelectionTransportPort transport,
-        LongSupplier clock) {
-        this(host, store, transport, clock, StorageTrace::current);
+    public ClientSelectionOwner(Host host, PlayerPreferences store, LongSupplier clock) {
+        this(host, store, clock, StorageTrace::current);
     }
 
-    public ClientSelectionOwner(Host host, PlayerPreferences store, SelectionTransportPort transport,
-        LongSupplier clock, Supplier<TraceContext> trace) {
+    public ClientSelectionOwner(Host host, PlayerPreferences store, LongSupplier clock, Supplier<TraceContext> trace) {
         this.host = host;
         this.store = store;
-        this.transport = transport;
         this.clock = clock;
         this.trace = trace;
         roaming = new PlayerPreferenceSession(store, store.writes(), host::writeFailure, host::readFailure, trace);
-        reporter = new LocalPlayerStateReporter(transport, trace);
     }
 
     public @Nullable CurrentSelection currentSelection() {
@@ -205,8 +178,6 @@ public final class ClientSelectionOwner implements AutoCloseable {
     }
 
     public SelectionTarget authority() {
-        if (pending != null && pending.kind.respondsToAuthority())
-            return pending.target;
         return current == null ? INTRINSIC : current.target();
     }
 
@@ -220,39 +191,16 @@ public final class ClientSelectionOwner implements AutoCloseable {
 
     public boolean permitsSelectionOf(SelectionTarget target) {
         return !closed && host.authority() != null && host.account() != null && host.player() != null
-            && (host.local() || host.playerInstanceId() > 0)
             && (target.identity().isIntrinsicDefault() ? target.texture().isEmpty() : canSwitchModel())
             && host.member(target) != null;
     }
 
     public boolean isWaitingForSelectionOrInstall() {
-        return pending != null && !pending.timeoutReported && !pending.preparationFailed && pending.denial == null
-            || installWaiting;
+        return pending != null && !pending.preparationFailed || installWaiting;
     }
 
     public boolean waitingForInstallation() {
         return installWaiting;
-    }
-
-    public void reportAnimation(Player source, @Nullable Object operation, String animation) {
-        if (host.businessPolicy() != null && isInstalledProducer(source, operation))
-            reporter.setAnimation(animation);
-    }
-
-    public boolean isInstalledProducer(Player source, @Nullable Object operation) {
-        return current != null && current.operation() == operation && authority == host.authority()
-            && Objects.equals(account, host.account()) && source == host.player()
-            && source.installedForSelection(operation);
-    }
-
-    public void businessRetired() {
-        var player = closed || host.local() ? null : host.player();
-        // The same world player keeps a managed assignment when just the protocol retires.
-        if (player != null && appliedPlayer == player)
-            appliedPlayer = null;
-        bind();
-        if (player != null)
-            assignWorldIntrinsic(player);
     }
 
     public void select(SelectionTarget target) {
@@ -266,16 +214,12 @@ public final class ClientSelectionOwner implements AutoCloseable {
             TextureId.fitsSelection(defaultTexture) ? defaultTexture : ""), Kind.MODEL_CARD);
     }
 
-    public void directive(SelectionTarget target, long instanceId, long observedSelectionIntentId) {
-        acceptDirective(target, Kind.DIRECTIVE, instanceId, observedSelectionIntentId);
-    }
-
     private void begin(SelectionTarget target, Kind kind) {
         if (closed || account == null || authority == null || !permitsSelectionOf(target))
             return;
         var member = host.member(target);
         if (kind != Kind.CLEAR) {
-            if (pending != null && !pending.kind.respondsToAuthority() && target.equals(pending.requested)
+            if (pending != null && target.equals(pending.requested)
                 && (kind == Kind.MODEL_CARD) == (pending.kind == Kind.MODEL_CARD) && pending.member == member) {
                 if (kind == Kind.USER && pending.kind.restoresLocal())
                     pending.kind = Kind.USER;
@@ -307,7 +251,7 @@ public final class ClientSelectionOwner implements AutoCloseable {
 
     private boolean keepInstalling(SelectionTarget target, Object member, Kind kind) {
         return installWaiting && target.equals(current.target()) && committedMember == member
-            && !(host.local() && kind.user() && !localSelection(target).equals(rememberedLocal));
+            && !(kind.user() && !localSelection(target).equals(rememberedLocal));
     }
 
     private boolean textureOnly(SelectionTarget target, Object member, Kind kind) {
@@ -331,47 +275,6 @@ public final class ClientSelectionOwner implements AutoCloseable {
         roaming.clearStored(account, identity, host::clearCompleted);
     }
 
-    public void forceDefault(int entityId, long instanceId, long observedSelectionIntentId) {
-        var player = host.player();
-        if (player != null && player.entityId() == entityId)
-            acceptDirective(INTRINSIC, Kind.AUTHORITY_DEFAULT, instanceId, observedSelectionIntentId);
-    }
-
-    private void acceptDirective(SelectionTarget target, Kind kind, long instanceId, long observedSelectionIntentId) {
-        if (instanceId <= 0 || instanceId != host.playerInstanceId())
-            return;
-        bind();
-        if (closed || authority == null || host.businessPolicy() == null
-            || observedSelectionIntentId < lastSentActiveIntentId)
-            return;
-        var player = host.player();
-        cancelPending();
-        // A retained holder keeps its visuals, while the server has already retired its producer.
-        roaming.retire();
-        reporter.retire();
-        current = null;
-        committedMember = null;
-        installWaiting = false;
-        if (lastIntentId == Long.MAX_VALUE) {
-            host.failure(FailureStage.REJECTED, new IllegalStateException("Selection intent identifiers exhausted"));
-        } else {
-            cooldown.reset();
-            pending = new Intent(target, null, clock.getAsLong(), ++lastIntentId, kind, null);
-        }
-        if (kind == Kind.AUTHORITY_DEFAULT && player != null) {
-            var accepted = pending;
-            player.waitForAsyncUpdate();
-            if (pending == accepted && player == host.player())
-                assignWorldIntrinsic(player);
-        }
-    }
-
-    private static void assignWorldIntrinsic(Player player) {
-        // Retire the old assignment too, so the next ordinary frame cannot readmit it.
-        player.selectModel(null, "", new Object());
-        player.forceWorldIntrinsic();
-    }
-
     public void tick() {
         if (closed)
             return;
@@ -383,8 +286,7 @@ public final class ClientSelectionOwner implements AutoCloseable {
         var player = host.player();
         if (player == null)
             return;
-        if (host.local())
-            restoreLocal();
+        restoreLocal();
         if (pending != null)
             advance(pending, player);
         if (current == null)
@@ -407,8 +309,6 @@ public final class ClientSelectionOwner implements AutoCloseable {
                 host.failure(FailureStage.TIMEOUT, new IllegalStateException("Selection installation timed out"));
             }
         }
-        if (host.businessPolicy() != null)
-            reporter.tick(player.entityId(), current, player);
     }
 
     private void restoreLocal() {
@@ -462,42 +362,26 @@ public final class ClientSelectionOwner implements AutoCloseable {
     }
 
     private void advance(Intent intent, Player player) {
-        var directiveResponse = intent.kind.respondsToAuthority();
-        if (!directiveResponse && !qualified(intent)) {
+        if (!qualified(intent)) {
             cancelPending();
             return;
         }
-        var available = !directiveResponse || prepareDirective(intent, player);
         var elapsed = clock.getAsLong() - intent.started;
-        if (elapsed >= WAIT_MILLIS && !intent.timeoutReported && !intent.preparationFailed && intent.denial == null) {
-            var failure = new IllegalStateException("Selection preparation timed out");
-            if (!directiveResponse) {
-                failPreparation(intent, FailureStage.TIMEOUT, failure);
-                return;
-            }
-            intent.timeoutReported = true;
-            host.failure(FailureStage.TIMEOUT, failure);
-        }
-        if (!available)
+        if (elapsed >= WAIT_MILLIS && !intent.preparationFailed) {
+            failPreparation(intent, FailureStage.TIMEOUT, new IllegalStateException("Selection preparation timed out"));
             return;
+        }
         if (intent.dictionary == null) {
             try {
                 // The roaming layout belongs to the model even when its requested texture cannot be used locally.
-                var dictionaryTarget =
-                    (directiveResponse || intent.kind == Kind.MODEL_CARD) && !intent.target.texture().isEmpty()
-                        ? new SelectionTarget(intent.target.modelId(), "") : intent.target;
+                var dictionaryTarget = intent.kind == Kind.MODEL_CARD && !intent.target.texture().isEmpty()
+                    ? new SelectionTarget(intent.target.modelId(), "") : intent.target;
                 var fields = host.fields(dictionaryTarget);
                 if (fields == null)
                     return;
                 intent.dictionary = RoamingDictionary.declarations(fields);
             } catch (RuntimeException invalid) {
-                if (directiveResponse) {
-                    intent.preparationFailed = true;
-                    assignWorldIntrinsic(player);
-                    host.failure(FailureStage.PREPARATION, invalid);
-                } else {
-                    failPreparation(intent, FailureStage.PREPARATION, invalid);
-                }
+                failPreparation(intent, FailureStage.PREPARATION, invalid);
                 return;
             }
         }
@@ -545,16 +429,16 @@ public final class ClientSelectionOwner implements AutoCloseable {
             return;
         player.waitForAsyncUpdate();
         if (!qualified(intent) || player != host.player()) {
-            if (!directiveResponse && pending == intent)
+            if (pending == intent)
                 cancelPending();
             return;
         }
-        if (!directiveResponse && clock.getAsLong() - intent.started >= WAIT_MILLIS) {
+        if (clock.getAsLong() - intent.started >= WAIT_MILLIS) {
             failPreparation(intent, FailureStage.TIMEOUT, new IllegalStateException("Selection preparation timed out"));
             return;
         }
-        var saved = host.local() && (intent.kind.user() || intent.kind == Kind.RESTORE_REPLACEMENT)
-            ? localSelection(intent.target) : null;
+        var saved = intent.kind.user() || intent.kind == Kind.RESTORE_REPLACEMENT ? localSelection(intent.target)
+            : null;
         if (textureOnly) {
             current =
                 new CurrentSelection(intent.target, current.intentId(), current.dictionary(), current.operation());
@@ -578,13 +462,12 @@ public final class ClientSelectionOwner implements AutoCloseable {
             long id = intent.id == 0 ? ++lastIntentId : intent.id;
             var operation = roaming.select(account, binding, intent.target.identity(), id, initial, persistable);
             current = new CurrentSelection(intent.target, id, intent.dictionary, operation);
-            reporter.selectionCommitted(host.businessPolicy(), current, initial);
         }
         pending = null;
         committedMember = intent.member;
         appliedPlayer = player;
         installWaiting = true;
-        installationStarted = directiveResponse ? clock.getAsLong() : intent.started;
+        installationStarted = intent.started;
         if (intent.cooldownBase != null)
             cooldown.admit(clock.getAsLong());
         player.selectModel(intent.target.modelId(), intent.target.texture(), current.operation());
@@ -610,17 +493,6 @@ public final class ClientSelectionOwner implements AutoCloseable {
             roaming.writeLocalSelection(account, rememberedLocal);
         }
         rememberExplicitTexture(intent.kind, intent.target);
-        if (host.businessPolicy() == null)
-            return;
-        boolean sent =
-            textureOnly ? transport.texture(player.entityId(), current.intentId(), current.target().texture())
-                : transport.selection(player.entityId(), playerInstanceId, current.target(), current.intentId(),
-                    current.dictionary(), initial, directiveResponse);
-        if (sent && !textureOnly && !directiveResponse) {
-            lastSentActiveIntentId = current.intentId();
-        } else if (!sent) {
-            com.elfmcys.ysm.YesSteveModel.LOGGER.debug("Committed selection transmission failed");
-        }
     }
 
     private boolean resolveTexturePreference(Intent intent) {
@@ -669,32 +541,10 @@ public final class ClientSelectionOwner implements AutoCloseable {
             begin(INTRINSIC, Kind.RESTORE_UNAVAILABLE);
     }
 
-    private boolean prepareDirective(Intent intent, Player player) {
-        var denial = host.directiveDenial(intent.target);
-        if (denial != null) {
-            if (!denial.equals(intent.denial)) {
-                intent.denial = denial;
-                intent.resetPreparation();
-                assignWorldIntrinsic(player);
-                host.failure(FailureStage.PREPARATION, new IllegalStateException(denial));
-            }
-            return false;
-        }
-        intent.denial = null;
-        var member = host.member(intent.target);
-        if (member != intent.member) {
-            intent.resetPreparation();
-            intent.member = member;
-        }
-        return member != null && !intent.preparationFailed;
-    }
-
     private boolean qualified(Intent intent) {
         return !closed && pending == intent && authority == host.authority() && Objects.equals(account, host.account())
-            && (host.local() || playerInstanceId == host.playerInstanceId())
-            && (!intent.kind.restoresLocal() || host.local() && observedLocalCatalog == host.localCatalog())
-            && (intent.kind.respondsToAuthority() ? host.directiveDenial(intent.target) == null
-                : intent.target.identity().isIntrinsicDefault() || canSwitchModel())
+            && (!intent.kind.restoresLocal() || observedLocalCatalog == host.localCatalog())
+            && (intent.target.identity().isIntrinsicDefault() || canSwitchModel())
             && host.member(intent.target) == intent.member;
     }
 
@@ -703,35 +553,25 @@ public final class ClientSelectionOwner implements AutoCloseable {
             return;
         var nextAuthority = host.authority();
         var nextAccount = host.account();
-        var nextPlayerInstance = host.local() ? 0 : host.playerInstanceId();
-        if (authority == nextAuthority && Objects.equals(account, nextAccount)) {
-            if (playerInstanceId != nextPlayerInstance) {
-                roaming.retire();
-                retireSelection();
-                playerInstanceId = nextPlayerInstance;
-            }
+        if (authority == nextAuthority && Objects.equals(account, nextAccount))
             return;
-        }
         retireBinding();
         if (authority != nextAuthority)
             lastIntentId = 0;
         binding = new Object();
         authority = nextAuthority;
         account = nextAccount;
-        playerInstanceId = nextPlayerInstance;
         if (account == null || authority == null)
             return;
         favouritePage = pageFavourites("");
-        if (host.local()) {
-            roaming.restoreLocalSelection(account, host.localFallback(), (value, source) -> {
-                rememberedLocal = value;
-                localRestoreKind = switch (source) {
-                    case RECORD -> Kind.RESTORE;
-                    case MISSING -> Kind.RESTORE_MISSING;
-                    case FAILED -> Kind.RESTORE_FAILED;
-                };
-            });
-        }
+        roaming.restoreLocalSelection(account, host.localFallback(), (value, source) -> {
+            rememberedLocal = value;
+            localRestoreKind = switch (source) {
+                case RECORD -> Kind.RESTORE;
+                case MISSING -> Kind.RESTORE_MISSING;
+                case FAILED -> Kind.RESTORE_FAILED;
+            };
+        });
     }
 
     public boolean favourite(ModelId id) {
@@ -818,11 +658,9 @@ public final class ClientSelectionOwner implements AutoCloseable {
         var previous = appliedPlayer;
         cancelPending();
         cooldown.reset();
-        reporter.retire();
         current = null;
         committedMember = null;
         appliedPlayer = null;
-        lastSentActiveIntentId = 0;
         installWaiting = false;
         if (previous != null)
             previous.revokeAssignment();

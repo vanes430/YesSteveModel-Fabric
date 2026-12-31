@@ -85,7 +85,7 @@ def packagedNativeProbeClasses = layout.buildDirectory.dir('packaged-native-prob
 
 tasks.register('compilePackagedNativeProbe', JavaCompile) {
     dependsOn tasks.named('shadowJar')
-    source = fileTree('src/verification/native/java') { include '**/*.java' }
+    source = fileTree('src/native/java') { include '**/*.java' }
     classpath = files(tasks.named('shadowJar').flatMap { it.archiveFile }, configurations.compileClasspath)
     destinationDirectory = packagedNativeProbeClasses
     options.compilerArgs += ['-proc:none']

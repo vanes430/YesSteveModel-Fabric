@@ -6,7 +6,6 @@ import com.elfmcys.ysm.YesSteveModel;
 import com.elfmcys.ysm.capability.PlayerAnimatableCapabilityProvider;
 import com.elfmcys.ysm.client.gui.AnimationRouletteScreen;
 import com.elfmcys.ysm.model.service.ClientModelActions;
-import com.elfmcys.ysm.network.NetworkHandler;
 import com.elfmcys.ysm.util.InputCheckUtil;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;

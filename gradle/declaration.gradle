@@ -1,7 +1,7 @@
 sourceSets {
     processorTest {
-        java.setSrcDirs(['src/verification/processorTest/java', 'src/verification/compiler-fixtures/java'])
-        resources.setSrcDirs(['src/verification/processorTest/resources'])
+        java.setSrcDirs(['src/processorTest/java', 'src/compiler-fixtures/java'])
+        resources.setSrcDirs(['src/processorTest/resources'])
         compileClasspath += sourceSets.main.output.classesDirs + sourceSets.main.compileClasspath
         runtimeClasspath += output + compileClasspath + files('src/main/resources')
     }

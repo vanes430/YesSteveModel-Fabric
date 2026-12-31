@@ -10,7 +10,7 @@ def compositionJars = [:]
     def classes = layout.buildDirectory.dir("packaged-composition/${kind}-classes")
     def compile = tasks.register("compilePackagedComposition${kind}", JavaCompile) {
         dependsOn tasks.named('shadowJar'), tasks.named('compilePackagedGameStubs')
-        source = fileTree("src/verification/molang/packagedComposition${kind}/java") { include '**/*.java' }
+        source = fileTree("src/molang/packagedComposition${kind}/java") { include '**/*.java' }
         classpath = files(packagedGameStubs, tasks.named('shadowJar').flatMap { it.archiveFile }, packagedHostLibraries)
         options.annotationProcessorPath = files(tasks.named('shadowJar').flatMap { it.archiveFile })
         destinationDirectory = classes

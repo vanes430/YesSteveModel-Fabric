@@ -3,8 +3,8 @@ import groovy.json.JsonSlurper
 
 sourceSets {
     benchmark {
-        java.setSrcDirs(['src/verification/benchmark/java', 'src/verification/shared/java'])
-        resources.setSrcDirs(['src/verification/benchmark/resources'])
+        java.setSrcDirs(['src/benchmark/java', 'src/shared/java'])
+        resources.setSrcDirs(['src/benchmark/resources'])
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
         runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath + sourceSets.main.compileClasspath
     }
@@ -16,7 +16,7 @@ sourceSets.benchmark.runtimeClasspath += sourceSets.test.output + sourceSets.tes
 tasks.named('compileBenchmarkJava') { dependsOn tasks.named('testClasses') }
 
 tasks.named('processBenchmarkResources') {
-    from('src/verification/test/resources') {
+    from('src/test/resources') {
         include 'audio-playback/**', 'audio-fixtures/opus-long.ogg', 'catalog-archives/**'
     }
 }

@@ -313,7 +313,6 @@ public abstract class AnimatableEntity<TEntity extends Entity>
         failure = attemptCleanup(failure, this::clearOutputs);
         failure = attemptCleanup(failure, this::clearInstalledRuntime);
         failure = attemptCleanup(failure, modelBinding::releaseRenderTarget);
-        failure = attemptCleanup(failure, this::syncWorldModelUse);
         throwCleanupFailure(failure);
     }
 
@@ -1241,8 +1240,6 @@ public abstract class AnimatableEntity<TEntity extends Entity>
             return BlockReason.UNASSIGNED;
         if (!isRunRequired())
             return BlockReason.RESTRICTED;
-        if (modelBinding.restrictedToIntrinsic() && (!modelBinding.permitsCurrentUse() || !hasMatchingInstallation()))
-            return BlockReason.FAILED;
         if (hasMatchingInstallation())
             return BlockReason.NONE;
         return modelLoadFailure() == null ? BlockReason.WAITING : BlockReason.FAILED;
@@ -1294,13 +1291,11 @@ public abstract class AnimatableEntity<TEntity extends Entity>
         if (lifecycle.isRetired())
             throw new IllegalStateException("Retired entity cannot be assigned");
         modelBinding.updateModelHash(hash, requestedRenderTargetId(), requestedTextureName());
-        syncWorldModelUse();
         registerDemandIfAvailable();
     }
 
     protected final void requestBuiltinDefault() {
         modelBinding.requestBuiltinDefault();
-        syncWorldModelUse();
         registerDemandIfAvailable();
     }
 
@@ -1358,7 +1353,6 @@ public abstract class AnimatableEntity<TEntity extends Entity>
             applyWorldPresentation();
             return;
         }
-        modelBinding.captureSessionRestriction();
         if (!isRunRequired()) {
             if (demandScope != null || modelBinding.resourceHolder() != null || expressionRuntime.store().isPresent())
                 lifecycle.endUse();
@@ -1477,7 +1471,6 @@ public abstract class AnimatableEntity<TEntity extends Entity>
         rejectNewUse();
         waitForAsyncUpdate();
         modelBinding.select(hash, requestedRenderTargetId(), texture, operation);
-        syncWorldModelUse();
     }
 
     /** Enables demand and presentation once the target and its role inputs refer to the same operation. */
@@ -1504,22 +1497,8 @@ public abstract class AnimatableEntity<TEntity extends Entity>
         return worldJoined && this instanceof PlayerAnimatableCapability;
     }
 
-    private boolean serverAssignedWorldModel() {
-        return !(this instanceof PlayerAnimatableCapability player && player.isLocalPlayer());
-    }
-
-    private void syncWorldModelUse() {
-        if (worldInstallation != null)
-            FrameEffects.publish(this::reconcileWorldModelUse);
-    }
-
-    private void reconcileWorldModelUse() {
-        modelBinding.syncWorldUse(serverAssignedWorldModel());
-    }
-
     private Assignment worldAssignment() {
-        var target = !modelBinding.permitsWorldAcquisition(serverAssignedWorldModel()) ? null
-            : isWorldPlayer() ? requestedRenderTargetId() : worldTarget().target();
+        var target = isWorldPlayer() ? requestedRenderTargetId() : worldTarget().target();
         var input = modelBinding.assignment(target, requestedTextureName(), fallbackRenderTargetId(),
             resourceDemandMode(), resourcePurpose(), resourceSubjectType());
         return new Assignment(input.request(), input.fallback(), input.mode(), demandAllowed(), input.operation());
@@ -1565,11 +1544,9 @@ public abstract class AnimatableEntity<TEntity extends Entity>
             }
             return false;
         }
-        modelBinding.captureSessionRestriction();
         var hash = getModelHash();
-        boolean serverAssigned = serverAssignedWorldModel();
-        boolean denied = modelBinding.restrictedToIntrinsic() || modelBinding.worldUseDenied(serverAssigned);
-        if (!denied && !isWorldPlayer() && modelBinding.permitsWorldAcquisition(serverAssigned)) {
+        boolean denied = false;
+        if (!isWorldPlayer()) {
             var target = worldTarget();
             denied = target.content() != null && target.target() == null;
         }
@@ -1665,7 +1642,7 @@ public abstract class AnimatableEntity<TEntity extends Entity>
         EntityModelBinding.ResourceFactory prepare =
             (owned, fallback) -> prepareInstallation(owned, candidate.request.requestedTexture(), candidate.role, true);
         Runnable delivered = () -> FrameEffects.publish(() -> {
-            Throwable failure = worldInstallation == null ? null : attemptCleanup(null, this::reconcileWorldModelUse);
+            Throwable failure = null;
             failure = attemptCleanup(failure, lease::recordDelivery);
             // First-frame registration can publish before this callback, but only this binding can identify its use.
             var installed = modelBinding.resourceHolder();
@@ -1766,8 +1743,9 @@ public abstract class AnimatableEntity<TEntity extends Entity>
             return null;
         return new FrameEffects.Producer(
             () -> canAdoptProjection(installation) && modelBinding.installedSelectionOperation() == operation,
-            arguments -> ClientModelActions.emitMolangSync(this, operation, arguments),
-            () -> ClientModelActions.reportAnimationStopped(this, operation));
+            arguments -> {
+            }, () -> {
+            });
     }
 
     public final Object selectionOperation() {

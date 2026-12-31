@@ -13,13 +13,11 @@ import com.elfmcys.ysm.model.resource.client.AcquireResult;
 import com.elfmcys.ysm.model.resource.client.ClientModelRenderTargetManager;
 import com.elfmcys.ysm.model.resource.client.ModelResourcePurpose;
 import com.elfmcys.ysm.model.resource.client.ResourceLease;
-import com.elfmcys.ysm.model.resource.client.work.WorkPriority;
 import com.elfmcys.ysm.model.selection.SelectionTarget;
 import com.elfmcys.ysm.model.storage.PlayerPreferences;
 import com.elfmcys.ysm.model.storage.PlayerPreferences.LocalSelection;
 import com.elfmcys.ysm.model.storage.StorageQuery;
 import com.elfmcys.ysm.natives.storage.StorageResult;
-import com.elfmcys.ysm.network.session.SessionMode;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletionException;
@@ -37,13 +35,9 @@ import net.minecraft.client.player.AbstractClientPlayer;
  * <p>
  * Ownership: closes only its query, subscription and independent resource lease. Ready releases this use into the
  * ordinary cache without waiting for persistence or retaining the target until world entry.
- *
- * <p>
- * Seam: implements [startup warmup](docs/architecture/runtime/overview.md#startup-model-one-shot-warmup).
  */
 final class StartupModelWarmup implements AutoCloseable {
-    record HostState(boolean playerPresent, boolean hasActiveSession, boolean isRemoteSession, SessionMode mode,
-        UUID playerId) {
+    record HostState(boolean playerPresent, boolean hasActiveSession, UUID playerId) {
     }
 
     interface Inputs {
@@ -53,7 +47,7 @@ final class StartupModelWarmup implements AutoCloseable {
 
         StorageQuery<LocalSelection> readSelection(UUID playerId);
 
-        /** Returns null when the current projection denies local acquisition; never fetches remotely. */
+        /** Returns null when the current projection denies local acquisition. */
         ResourceLease acquire(LocalSelection selection, Object owner);
     }
 
@@ -131,7 +125,7 @@ final class StartupModelWarmup implements AutoCloseable {
                 awaitTarget();
             if (state == State.LOADING) {
                 var current = host.get();
-                if (!sameAccountAndMode(current) || current.isRemoteSession()
+                if (!sameAccount(current)
                     || (current.hasActiveSession() || current.playerPresent()) && !handedOver) {
                     finish(State.DONE);
                     return;
@@ -164,10 +158,6 @@ final class StartupModelWarmup implements AutoCloseable {
         // Inline replay and callbacks already selected at close only touch this wait's marker.
         catalogUpdate = new CatalogUpdate();
         subscription = inputs.subscribe(catalogUpdate::markPending);
-        if (initialHost.mode() != SessionMode.LOCAL) {
-            builtinTarget = true;
-            return;
-        }
         try {
             query = inputs.readSelection(initialHost.playerId());
         } catch (Throwable failure) {
@@ -249,17 +239,17 @@ final class StartupModelWarmup implements AutoCloseable {
     }
 
     private static boolean eligible(HostState expected, HostState current) {
-        return !current.playerPresent() && !current.hasActiveSession() && current.mode() == expected.mode()
+        return !current.playerPresent() && !current.hasActiveSession()
             && current.playerId().equals(expected.playerId());
     }
 
-    Object beginSession(boolean remote) {
+    Object beginSession() {
         if (state != State.LOADING) {
             if (state == State.WAITING || state == State.NEW)
                 finish(State.DONE);
             return null;
         }
-        if (remote || handedOver || !sameAccountAndMode(host.get())
+        if (handedOver || !sameAccount(host.get())
             || !(lease.poll() instanceof AcquireResult.Pending)) {
             finish(State.DONE);
             return null;
@@ -268,8 +258,8 @@ final class StartupModelWarmup implements AutoCloseable {
         return workOwner;
     }
 
-    private boolean sameAccountAndMode(HostState current) {
-        return current.mode() == initialHost.mode() && current.playerId().equals(initialHost.playerId());
+    private boolean sameAccount(HostState current) {
+        return current.playerId().equals(initialHost.playerId());
     }
 
     private void report(Throwable failure) {
@@ -312,17 +302,18 @@ final class StartupModelWarmup implements AutoCloseable {
             throw new IllegalStateException("Failed to release startup model warmup", failure);
     }
 
-    private static Throwable closeOwned(AutoCloseable resource, Throwable failure) {
-        if (resource != null) {
-            try {
-                resource.close();
-            } catch (Throwable closeFailure) {
-                if (failure == null)
-                    return closeFailure;
-                if (failure != closeFailure)
-                    failure.addSuppressed(closeFailure);
-            }
+    private static Throwable closeOwned(AutoCloseable owner, Throwable failure) {
+        if (owner == null)
+            return failure;
+        try {
+            owner.close();
+        } catch (Throwable closeFailure) {
+            if (failure == null)
+                return closeFailure;
+            if (failure != closeFailure)
+                failure.addSuppressed(closeFailure);
         }
         return failure;
     }
+
 }

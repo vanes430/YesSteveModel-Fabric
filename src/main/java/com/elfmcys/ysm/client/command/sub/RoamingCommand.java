@@ -1,6 +1,6 @@
 package com.elfmcys.ysm.client.command.sub;
 
-import com.elfmcys.ysm.command.ModelSelectorArgument;
+import com.elfmcys.ysm.client.command.ModelSelectorArgument;
 import com.elfmcys.ysm.model.catalog.source.ModelSelector;
 import com.elfmcys.ysm.model.service.ClientModelService;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;

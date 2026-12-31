@@ -3,13 +3,11 @@ package com.elfmcys.ysm.model;
 import com.elfmcys.ysm.model.storage.PreviewStorage;
 import com.elfmcys.ysm.model.storage.ContentStorageBinding;
 
-import com.elfmcys.ysm.YesSteveModel;
 import com.elfmcys.ysm.AssetPaths;
 import com.elfmcys.ysm.model.catalog.ReloadableModelCatalog;
 import com.elfmcys.ysm.model.catalog.builtin.BuiltinModelCatalog;
 import com.elfmcys.ysm.model.catalog.builtin.BuiltinModelIndex;
 import com.elfmcys.ysm.model.catalog.source.ModelCatalogSources;
-import com.elfmcys.ysm.model.resource.server.ServerResourceRuntime;
 import com.elfmcys.ysm.model.storage.ModelStorageInfra;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -35,7 +33,6 @@ public final class ModelSystem implements AutoCloseable {
     private final BuiltinModelCatalog builtins;
     private final ReloadableModelCatalog catalog;
     private final PreviewStorage previews;
-    private final ServerResourceRuntime serverResources;
     private AutoCloseable clientRuntime;
     private boolean closed;
 
@@ -44,10 +41,6 @@ public final class ModelSystem implements AutoCloseable {
         this.builtins = Objects.requireNonNull(builtins, "builtins");
         this.catalog = Objects.requireNonNull(catalog, "catalog");
         previews = PreviewStorage.routed();
-        serverResources = new ServerResourceRuntime(previews,
-            error -> YesSteveModel.LOGGER.warn("Server model source instance became corrupted", error));
-        storage.regions().forEach(region -> region.previewStores().forEach(
-            store -> store.storedObserver(containerId -> serverResources.invalidatePreview(store, containerId))));
     }
 
     /**
@@ -119,11 +112,6 @@ public final class ModelSystem implements AutoCloseable {
         return catalog;
     }
 
-    public ServerResourceRuntime serverResources() {
-        requireOpen();
-        return serverResources;
-    }
-
     public PreviewStorage previews() {
         requireOpen();
         return previews;
@@ -137,11 +125,6 @@ public final class ModelSystem implements AutoCloseable {
     public void tickStorage() {
         requireOpen();
         storage.tick(System.nanoTime());
-    }
-
-    public void tickServerRuntime() {
-        requireOpen();
-        serverResources.tick();
     }
 
     /**
@@ -184,7 +167,6 @@ public final class ModelSystem implements AutoCloseable {
         }
         Throwable failure = closeOwned(catalog, null);
         failure = closeOwned(client, failure);
-        failure = closeOwned(serverResources, failure);
         failure = closeOwned(storage, failure);
         failure = closeOwned(builtins, failure);
         if (failure != null) {

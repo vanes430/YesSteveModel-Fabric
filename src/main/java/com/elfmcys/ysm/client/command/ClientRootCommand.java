@@ -8,7 +8,7 @@ import com.elfmcys.ysm.client.command.sub.MolangCommand;
 import com.elfmcys.ysm.client.command.sub.SimpleWatchCommand;
 import com.elfmcys.ysm.client.entity.AnimatableEntity;
 import com.elfmcys.ysm.client.gui.overlay.DebugAnimationScreen;
-import com.elfmcys.ysm.command.sub.TraceCommand;
+import com.elfmcys.ysm.client.command.sub.TraceCommand;
 import com.elfmcys.ysm.expression.host.RoamingMember;
 import com.elfmcys.ysm.geckolib3.core.controller.IAnimationController;
 import com.elfmcys.ysm.util.CommandUtil;

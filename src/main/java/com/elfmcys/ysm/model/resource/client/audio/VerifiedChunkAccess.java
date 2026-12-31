@@ -11,8 +11,6 @@ import com.elfmcys.ysm.model.catalog.content.ModelContent;
 import com.elfmcys.ysm.model.domain.Hash256;
 import com.elfmcys.ysm.model.domain.ModelFileIdentity;
 import com.elfmcys.ysm.model.resource.client.SoundSource;
-import com.elfmcys.ysm.model.resource.client.remote.RemoteChunkFetcher;
-import com.elfmcys.ysm.model.resource.client.remote.RemoteModelContent;
 
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
@@ -61,8 +59,8 @@ public final class VerifiedChunkAccess implements AutoCloseable {
         this.trace = trace;
     }
 
-    public static VerifiedChunkAccess create(SoundSource source, ModelContent content, RemoteChunkFetcher fetcher,
-        Executor workers, Executor ownerExecutor) throws AssetLoadException {
+    public static VerifiedChunkAccess create(SoundSource source, ModelContent content, Executor workers,
+        Executor ownerExecutor) throws AssetLoadException {
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(content, "content");
         Objects.requireNonNull(workers, "workers");
@@ -73,11 +71,6 @@ public final class VerifiedChunkAccess implements AutoCloseable {
         var media = source.media();
         var firstChunk = source.acquireFirstChunk();
         var trace = ResourceTrace.current();
-        if (content instanceof RemoteModelContent remote) {
-            return new VerifiedChunkAccess(source.representation(), media, firstChunk,
-                (cancelled, index, completion) -> remote.requestSoundChunk(media, index, fetcher, workers, completion),
-                ownerExecutor, remote::recordDelivery, trace);
-        }
         ChunkReader reader = (cancelled, index, completion) -> {
             workers.execute(() -> {
                 final SharedBuffer bytes;

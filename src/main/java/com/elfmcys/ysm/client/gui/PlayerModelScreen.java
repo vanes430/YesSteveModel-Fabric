@@ -28,15 +28,12 @@ import com.elfmcys.ysm.model.resource.client.AcquireResult;
 import com.elfmcys.ysm.model.resource.client.asset.PageImages;
 import com.elfmcys.ysm.client.demand.ClientDemandCoordinator;
 import com.elfmcys.ysm.model.service.ClientModelService;
-import com.elfmcys.ysm.model.session.client.ClientModelSession;
-import com.elfmcys.ysm.network.NetworkHandler;
-import com.elfmcys.ysm.network.fabric.ClientProtocolGateway;
 import com.elfmcys.ysm.util.ModelIdUtil;
 import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.systems.RenderSystem;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -61,7 +58,6 @@ import org.jetbrains.annotations.Nullable;
 public class PlayerModelScreen extends ModelScreen {
     private final ClientModelService service = ClientModelService.instance();
     private final CatalogBrowserState browser = new CatalogBrowserState();
-    private final HashSet<String> clientNotDisplayModels = new HashSet<>();
     private final CatalogCardPointer pointer = new CatalogCardPointer();
     private final List<CatalogModelButton> modelButtons = new ArrayList<>();
     private final List<FailedCatalogModelButton> failedButtons = new ArrayList<>();
@@ -77,7 +73,6 @@ public class PlayerModelScreen extends ModelScreen {
 
     public PlayerModelScreen() {
         super(Component.literal("YSM Player Model GUI"));
-        service.reopenCatalog();
         rebuildCatalog(service.catalog());
     }
 
@@ -269,7 +264,6 @@ public class PlayerModelScreen extends ModelScreen {
         addRenderableWidget(net.minecraft.client.gui.components.Button.builder(Component.literal("Refresh"), ignored -> {
             service.reloadLocalCatalog().whenComplete((result, error) ->
                 Minecraft.getInstance().execute(() -> {
-                    service.reopenCatalog();
                     rebuildCatalog(service.catalog());
                     rebuildWidgets();
                 }));
@@ -350,20 +344,15 @@ public class PlayerModelScreen extends ModelScreen {
         var player = minecraft == null ? null : minecraft.player;
         var auth = player == null ? null
             : EntityCapabilityHolder.get(player, AuthModelsCapabilityProvider.AUTH_MODELS_CAP).orElse(null);
-        return service.modelSession().flatMap(session -> session.remoteSnapshot()).map(snapshot -> snapshot.grants())
-            .map(grants -> !grants.contains(entry.modelHash()))
-            .orElseGet(() -> auth == null || !auth.containModel(entry.modelHash()));
+        return auth == null || !auth.containModel(entry.modelHash());
     }
 
     private void calculateModelList() {
         var player = minecraft == null ? null : minecraft.player;
         var auth = player == null ? null
             : EntityCapabilityHolder.get(player, AuthModelsCapabilityProvider.AUTH_MODELS_CAP).orElse(null);
-        var sessionGrants =
-            service.modelSession().flatMap(session -> session.remoteSnapshot()).map(snapshot -> snapshot.grants());
-        browser.filter(textField == null ? "" : textField.getValue(), locale(), clientNotDisplayModels,
-            hash -> sessionGrants.map(grants -> grants.contains(hash))
-                .orElseGet(() -> auth != null && auth.containModel(hash)),
+        browser.filter(textField == null ? "" : textField.getValue(), locale(), Set.of(),
+            hash -> auth != null && auth.containModel(hash),
             hash -> service.selection() != null && service.selection().favourite(hash));
     }
 

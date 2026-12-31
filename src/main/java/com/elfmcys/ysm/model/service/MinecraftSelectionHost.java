@@ -11,20 +11,14 @@ import com.elfmcys.ysm.diagnostics.TraceContext;
 import com.elfmcys.ysm.model.catalog.content.ManagedContainer;
 import com.elfmcys.ysm.model.domain.PublishedModelId;
 import com.elfmcys.ysm.model.domain.RenderTargetIds;
-import com.elfmcys.ysm.model.catalog.snapshot.CatalogAccess;
 import com.elfmcys.ysm.model.catalog.snapshot.CatalogSnapshot;
 import com.elfmcys.ysm.model.resource.client.ModelResourcePurpose;
 import com.elfmcys.ysm.model.selection.ClientSelectionOwner;
 import com.elfmcys.ysm.model.selection.SelectionTarget;
-import com.elfmcys.ysm.model.session.client.ClientModelSession;
-import com.elfmcys.ysm.model.session.client.state.ActivationSnapshot;
 import com.elfmcys.ysm.model.storage.PlayerPreferences;
-import com.elfmcys.ysm.network.fabric.ClientNetworkIngress;
-import com.elfmcys.ysm.network.protocol.NegotiatedSessionPolicy;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
-import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.LocalPlayer;
@@ -33,32 +27,20 @@ import net.minecraft.network.chat.Component;
 
 final class MinecraftSelectionHost implements ClientSelectionOwner.Host {
     private final ClientModelService models;
-    private final ClientModelSession session;
-    private final Predicate<Connection> sameConnection;
+    private final Connection connection;
+    private final Object authority = new Object();
 
-    MinecraftSelectionHost(ClientModelService models, ClientModelSession session,
-        Predicate<Connection> sameConnection) {
+    MinecraftSelectionHost(ClientModelService models, Connection connection) {
         this.models = models;
-        this.session = session;
-        this.sameConnection = sameConnection;
+        this.connection = connection;
     }
 
     public Object authority() {
-        if (session.state() == ClientModelSession.State.CLOSED)
-            return null;
-        return local() || session.businessActive() ? session : null;
-    }
-
-    public NegotiatedSessionPolicy businessPolicy() {
-        return session.businessPolicy();
+        return authority;
     }
 
     public boolean canSwitchModel() {
-        return session.canSwitchModel();
-    }
-
-    public boolean local() {
-        return session.state() == ClientModelSession.State.LOCAL;
+        return true;
     }
 
     public CatalogSnapshot localCatalog() {
@@ -76,12 +58,6 @@ final class MinecraftSelectionHost implements ClientSelectionOwner.Host {
             : EntityCapabilityHolder.get(player, PlayerAnimatableCapabilityProvider.CAP).orElse(null);
     }
 
-    @Override
-    public long playerInstanceId() {
-        var player = localPlayer();
-        return player == null ? 0 : ClientNetworkIngress.playerInstanceId(player);
-    }
-
     TraceContext trace() {
         var player = player();
         return player == null ? ClientTrace.context() : player.traceContext();
@@ -91,59 +67,30 @@ final class MinecraftSelectionHost implements ClientSelectionOwner.Host {
         var minecraft = Minecraft.getInstance();
         var player = minecraft == null ? null : minecraft.player;
         return player != null && minecraft.level != null && player.connection != null
-            && sameConnection.test(player.connection.getConnection()) ? player : null;
+            && player.connection.getConnection() == connection ? player : null;
     }
 
     public Object member(SelectionTarget target) {
         if (target.identity().isIntrinsicDefault())
             return PublishedModelId.INTRINSIC_DEFAULT;
-        if (local()) {
-            var entry = models.catalog().find(target.modelId()).orElse(null);
-            if (entry == null)
+        var entry = models.catalog().find(target.modelId()).orElse(null);
+        if (entry == null)
+            return null;
+        if (entry.authorizationRequired()) {
+            var player = localPlayer();
+            if (player == null || !EntityCapabilityHolder.get(player, AuthModelsCapabilityProvider.AUTH_MODELS_CAP)
+                .map(auth -> auth.containModel(target.modelId())).orElse(false))
                 return null;
-            if (entry.authorizationRequired()) {
-                var player = localPlayer();
-                if (player == null || !EntityCapabilityHolder.get(player, AuthModelsCapabilityProvider.AUTH_MODELS_CAP)
-                    .map(auth -> auth.containModel(target.modelId())).orElse(false))
-                    return null;
-            }
-            return models.catalogProjection().member(target.modelId());
         }
-        var publication = session.remoteSnapshot().orElse(null);
-        var entry = publication == null ? null : publication.entries().get(target.modelId());
-        if (entry == null || entry.access() == CatalogAccess.AUTHORIZED && !session.grants().contains(target.modelId()))
-            return null;
         return models.catalogProjection().member(target.modelId());
-    }
-
-    @Override
-    public String directiveDenial(SelectionTarget target) {
-        if (target.identity().isIntrinsicDefault())
-            return null;
-        if (session.state() == ClientModelSession.State.INTRINSIC_DEFAULT_ONLY)
-            return "Current session only permits the intrinsic model";
-        var activation = session.activationSnapshot().orElse(null);
-        var state = activation == null ? null : activation.entries().get(target.modelId());
-        if (state == null)
-            return null;
-        var entry = state.publication();
-        if (!entry.runtimeContentAllowed()
-            || entry.access() == CatalogAccess.AUTHORIZED && !session.grants().contains(target.modelId()))
-            return "Current publication denies use of the assigned model";
-        return state instanceof ActivationSnapshot.Failed failed ? failed.failure().message() : null;
     }
 
     public List<String> fields(SelectionTarget target) {
         if (target.identity().isIntrinsicDefault())
             return models.defaultAnimations().defaultSelfPlayerMain();
         var entry = models.catalog().find(target.modelId()).orElse(null);
-        if (entry == null) {
-            var state =
-                session.activationSnapshot().map(snapshot -> snapshot.entries().get(target.modelId())).orElse(null);
-            if (state instanceof ActivationSnapshot.Failed failed)
-                throw new IllegalStateException(failed.failure().message());
+        if (entry == null)
             return null;
-        }
         var descriptor = entry.displayRepresentation().view().getRenderTarget(RenderTargetIds.PLAYER);
         if (descriptor == null
             || !target.texture().isEmpty() && !descriptor.getTextureNames().contains(target.texture()))

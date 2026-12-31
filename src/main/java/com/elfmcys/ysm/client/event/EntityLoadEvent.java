@@ -7,7 +7,6 @@ import com.elfmcys.ysm.capability.fabric.EntityCapabilityHolder;
 import com.elfmcys.ysm.client.ClientTrace;
 import com.elfmcys.ysm.client.animation.AnimationParallelTicker;
 import com.elfmcys.ysm.client.gui.ModelScreen;
-import com.elfmcys.ysm.model.service.ClientModelService;
 import com.elfmcys.ysm.util.AnimatableCacheUtil;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents;
 import net.minecraft.client.Minecraft;
@@ -30,13 +29,6 @@ public class EntityLoadEvent {
             EntityCapabilityHolder.get(player, PlayerAnimatableCapabilityProvider.CAP)
                 .ifPresent(capability -> capability.joined());
         }
-        ClientModelService.current().flatMap(ClientModelService::playerState)
-            .ifPresent(owner -> owner.joined(level, entity));
-    }
-
-    public static void joinCancelled(ClientLevel level, int entityId) {
-        ClientModelService.current().flatMap(ClientModelService::playerState)
-            .ifPresent(owner -> owner.joinCancelled(level, entityId));
     }
 
     private static void left(Entity entity, ClientLevel level) {
@@ -50,8 +42,6 @@ public class EntityLoadEvent {
             .ifPresent(capability -> capability.retire());
         EntityCapabilityHolder.get(entity, VehicleAnimatableCapabilityProvider.CAP)
             .ifPresent(capability -> capability.retire());
-        ClientModelService.current().flatMap(ClientModelService::playerState)
-            .ifPresent(owner -> owner.left(level, entity));
     }
 
     public static void onClientLevelUnload(ClientLevel level) {
@@ -62,7 +52,6 @@ public class EntityLoadEvent {
             RegisterEntityRenderersEvent.releaseFirstPersonArm(player);
         }
         AnimationParallelTicker.retireLevel(level);
-        ClientModelService.current().flatMap(ClientModelService::playerState).ifPresent(owner -> owner.unload(level));
         AnimatableCacheUtil.ENTITIES_CACHE.invalidateAll();
     }
 }

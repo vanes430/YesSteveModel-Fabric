@@ -12,8 +12,6 @@
     "client.KeyboardHandlerMixin",
     "client.MouseHandlerMixin",
     "client.ClientPacketListenerMixin",
-    "client.ClientEntityPairingMixin",
-    "client.ClientPlayerBindingMixin",
     "client.EntityRenderDispatcherMixin",
     "client.EntityRenderDispatcherExtractMixin",
     "client.EntityRenderDispatcherAccessor",
@@ -38,17 +36,7 @@
   ],
   "mixins": [
     "AbstractArrowEntityMixin",
-    "ChunkMapAccessor",
-    "ConnectionAttributeMixin",
     "EntityCapabilityMixin",
-    "LivingEntityEffectMixin",
-    "LivingEntityShieldMixin",
-    "ProjectileEntityMixin",
-    "ServerCommonPacketListenerAccessor",
-    "ServerEntityPairingMixin",
-    "ServerLevelMixin",
-    "ServerPlayerMixin",
-    "ServerPlayerBindingMixin",
-    "TrackedEntityAccessor"
+    "LivingEntityShieldMixin"
   ]
 }

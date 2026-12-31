@@ -22,9 +22,6 @@ import java.util.*;
 import java.util.function.LongSupplier;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import com.elfmcys.ysm.model.session.client.ClientModelSession;
-import com.elfmcys.ysm.model.session.client.ClientModelSession.RuntimePermission;
-import com.elfmcys.ysm.model.session.client.state.ActivationSnapshot;
 
 /**
  * Owns complete installations and exact installation failures; candidates belong to the entity's demand owner.
@@ -60,22 +57,6 @@ final class EntityModelBinding implements AutoCloseable {
     }
 
     interface ModelAccess {
-        default boolean requiresIntrinsicDefault() {
-            return false;
-        }
-
-        default RuntimePermission worldRuntimePermission(ModelId modelId, boolean serverAssigned) {
-            return RuntimePermission.ALLOWED;
-        }
-
-        default @Nullable ClientModelSession worldModelSession() {
-            return null;
-        }
-
-        default boolean remoteActivationFailed(ModelId modelId) {
-            return false;
-        }
-
         /** Owns the fixed bake profile and subject bindings used by this access. */
         default Object requestOwner() {
             return this;
@@ -129,8 +110,6 @@ final class EntityModelBinding implements AutoCloseable {
     private ResourceRequest installedRequest;
     private ModelContent installedContent;
     private boolean installedFull;
-    private boolean restrictToIntrinsic;
-    private @Nullable WorldUse worldUse;
     private final Map<ResourceRequest, ContentFailure> rejectedInstallations = new HashMap<>();
     private Throwable installationFailure;
     private ModelResourcePurpose purpose = ModelResourcePurpose.FULL;
@@ -240,15 +219,13 @@ final class EntityModelBinding implements AutoCloseable {
         ModelResourceDemand.Mode mode, ModelResourcePurpose purpose, Class<?> subject) {
         this.purpose = purpose;
         this.subjectType = subject;
-        captureSessionRestriction();
         var defaultRequest =
             fallback == null || fallback.isBlank() ? null : models.defaultResourceRequest(fallback, purpose, subject);
         var hash = modelHash();
-        var request = restrictToIntrinsic ? defaultRequest
-            : hash == null
-                ? target == null || target.isBlank() ? null : intrinsicRequest(target, texture, purpose, subject)
-                : target == null || target.isBlank() || models.content(hash) == null ? null
-                    : models.resourceRequest(hash, target, texture, purpose, subject);
+        var request = hash == null
+            ? target == null || target.isBlank() ? null : intrinsicRequest(target, texture, purpose, subject)
+            : target == null || target.isBlank() || models.content(hash) == null ? null
+                : models.resourceRequest(hash, target, texture, purpose, subject);
         return new ClientDemandCoordinator.Assignment(request, defaultRequest, mode, isAssigned(),
             selectionOperation());
     }
@@ -351,9 +328,8 @@ final class EntityModelBinding implements AutoCloseable {
         boolean preparedFull, @Nullable ModelContent content, BooleanSupplier qualified,
         Consumer<ResourceLease> release, Runnable delivered) {
         var previous = resourceHolder;
-        String fallbackReason = restrictToIntrinsic && modelHash() != null ? "session_requires_default"
-            : !fallback ? null : installationFailure != null ? "desired_installation_failed"
-                : acquisitionFailed ? "desired_resource_failed" : "desired_use_unavailable";
+        String fallbackReason = !fallback ? null : installationFailure != null ? "desired_installation_failed"
+            : acquisitionFailed ? "desired_resource_failed" : "desired_use_unavailable";
         try {
             if (!installReady(lease, request, content, fallback, factory, qualified, release, delivered)) {
                 installationFailure = new IllegalStateException("Resource installation was rejected");
@@ -633,65 +609,7 @@ final class EntityModelBinding implements AutoCloseable {
     }
 
     boolean permitsCurrentUse() {
-        return resourceHolder != null && !worldUseRevoked() && (!restrictToIntrinsic || isIntrinsicDefault());
-    }
-
-    /** The host captures this before yielding the entity to frame readers. */
-    void captureSessionRestriction() {
-        restrictToIntrinsic = models.requiresIntrinsicDefault();
-    }
-
-    boolean restrictedToIntrinsic() {
-        return restrictToIntrinsic;
-    }
-
-    boolean permitsWorldAcquisition(boolean serverAssigned) {
-        var model = modelHash();
-        return model == null || models.worldRuntimePermission(model, serverAssigned) == RuntimePermission.ALLOWED;
-    }
-
-    boolean worldUseDenied(boolean serverAssigned) {
-        var requested = modelHash();
-        // A retained holder can have a different permission from the current request.
-        return worldUseRevoked() || requested != null && worldUseDenied(requested, serverAssigned)
-            || installedModelId() instanceof PublishedModelId.Model installed && !installed.hash().equals(requested)
-                && worldUseDenied(installed.hash(), serverAssigned);
-    }
-
-    private boolean worldUseRevoked() {
-        return worldUse != null && worldUse.installation() == resourceHolder && worldUse.authorization().revoked();
-    }
-
-    /** Reconciles the frame's final holder and request in the connection write window. */
-    void syncWorldUse(boolean serverAssigned) {
-        if (worldUse != null && isAssigned() && worldUse.installation() == resourceHolder) {
-            worldUse.authorization().updateRequested(modelHash());
-            return;
-        }
-        closeWorldUse();
-        if (isAssigned() && installedModelId() instanceof PublishedModelId.Model installed) {
-            var session = models.worldModelSession();
-            var authorization =
-                session == null ? null : session.trackWorldModelUse(installed.hash(), modelHash(), serverAssigned);
-            if (authorization != null)
-                worldUse = new WorldUse(resourceHolder, authorization);
-        }
-    }
-
-    private void closeWorldUse() {
-        if (worldUse != null) {
-            worldUse.authorization().close();
-            worldUse = null;
-        }
-    }
-
-    private record WorldUse(AnimatableEntity.ResourceHolder installation,
-        ClientModelSession.WorldModelUse authorization) {
-    }
-
-    private boolean worldUseDenied(ModelId model, boolean serverAssigned) {
-        return models.worldRuntimePermission(model, serverAssigned) == RuntimePermission.DENIED
-            || models.remoteActivationFailed(model);
+        return resourceHolder != null;
     }
 
     boolean isIntrinsicDefault() {
@@ -733,7 +651,6 @@ final class EntityModelBinding implements AutoCloseable {
 
     @Override
     public void close() {
-        closeWorldUse();
         revokeAssignment();
         releaseRenderTarget();
         rejectedInstallations.clear();
@@ -750,30 +667,6 @@ final class EntityModelBinding implements AutoCloseable {
     }
 
     private static final class ClientModelAccess implements ModelAccess {
-        @Override
-        public boolean requiresIntrinsicDefault() {
-            return ClientModelService.current().flatMap(ClientModelService::modelSession).map(ClientModelSession::state)
-                .orElse(null) == ClientModelSession.State.INTRINSIC_DEFAULT_ONLY;
-        }
-
-        @Override
-        public RuntimePermission worldRuntimePermission(ModelId modelId, boolean serverAssigned) {
-            return ClientModelService.current().map(service -> service.worldRuntimePermission(modelId, serverAssigned))
-                .orElse(serverAssigned ? RuntimePermission.PENDING : RuntimePermission.ALLOWED);
-        }
-
-        @Override
-        public @Nullable ClientModelSession worldModelSession() {
-            return ClientModelService.current().flatMap(ClientModelService::modelSession).orElse(null);
-        }
-
-        @Override
-        public boolean remoteActivationFailed(ModelId modelId) {
-            return ClientModelService.current().flatMap(ClientModelService::modelSession)
-                .flatMap(ClientModelSession::activationSnapshot).map(snapshot -> snapshot.entries().get(modelId))
-                .orElse(null) instanceof ActivationSnapshot.Failed;
-        }
-
         private ClientModelService service() {
             return ClientModelService.instance();
         }

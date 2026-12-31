@@ -16,11 +16,8 @@
   },
   "license": "Apache-2.0",
   "icon": "ysm.png",
-  "environment": "*",
+  "environment": "client",
   "entrypoints": {
-    "main": [
-      "com.elfmcys.ysm.YesSteveModel"
-    ],
     "client": [
       "com.elfmcys.ysm.YesSteveModel"
     ]

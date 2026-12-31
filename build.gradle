@@ -164,8 +164,8 @@ dependencies {
 
 sourceSets {
     test {
-        java.setSrcDirs(['src/verification/test/java', 'src/verification/shared/java', 'src/verification/compiler-fixtures/java'])
-        resources.setSrcDirs(['src/verification/test/resources'])
+        java.setSrcDirs(['src/test/java', 'src/shared/java', 'src/compiler-fixtures/java'])
+        resources.setSrcDirs(['src/test/resources'])
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
         runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
     }
@@ -178,17 +178,7 @@ tasks.withType(Test).configureEach {
 
 tasks.named('test', Test) {
     useJUnitPlatform {
-        excludeTags 'mock', 'storage-process'
-    }
-}
-
-tasks.register('serverMockTest', Test) {
-    description = 'Runs the 100-player simulated-transport server mock contract tests.'
-    group = 'verification'
-    testClassesDirs = sourceSets.test.output.classesDirs
-    classpath = sourceSets.test.runtimeClasspath
-    useJUnitPlatform {
-        includeTags 'mock'
+        excludeTags 'storage-process'
     }
 }
 
@@ -305,7 +295,6 @@ tasks.register('verifyVerificationPackaging') {
 apply from: 'gradle/expression-verification.gradle'
 apply from: 'gradle/sound-verification.gradle'
 apply from: 'gradle/expression-compatibility.gradle'
-apply from: 'gradle/catalog-links-verification.gradle'
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'

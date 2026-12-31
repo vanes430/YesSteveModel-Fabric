@@ -1,7 +1,5 @@
 package com.elfmcys.ysm.mixin.plugin;
 
-import com.elfmcys.ysm.client.compat.create.CreateCompat;
-import com.elfmcys.ysm.client.compat.parcool.ParCoolCompat;
 import com.google.common.collect.Lists;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.loader.api.FabricLoader;
@@ -13,11 +11,7 @@ import java.util.List;
 import java.util.Set;
 
 public class MixinTweaker implements IMixinConfigPlugin {
-    public MixinTweaker() {
-        ParCoolCompat.init();
-        CreateCompat.init();
-    }
-
+    public MixinTweaker() {}
     @Override
     public void onLoad(String mixinPackage) {}
 
@@ -41,20 +35,6 @@ public class MixinTweaker implements IMixinConfigPlugin {
 
             if (FabricLoader.getInstance().isDevelopmentEnvironment()) {
                 list.add("client.TextureManagerMixin");
-            }
-
-            if (ParCoolCompat.isInstalled()) {
-                list.add("client.parcool.AnimationAccessor");
-                list.add("client.parcool.DodgeAnimatorAccessor");
-                list.add("client.parcool.FlippingAnimatorAccessor");
-                list.add("client.parcool.HorizontalWallRunAnimatorAccessor");
-                list.add("client.parcool.RollAnimatorAccessor");
-                list.add("client.parcool.SpeedVaultAnimatorAccessor");
-                list.add("client.parcool.WallJumpAnimatorAccessor");
-            }
-
-            if (CreateCompat.isInstalled()) {
-                list.add("client.create.PlayerSkyhookRendererAccessor");
             }
 
             if (list.isEmpty()) {

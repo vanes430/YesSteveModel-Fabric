@@ -493,7 +493,7 @@ public final class ModelRenderTargetLoader implements AutoCloseable {
                 var union = new java.util.HashSet<>(main.animationStore().roamingFields());
                 if (arm != null)
                     union.addAll(arm.animationStore().roamingFields());
-                if (union.size() > com.elfmcys.ysm.network.protocol.ProtocolLimits.MAX_ROAMING_VARIABLES)
+                if (union.size() > com.elfmcys.ysm.model.roaming.RoamingLimits.MAX_ROAMING_VARIABLES)
                     throw AssetLoadException.content("Combined roaming layout exceeds wire capacity");
                 var sources = new LinkedHashMap<String, DefaultAnimationRuntime.Source>();
                 if (request.defaultModel()) {

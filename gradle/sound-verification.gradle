@@ -2,7 +2,7 @@ def packagedSoundSmokeClasses = layout.buildDirectory.dir('packaged-sound-smoke/
 
 tasks.register('compilePackagedSoundSmoke', JavaCompile) {
     dependsOn tasks.named('shadowJar')
-    source = fileTree('src/verification/sound/java') { include '**/*.java' }
+    source = fileTree('src/sound/java') { include '**/*.java' }
     classpath = files(tasks.named('shadowJar').flatMap { it.archiveFile }, configurations.compileClasspath)
     destinationDirectory = packagedSoundSmokeClasses
     options.compilerArgs += ['-proc:none']

@@ -1,7 +1,7 @@
-# Yes Steve Model (Fabric 26.1.2 — Full Client-Side)
+# Yes Steve Model (Fabric 26.1.2 — Offline Client-Only)
 
-> **Unofficial full client-side fork** of [YesSteveModel-Fabric](https://github.com/LINGYAN2021/YesSteveModel-Fabric) (`3.0-dev` / **Minecraft 26.1.2 / Fabric**).
-> Translated to English, stripped of non-English locale/docs/porting scripts, and modified to run **100% client-side** (no outbound packets sent to any server).
+> **Unofficial offline client-only fork** of [YesSteveModel-Fabric](https://github.com/LINGYAN2021/YesSteveModel-Fabric) (`3.0-dev` / **Minecraft 26.1.2 / Fabric**).
+> All server, network, and remote-model code has been removed. The mod runs entirely on the local client: the local catalog is the only model authority, and nothing is sent to any server.
 
 ## Downloads & Release Files
 
@@ -15,10 +15,12 @@ Each GitHub Release on branch `v/26.1.2` produces 3 JARs with a matching 8-chara
 
 ## Key Changes in This Fork
 
-- **Full client-side mode:**
-  - `NetworkHandler.isRemoteChannelPresent()` always returns `false`.
-  - `NetworkHandler.sendToServer(...)` closes payloads and returns `0` immediately (zero packets sent to vanilla or YSM servers).
-  - Removed server channel gates from `PlayerModelScreenKey`, `AnimationRouletteKey`, and `PlayerModelScreen`.
+- **Fully offline client-only:**
+  - Deleted the entire `com.elfmcys.ysm.network` package, server session/resource services, remote catalog/metadata fetchers, server capabilities, and all server-side commands/events/config.
+  - `fabric.mod.json` declares `"environment": "client"` with a single client entrypoint.
+  - Model selection, roaming state, and catalog projection are owned locally (`ClientSelectionOwner`, `ClientRoamingSession`, `ClientCatalogProjection`); the local catalog is the only authority.
+- **Standard Gradle layout:**
+  - Tests and verification helpers moved from `src/verification/*` to `src/test`, `src/shared`, `src/compiler-fixtures`, `src/benchmark`, `src/processorTest`, `src/sound`, `src/molang`, `src/mixin`, `src/native`, and `src/tools`.
 - **English-only & cleaned repository:**
   - Removed all non-English `lang/*.json` files (keeping `en_us.json` only).
   - Removed unused porting/migration scripts, `docs/`, `porting/`, `tools/`, and `AGENTS.md`.
@@ -38,16 +40,15 @@ Each GitHub Release on branch `v/26.1.2` produces 3 JARs with a matching 8-chara
 
 Prerequisite: **JDK 25**.
 
-The embedded `native/ysm.dll` is **Windows x64**, so full builds (including built-in model index generation) run on Windows x64 via GitHub Actions (`.github/workflows/build.yml`).
+The embedded `native/ysm.dll` is **Windows x64**. Tasks that need the native library (`generateBuiltinDefaultContract`, `generateBuiltinModelIndex`, `verifyBuiltinModelIndex`, `extractIncludeTestProto`) can only run on Windows; CI builds the mod jar on Ubuntu with those tasks excluded.
 
 ```bash
 git clone https://github.com/vanes430/YesSteveModel-Fabric.git
 cd YesSteveModel-Fabric
 git checkout v/26.1.2
 
-# Windows (full build with native ysm.dll)
-set YSM_NATIVE_PATH=%CD%\native\ysm.dll
-gradlew.bat shadowJar -x test
+# Any OS (jar build, native-dependent tasks excluded)
+./gradlew shadowJar -x test -x generateBuiltinDefaultContract -x generateBuiltinModelIndex -x verifyBuiltinModelIndex
 ```
 
 ## License

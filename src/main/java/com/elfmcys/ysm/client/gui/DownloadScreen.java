@@ -27,9 +27,8 @@ public class DownloadScreen extends ModelScreen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int pMouseX, int pMouseY, float pPartialTick) {
-        extractBackground(graphics, pMouseX, pMouseY, pPartialTick);
+        super.extractRenderState(graphics, pMouseX, pMouseY, pPartialTick);
         RenderUtil.drawCenteredString(graphics, font, "Coming Soooooooooooooooooooooooooon™", width / 2, height / 2 - 5,
             ChatFormatting.DARK_RED.getColor());
-        super.extractRenderState(graphics, pMouseX, pMouseY, pPartialTick);
     }
 }

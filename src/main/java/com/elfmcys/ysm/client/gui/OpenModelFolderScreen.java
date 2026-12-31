@@ -31,9 +31,8 @@ public class OpenModelFolderScreen extends ModelScreen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int pMouseX, int pMouseY, float pPartialTick) {
-        extractBackground(graphics, pMouseX, pMouseY, pPartialTick);
+        super.extractRenderState(graphics, pMouseX, pMouseY, pPartialTick);
         RenderUtil.drawWordWrap(graphics, font, Component.translatable("gui.yes_steve_model.open_model_folder.tips"),
             (width - 400) / 2, height / 2 - 80, 400, 0XFFFFFF);
-        super.extractRenderState(graphics, pMouseX, pMouseY, pPartialTick);
     }
 }

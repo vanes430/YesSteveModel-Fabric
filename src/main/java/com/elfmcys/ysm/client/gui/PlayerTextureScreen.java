@@ -289,7 +289,6 @@ public class PlayerTextureScreen extends ModelScreen {
             if (page != pageScope || page.isClosed() || !hasCurrentWorld())
                 return;
         }
-        extractBackground(graphics, mouseX, mouseY, partialTick);
         RenderUtil.fillGradient(graphics, x, y + 22, x + 90, y + 235, 0xFF222222, 0xFF222222);
         RenderUtil.fillGradient(graphics, x + 93, y, x + 299, y + 235, 0xFF222222, 0xFF222222);
         RenderUtil.fillGradient(graphics, x + 302, y, x + 420, y + 235, 0xFF222222, 0xFF222222);

@@ -186,8 +186,6 @@ public class ModelInfoScreen extends ModelScreen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        extractBackground(graphics, mouseX, mouseY, partialTick);
-
         RenderUtil.fillGradient(graphics, this.x + 25, this.y + 150, this.x + 305, this.y + 220, 0x8F_5B5B5B,
             0x8F_5B5B5B);
 

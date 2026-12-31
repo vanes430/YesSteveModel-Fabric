@@ -383,7 +383,6 @@ public class PlayerModelScreen extends ModelScreen {
             return;
         if (textureButton != null)
             textureButton.active = canOpenTexturePage();
-        extractBackground(graphics, mouseX, mouseY, partialTick);
         RenderUtil.fillGradient(graphics, x, y, x + 135, y + 235, 0xFF222222, 0xFF222222);
         RenderUtil.fillGradient(graphics, x + 138, y, x + 420, y + 235, 0xFF222222, 0xFF222222);
         RenderUtil.fillGradient(graphics, x + 351, y + 7, x + 352, y + 21, 0xFFF3EFE0, 0xFFF3EFE0);

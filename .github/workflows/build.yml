@@ -87,7 +87,7 @@ jobs:
           echo "assets_hash=$assetsHash" >> $env:GITHUB_OUTPUT
 
           $fullJar = "build/libs/ysm-$ver-full.jar"
-          $updateJar = "build/libs/ysm-$ver-update.jar"
+          $updateJar = "build/libs/ysm-$ver-update-$assetsHash.jar"
           $assetsJar = "build/libs/ysm-assets-$assetsHash.jar"
           Copy-Item $srcJar.FullName $fullJar -Force
           Copy-Item $srcJar.FullName $updateJar -Force
@@ -142,7 +142,7 @@ jobs:
           path: |
             build/libs/ysm-${{ steps.version.outputs.mod_version }}-full.jar
             build/libs/ysm-assets-${{ steps.pkg.outputs.assets_hash }}.jar
-            build/libs/ysm-${{ steps.version.outputs.mod_version }}-update.jar
+            build/libs/ysm-${{ steps.version.outputs.mod_version }}-update-${{ steps.pkg.outputs.assets_hash }}.jar
 
       - name: Create GitHub Release
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
@@ -155,8 +155,8 @@ jobs:
           $assetsHash = "${{ steps.pkg.outputs.assets_hash }}"
           gh release create $tag `
             "build/libs/ysm-assets-$assetsHash.jar" `
-            "build/libs/ysm-$ver-update.jar" `
+            "build/libs/ysm-$ver-update-$assetsHash.jar" `
             "build/libs/ysm-$ver-full.jar" `
             --title "Yes Steve Model $tag" `
-            --notes "Automated build for Minecraft 26.1.2 (Fabric) — version ``$ver``.`n`n- **Assets hash:** ``$assetsHash```n- **ysm-assets-$assetsHash.jar** (download once unless hash changes): built-in models & native ``ysm.dll```n- **ysm-$ver-update.jar** (~6.8 MB): mod code & resources + embedded ``ysm-assets-hash.txt```n- **ysm-$ver-full.jar**: all-in-one single JAR" `
+            --notes "Automated build for Minecraft 26.1.2 (Fabric) — version ``$ver``.`n`n- **Assets hash:** ``$assetsHash```n- **ysm-assets-$assetsHash.jar** (download once unless hash changes): built-in models & native ``ysm.dll```n- **ysm-$ver-update-$assetsHash.jar** (~6.8 MB): mod code & resources + embedded ``ysm-assets-hash.txt```n- **ysm-$ver-full.jar**: all-in-one single JAR" `
             --latest

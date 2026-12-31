@@ -49,9 +49,8 @@ public class DisclaimerScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int pMouseX, int pMouseY, float pPartialTick) {
-        extractBackground(graphics, pMouseX, pMouseY, pPartialTick);
+        super.extractRenderState(graphics, pMouseX, pMouseY, pPartialTick);
         RenderUtil.drawWordWrap(graphics, font, Component.translatable("gui.yes_steve_model.disclaimer.text"), x, y,
             400, 0xffffffff);
-        super.extractRenderState(graphics, pMouseX, pMouseY, pPartialTick);
     }
 }

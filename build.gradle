@@ -267,7 +267,7 @@ releaseSources {
 apply from: 'gradle/release-documentation.gradle'
 
 tasks.register('verifyVerificationPackaging') {
-    description = 'Verifies verification, benchmark, and legacy mock classes are absent from release archives.'
+    description = 'Verifies verification and legacy mock classes are absent from release archives.'
     group = 'verification'
     dependsOn tasks.named('jar'), tasks.named('shadowJar')
     def archives = providers.provider {
@@ -278,7 +278,6 @@ tasks.register('verifyVerificationPackaging') {
     doLast {
         def forbidden = [
                 'com/elfmcys/ysm/verification/',
-                'com/elfmcys/ysm/benchmark/',
                 'com/elfmcys/ysm/mock/'
         ]
         archives.get().each { archive ->
@@ -317,5 +316,4 @@ idea {
     }
 }
 
-apply from: 'gradle/benchmark.gradle'
 apply from: 'gradle/schema.gradle'

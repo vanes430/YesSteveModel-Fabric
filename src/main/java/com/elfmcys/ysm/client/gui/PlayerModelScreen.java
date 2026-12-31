@@ -271,12 +271,12 @@ public class PlayerModelScreen extends ModelScreen {
         addRenderableWidget(
             new FlatIconButton(x + 357, y + 5, 18, 18, 80, 0, ignored -> showScreen(new OpenModelFolderScreen(this)))
                 .setTooltips("gui.yes_steve_model.open_model_folder.open"));
-        addRenderableWidget(Button.builder(Component.literal("Refresh"), ignored -> {
+        addRenderableWidget(net.minecraft.client.gui.components.Button.builder(Component.literal("Refresh"), ignored -> {
             service.reloadLocalCatalog().whenComplete((result, error) ->
                 Minecraft.getInstance().execute(() -> {
                     service.reopenCatalog();
                     rebuildCatalog(service.catalog());
-                    refreshBrowser();
+                    rebuildWidgets();
                 }));
         }).pos(x + 357, y - 22).size(58, 18).build());
     }

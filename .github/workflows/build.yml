@@ -69,7 +69,7 @@ jobs:
           native_dll = "native/ysm.dll"
           with zipfile.ZipFile(src_jar, "r") as z:
               asset_infos = sorted(
-                  [i for i in z.infolist() if i.filename.startswith("assets/ysm/builtin/") or i.filename == "META-INF/native/ysm.dll"],
+                  [i for i in z.infolist() if i.filename.startswith("assets/ysm/builtin/") or i.filename in ("assets/ysm/builtin-index.json", "META-INF/native/ysm.dll")],
                   key=lambda i: i.filename,
               )
               h = hashlib.sha256()

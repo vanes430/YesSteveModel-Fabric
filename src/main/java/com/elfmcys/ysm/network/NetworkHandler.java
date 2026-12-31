@@ -72,7 +72,7 @@ public final class NetworkHandler {
     }
 
     public static boolean isChannelPresent(@Nullable Connection connection) {
-        return connection != null && connection.isConnected();
+        return false;
     }
 
     public static int sendToServer(Connection connection, NetworkPayload<?> payload) {

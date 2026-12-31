@@ -77,4 +77,4 @@ jobs:
           gh release create $tag $jar.FullName `
             --title "Yes Steve Model $tag" `
             --notes "Automated build for Minecraft 26.1.2 (Fabric) — version ``${{ steps.version.outputs.mod_version }}``." `
-            --prerelease
+            --latest

@@ -2,8 +2,8 @@ package com.elfmcys.ysm.client.gui;
 
 import com.elfmcys.ysm.util.RenderUtil;
 import com.elfmcys.ysm.YesSteveModel;
-import com.elfmcys.ysm.client.event.PlayerMoveEvent;
 import com.elfmcys.ysm.client.gui.button.*;
+import com.elfmcys.ysm.client.event.PlayerMoveEvent;
 import com.elfmcys.ysm.client.input.AnimationRouletteKey;
 import com.elfmcys.ysm.client.input.ExtraAnimationKey;
 import com.elfmcys.ysm.client.lang.LanguageManager;
@@ -13,9 +13,6 @@ import com.elfmcys.ysm.client.entity.AnimatableEntity;
 import com.elfmcys.ysm.info.roulette.forms.ConfigActionRoute;
 import com.elfmcys.ysm.model.service.ClientModelActions;
 import com.google.common.collect.Lists;
-import com.mojang.blaze3d.platform.InputConstants;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.*;
 import it.unimi.dsi.fastutil.objects.ObjectList;
 import com.elfmcys.ysm.proto.mixel.common.StringPairProto;
 import com.elfmcys.ysm.proto.mixel.manifest.info.ConfigFormsProto;
@@ -24,7 +21,12 @@ import com.elfmcys.ysm.proto.mixel.manifest.info.ExtraAnimationClassifyProto;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Checkbox;
+import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.Renderable;
+import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
@@ -35,6 +37,7 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.player.LocalPlayer;
+import com.mojang.blaze3d.vertex.*;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
@@ -45,11 +48,9 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
-import org.joml.Matrix4f;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.MutablePair;
 import org.apache.commons.lang3.tuple.Pair;
-import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 
@@ -57,6 +58,10 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Radial animation picker. The wheel itself is custom-drawn (it is the feature); every button and config form
+ * around it uses plain vanilla widgets with text labels.
+ */
 public class AnimationRouletteScreen extends Screen {
     private static final String SPEC_PREFIX = "#";
     private static final String SPEC_RETURN = "#return";
@@ -98,9 +103,9 @@ public class AnimationRouletteScreen extends Screen {
      * Buttons to scroll config up and down
      */
     @Nullable
-    private FlatColorButton scrollConfigUpBtn;
+    private Button scrollConfigUpBtn;
     @Nullable
-    private FlatColorButton scrollConfigDownBtn;
+    private Button scrollConfigDownBtn;
 
     private final ObjectList<StringPairProto> extraAnimations;
     private final Map<String, ExtraAnimationButtonProto> buttonMap;
@@ -110,6 +115,8 @@ public class AnimationRouletteScreen extends Screen {
     private final long expressionGeneration;
     private final ClientModelActions.AnimationSource animationSource;
     private final List<Runnable> configRefreshers = new LinkedList<>();
+    /** Widgets belonging to the scrollable config column; rendered with the scroll offset. */
+    private final List<AbstractWidget> configFormWidgets = new LinkedList<>();
 
     public AnimationRouletteScreen(Map<String, ExtraAnimationButtonProto> buttonMap,
         Map<String, ExtraAnimationClassifyProto> classifyMap, ModelRenderTarget clientModel,
@@ -168,6 +175,7 @@ public class AnimationRouletteScreen extends Screen {
     protected void init() {
         this.clearWidgets();
         this.configRefreshers.clear();
+        this.configFormWidgets.clear();
 
         if (expressionGeneration <= 0 || animatableEntity.getExpressionRuntime().generation() != expressionGeneration) {
             onClose();
@@ -184,54 +192,44 @@ public class AnimationRouletteScreen extends Screen {
         }
 
         if (this.animatableEntity.getEntity() instanceof Player) {
-            // If entity is a player, add the lock button
-            this.addRenderableWidget(new FlatColorButton(this.x - 20, this.y - 10, 40, 20, Component.empty(),
-                b -> PlayerMoveEvent.switchLock()) {
-                @Override
-                @NotNull
-                public Component getMessage() {
-                    if (PlayerMoveEvent.isLocked()) {
-                        return Component.translatable("gui.yes_steve_model.roulette.lock_on");
-                    }
-                    return Component.translatable("gui.yes_steve_model.roulette.lock_off");
-                }
-            });
+            // If entity is a player, add the lock button with a plain text label.
+            this.addRenderableWidget(new LockButton(this.x - 40, this.y - 10, 80, 20));
         }
 
         // Page turn buttons
         this.addRenderableWidget(
-            new FlatColorButton(this.x + 125, this.y - 102, 30, 30, Component.literal("<"), b -> this.pageUp()));
+            Button.builder(Component.literal("<"), button -> this.pageUp()).bounds(this.x + 125, this.y - 102, 30, 30)
+                .build());
         this.addRenderableWidget(
-            new FlatColorButton(this.x + 240, this.y - 102, 30, 30, Component.literal(">"), b -> this.pageDown()));
+            Button.builder(Component.literal(">"), button -> this.pageDown()).bounds(this.x + 240, this.y - 102, 30, 30)
+                .build());
 
         // Add back button
         Component name = Component.translatable("gui.yes_steve_model.model.return");
-        this.addRenderableWidget(
-            new FlatColorButton(this.x + 125, this.y - 70, 145, 22, name, b -> this.clickReturn()));
+        this.addRenderableWidget(Button.builder(name, button -> this.clickReturn())
+            .bounds(this.x + 125, this.y - 70, 145, 22).build());
 
         // Config button
         if (configButtons != null) {
             // Config up/down scroll buttons
-            this.scrollConfigUpBtn =
-                new FlatColorButton(this.x + 242, this.y - 46, 28, 60, Component.literal("↑"), b -> {
-                    this.configScrollUp(50);
-                    if (this.configScrollY == 0 && this.scrollConfigUpBtn != null) {
-                        this.scrollConfigUpBtn.active = false;
-                    }
-                    if (this.scrollConfigDownBtn != null) {
-                        this.scrollConfigDownBtn.active = true;
-                    }
-                });
-            this.scrollConfigDownBtn =
-                new FlatColorButton(this.x + 242, this.y + 50, 28, 60, Component.literal("↓"), b -> {
-                    this.configScrollDown(50);
-                    if (this.configScrollY == this.maxScrollY && this.scrollConfigDownBtn != null) {
-                        this.scrollConfigDownBtn.active = false;
-                    }
-                    if (this.scrollConfigUpBtn != null) {
-                        this.scrollConfigUpBtn.active = true;
-                    }
-                });
+            this.scrollConfigUpBtn = Button.builder(Component.literal("↑"), button -> {
+                this.configScrollUp(50);
+                if (this.configScrollY == 0 && this.scrollConfigUpBtn != null) {
+                    this.scrollConfigUpBtn.active = false;
+                }
+                if (this.scrollConfigDownBtn != null) {
+                    this.scrollConfigDownBtn.active = true;
+                }
+            }).bounds(this.x + 242, this.y - 46, 28, 60).build();
+            this.scrollConfigDownBtn = Button.builder(Component.literal("↓"), button -> {
+                this.configScrollDown(50);
+                if (this.configScrollY == this.maxScrollY && this.scrollConfigDownBtn != null) {
+                    this.scrollConfigDownBtn.active = false;
+                }
+                if (this.scrollConfigUpBtn != null) {
+                    this.scrollConfigUpBtn.active = true;
+                }
+            }).bounds(this.x + 242, this.y + 50, 28, 60).build();
             this.addRenderableWidget(this.scrollConfigUpBtn);
             this.addRenderableWidget(this.scrollConfigDownBtn);
 
@@ -247,7 +245,7 @@ public class AnimationRouletteScreen extends Screen {
         var route = new ConfigActionRoute(configButtons.id(), index[0]);
         if (configForm.type().equals("checkbox")) {
             var result = animatableEntity.readConfigBoolean(expressionGeneration, route);
-            this.addRenderableWidget(getFlatCheckbox(configForm, route, result, yOffset, index));
+            this.addConfigCheckbox(configForm, route, result, yOffset, index);
             yOffset[0] += 14;
             index[0]++;
             this.maxScrollY = Math.max(0, yOffset[0] - 110);
@@ -255,7 +253,7 @@ public class AnimationRouletteScreen extends Screen {
 
         if (configForm.type().equals("range")) {
             var result = animatableEntity.readConfigFloat(expressionGeneration, route);
-            this.addRenderableWidget(getFlatSlider(configForm, route, result, yOffset, index));
+            this.addConfigSlider(configForm, route, result, yOffset, index);
             yOffset[0] += 17;
             index[0]++;
             this.maxScrollY = Math.max(0, yOffset[0] - 110);
@@ -263,148 +261,117 @@ public class AnimationRouletteScreen extends Screen {
 
         if (configForm.type().equals("radio")) {
             var result = animatableEntity.readConfigFloat(expressionGeneration, route);
-            addRatioButtons(configForm, route, result, yOffset, index);
+            addRadioGroup(configForm, route, result, yOffset, index);
         }
     }
 
-    private void addRatioButtons(ConfigFormsProto radioForms, ConfigActionRoute route, float result, int[] yOffset,
+    private void addRadioGroup(ConfigFormsProto radioForms, ConfigActionRoute route, float result, int[] yOffset,
         int[] index) {
-        int selectedIndex = Math.round(result);
         var labels = radioForms.labels();
-        if (selectedIndex < 0 || labels.size() <= selectedIndex) {
-            selectedIndex = 0;
+        if (labels.isEmpty()) {
+            yOffset[0] += 14;
+            index[0]++;
+            return;
         }
-
-        // Dynamically adjust radio buttons per row
-        // Iterate to find the longest line length
-        int lineMaxWidth = 0;
-        int labelsIndex = 0;
-        for (var label : labels) {
-            String labelStr = LanguageManager.getI18n(this.model,
-                CONFIG_LABELS.formatted(this.configButtons.id(), index[0], labelsIndex), label.name());
-            lineMaxWidth = Math.max(lineMaxWidth, font.width(labelStr) + 16);
-            labelsIndex++;
-        }
-        if (lineMaxWidth == 0) {
-            lineMaxWidth = 115;
-        }
-        int countPerLine = Math.max(1, 115 / lineMaxWidth);
 
         String titleStr = LanguageManager.getI18n(this.model, CONFIG_TITLE.formatted(this.configButtons.id(), index[0]),
             radioForms.title());
         String descStr = LanguageManager.getI18n(this.model, CONFIG_DESC.formatted(this.configButtons.id(), index[0]),
             radioForms.description());
 
-        Component title = Component.literal(titleStr);
-        Tooltip description = Tooltip.create(Component.literal(descStr));
-        int maxHeight = ((labels.size() - 1) / countPerLine + 1) * 14 + 14;
-        FlatRatioBox ratioBox = new FlatRatioBox(this.x + 125, this.y + yOffset[0], maxHeight, title);
-        ratioBox.setTooltip(description);
-        this.addRenderableOnly(ratioBox);
+        // Title as a plain vanilla text widget; description as tooltip.
+        var title = new StringWidget(Component.literal(titleStr), font);
+        title.setPosition(this.x + 125, this.y + yOffset[0]);
+        title.setMaxWidth(140);
+        if (StringUtils.isNotBlank(descStr)) {
+            title.setTooltip(Tooltip.create(Component.literal(descStr)));
+        }
+        this.addRenderableOnly(title);
+        configFormWidgets.add(title);
 
-        // Iterate and add each label
-        var buttons = new java.util.ArrayList<FlatCheckbox>();
-        Runnable refresh = () -> {
-            int selected = Math.round(animatableEntity.readConfigFloat(expressionGeneration, route));
-            if (selected < 0 || selected >= labels.size()) {
-                selected = 0;
-            }
-            for (int button = 0; button < buttons.size(); button++) {
-                buttons.get(button).setStateTriggered(button == selected);
-            }
-        };
-        configRefreshers.add(refresh);
-        int tempYOffset = yOffset[0] + 14;
+        // One CycleButton cycles through the radio options — the vanilla pattern for single-choice.
+        var values = new java.util.ArrayList<String>(labels.size());
+        var display = new java.util.HashMap<String, String>(labels.size());
         for (int i = 0; i < labels.size(); i++) {
             var label = labels.get(i);
-            String labelStr = LanguageManager.getI18n(this.model,
+            var labelStr = LanguageManager.getI18n(this.model,
                 CONFIG_LABELS.formatted(this.configButtons.id(), index[0], i), label.name());
-
-            Component labelName = Component.literal(labelStr);
-            int labelIndex = i;
-            String labelValue = label.name();
-            boolean isSelected = selectedIndex == i;
-
-            int perWidth = Math.round(110f / countPerLine);
-            int xOffset = this.x + 127 + perWidth * (i % countPerLine);
-
-            FlatCheckbox checkbox = new FlatCheckbox(xOffset, this.y + tempYOffset, perWidth, labelName, data -> {
-                try {
-                    ClientModelActions.submitConfigLabel(animatableEntity, expressionGeneration, route, labelValue,
-                        labelIndex);
-                } catch (RuntimeException exception) {
-                    YesSteveModel.LOGGER.error(exception);
-                } finally {
-                    refresh.run();
-                }
-            });
-            checkbox.setStateTriggered(isSelected);
-            buttons.add(checkbox);
-
-            this.addRenderableWidget(checkbox);
-
-            // Wrap to a new line every countPerLine items
-            if (i % countPerLine == (countPerLine - 1)) {
-                tempYOffset += 14;
-            }
+            values.add(label.name());
+            display.put(label.name(), labelStr);
         }
+        int selectedIndex = Mth.clamp(Math.round(result), 0, labels.size() - 1);
+        var initial = labels.get(selectedIndex).name();
 
-        // Wrap the final line
-        yOffset[0] = yOffset[0] + maxHeight + 3;
+        var cycle = CycleButton.<String>builder(name -> Component.literal(display.getOrDefault(name, name)), () -> initial)
+            .withValues(values).displayOnlyValue()
+            .create(this.x + 125, this.y + yOffset[0] + 12, 140, 20,
+                Component.translatable("gui.yes_steve_model.roulette.config_choice"),
+                (button, name) -> {
+                    int labelIndex = values.indexOf(name);
+                    try {
+                        ClientModelActions.submitConfigLabel(animatableEntity, expressionGeneration, route, name,
+                            labelIndex);
+                    } catch (RuntimeException exception) {
+                        YesSteveModel.LOGGER.error(exception);
+                    }
+                });
+        if (StringUtils.isNotBlank(descStr)) {
+            cycle.setTooltip(Tooltip.create(Component.literal(descStr)));
+        }
+        this.addRenderableWidget(cycle);
+        configFormWidgets.add(cycle);
+
+        // Keep the displayed value in sync if the config changes elsewhere.
+        configRefreshers.add(() -> {
+            float currentValue = animatableEntity.readConfigFloat(expressionGeneration, route);
+            int currentIndex = Mth.clamp(Math.round(currentValue), 0, labels.size() - 1);
+            var wanted = labels.get(currentIndex).name();
+            if (!wanted.equals(cycle.getValue()))
+                cycle.setValue(wanted);
+        });
+
+        yOffset[0] = yOffset[0] + 38;
         index[0] = index[0] + 1;
-
-        // Difference from 110 is the maximum scroll height
         this.maxScrollY = Math.max(0, yOffset[0] - 110);
     }
 
-    @NotNull
-    private FlatSlider getFlatSlider(ConfigFormsProto rangeForms, ConfigActionRoute route, float result, int[] yOffset,
+    private void addConfigSlider(ConfigFormsProto rangeForms, ConfigActionRoute route, float result, int[] yOffset,
         int[] index) {
         String titleStr = LanguageManager.getI18n(this.model, CONFIG_TITLE.formatted(this.configButtons.id(), index[0]),
             rangeForms.title());
         String descStr = LanguageManager.getI18n(this.model, CONFIG_DESC.formatted(this.configButtons.id(), index[0]),
             rangeForms.description());
 
-        Component title = Component.literal(titleStr);
-        Tooltip description = Tooltip.create(Component.literal(descStr));
-        FlatSlider slider = new FlatSlider(this.x + 125, this.y + yOffset[0], title, result, this.animatableEntity,
-            expressionGeneration, route, rangeForms.step(), rangeForms.min(), rangeForms.max());
-        slider.setTooltip(description);
-
-        return slider;
+        var slider = new ConfigSlider(this.x + 125, this.y + yOffset[0], 140, Component.literal(titleStr), result,
+            this.animatableEntity, expressionGeneration, route, rangeForms.step(), rangeForms.min(), rangeForms.max());
+        if (StringUtils.isNotBlank(descStr)) {
+            slider.setTooltip(Tooltip.create(Component.literal(descStr)));
+        }
+        this.addRenderableWidget(slider);
+        configFormWidgets.add(slider);
     }
 
-    @NotNull
-    private FlatCheckbox getFlatCheckbox(ConfigFormsProto checkboxForms, ConfigActionRoute route, boolean result,
+    private void addConfigCheckbox(ConfigFormsProto checkboxForms, ConfigActionRoute route, boolean result,
         int[] yOffset, int[] index) {
         String titleStr = LanguageManager.getI18n(this.model, CONFIG_TITLE.formatted(this.configButtons.id(), index[0]),
             checkboxForms.title());
         String descStr = LanguageManager.getI18n(this.model, CONFIG_DESC.formatted(this.configButtons.id(), index[0]),
             checkboxForms.description());
 
-        Component title = Component.literal(titleStr);
-        Tooltip description = Tooltip.create(Component.literal(descStr));
-
-        FlatCheckbox checkbox = new FlatCheckbox(this.x + 125, this.y + yOffset[0], title, data -> {
-            try {
-                ClientModelActions.submitConfigBoolean(animatableEntity, expressionGeneration, route, data);
-            } catch (RuntimeException exception) {
-                YesSteveModel.LOGGER.error(exception);
-            }
-        }) {
-            // Add background to radio buttons
-            @Override
-            protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY,
-                float partialTicks) {
-                graphics.fill(this.getX(), this.getY(), this.getX() + this.getWidth(), this.getY() + getHeight(),
-                    0xef_434242);
-                super.extractWidgetRenderState(graphics, mouseX, mouseY, partialTicks);
-            }
-        };
-        checkbox.setStateTriggered(result);
-        checkbox.setTooltip(description);
-
-        return checkbox;
+        var checkbox = Checkbox.builder(Component.literal(titleStr), font)
+            .pos(this.x + 125, this.y + yOffset[0]).maxWidth(140).selected(result)
+            .onValueChange((box, value) -> {
+                try {
+                    ClientModelActions.submitConfigBoolean(animatableEntity, expressionGeneration, route, value);
+                } catch (RuntimeException exception) {
+                    YesSteveModel.LOGGER.error(exception);
+                }
+            }).build();
+        if (StringUtils.isNotBlank(descStr)) {
+            checkbox.setTooltip(Tooltip.create(Component.literal(descStr)));
+        }
+        this.addRenderableWidget(checkbox);
+        configFormWidgets.add(checkbox);
     }
 
     @Override
@@ -426,29 +393,26 @@ public class AnimationRouletteScreen extends Screen {
         this.drawRouletteText(graphics);
         this.drawPageText(graphics);
 
-        // Render normal button as usual
+        // Render normal widgets (everything that is not part of the scrollable config column).
         for (Renderable renderable : children().stream().filter(Renderable.class::isInstance)
             .map(Renderable.class::cast).toList()) {
-            if (!(renderable instanceof IConfigFormsButton)) {
+            if (!(renderable instanceof AbstractWidget widget) || !configFormWidgets.contains(widget)) {
                 renderable.extractRenderState(graphics, mouseX, mouseY, partialTick);
             }
         }
 
         RenderUtil.pushScissor(graphics, 0, this.y - 46, this.width, this.y + 110);
         if (mouseY < (this.y - 46) || (this.y + 110) < mouseY) {
-            // Mouse is outside scroll area; set mouseY to -1000 to prevent button hover
+            // Mouse is outside scroll area; set mouseY to -1000 to prevent widget hover
             mouseY = -1000;
         } else {
-            // Render wheel button accounting for offset
+            // Render config widgets accounting for offset
             mouseY += this.configScrollY;
         }
         graphics.pose().pushMatrix();
         graphics.pose().translate(0, -this.configScrollY);
-        for (Renderable renderable : children().stream().filter(Renderable.class::isInstance)
-            .map(Renderable.class::cast).toList()) {
-            if (renderable instanceof IConfigFormsButton) {
-                renderable.extractRenderState(graphics, mouseX, mouseY, partialTick);
-            }
+        for (AbstractWidget widget : configFormWidgets) {
+            widget.extractRenderState(graphics, mouseX, mouseY, partialTick);
         }
         graphics.pose().popMatrix();
         RenderUtil.popScissor(graphics);
@@ -554,8 +518,8 @@ public class AnimationRouletteScreen extends Screen {
 
         for (GuiEventListener listener : this.children()) {
             double mouseYOffset = mouseY;
-            // Config button must account for scroll offset
-            if (listener instanceof IConfigFormsButton) {
+            // Config widgets must account for scroll offset
+            if (listener instanceof AbstractWidget widget && configFormWidgets.contains(widget)) {
                 mouseYOffset = mouseY + this.configScrollY;
             }
             if (listener.mouseClicked(new MouseButtonEvent(mouseX, mouseYOffset, new MouseButtonInfo(button, 0)),
@@ -842,6 +806,25 @@ public class AnimationRouletteScreen extends Screen {
         }
 
         return isSelected;
+    }
+
+    /** Lock toggle with a plain text label that reflects the current state. */
+    private static final class LockButton extends Button {
+        LockButton(int x, int y, int width, int height) {
+            super(x, y, width, height, Component.empty(), button -> PlayerMoveEvent.switchLock(), DEFAULT_NARRATION);
+        }
+
+        @Override
+        public Component getMessage() {
+            return PlayerMoveEvent.isLocked() ? Component.translatable("gui.yes_steve_model.roulette.lock_on")
+                : Component.translatable("gui.yes_steve_model.roulette.lock_off");
+        }
+
+        @Override
+        public void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+            extractDefaultSprite(graphics);
+            extractDefaultLabel(graphics.textRenderer());
+        }
     }
 
 }

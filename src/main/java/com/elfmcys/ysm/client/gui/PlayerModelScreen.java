@@ -11,10 +11,8 @@ import com.elfmcys.ysm.capability.PlayerAnimatableCapabilityProvider;
 import com.elfmcys.ysm.client.event.DownloadScreenInterModEvent;
 import com.elfmcys.ysm.client.gui.button.CatalogModelButton;
 import com.elfmcys.ysm.client.gui.button.FailedCatalogModelButton;
-import com.elfmcys.ysm.client.gui.button.FlatColorButton;
-import com.elfmcys.ysm.client.gui.button.FlatIconButton;
+import com.elfmcys.ysm.client.gui.button.FavouriteButton;
 import com.elfmcys.ysm.client.gui.button.PackButton;
-import com.elfmcys.ysm.client.gui.button.StarButton;
 import com.elfmcys.ysm.client.input.PlayerModelScreenKey;
 import com.elfmcys.ysm.config.ClientConfig;
 import com.elfmcys.ysm.model.session.client.ClientCatalogSnapshot;
@@ -29,8 +27,6 @@ import com.elfmcys.ysm.model.resource.client.asset.PageImages;
 import com.elfmcys.ysm.client.demand.ClientDemandCoordinator;
 import com.elfmcys.ysm.model.service.ClientModelService;
 import com.elfmcys.ysm.util.ModelIdUtil;
-import com.mojang.blaze3d.platform.Window;
-import com.mojang.blaze3d.systems.RenderSystem;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Set;
@@ -41,7 +37,10 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Checkbox;
+import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.player.LocalPlayer;
@@ -51,11 +50,17 @@ import net.minecraft.network.chat.FormattedText;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.FormattedCharSequence;
 import net.fabricmc.loader.api.FabricLoader;
-import org.apache.commons.lang3.StringUtils;
 import org.lwjgl.glfw.GLFW;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * Main model browser: left panel previews the current player model, right panel shows the catalog grid.
+ * All actions are plain labelled vanilla buttons so every control is self-explanatory.
+ */
 public class PlayerModelScreen extends ModelScreen {
+    private static final int PANEL_WIDTH = 420;
+    private static final int PANEL_HEIGHT = 235;
+
     private final ClientModelService service = ClientModelService.instance();
     private final CatalogBrowserState browser = new CatalogBrowserState();
     private final CatalogCardPointer pointer = new CatalogCardPointer();
@@ -65,8 +70,8 @@ public class PlayerModelScreen extends ModelScreen {
     private final Map<String, ModelPackDescriptor> packDescriptors = new LinkedHashMap<>();
     private ClientDemandCoordinator.PageScope pageScope;
     private com.elfmcys.ysm.client.gui.button.CatalogPageFrame pageFrame;
-    private final List<net.minecraft.client.gui.components.AbstractWidget> pageWidgets = new ArrayList<>();
-    private FlatColorButton textureButton;
+    private final List<AbstractWidget> pageWidgets = new ArrayList<>();
+    private Button textureButton;
     private EditBox textField;
     protected int x;
     protected int y;
@@ -178,18 +183,18 @@ public class PlayerModelScreen extends ModelScreen {
         }
         calculateModelList();
 
-        x = (width - 420) / 2;
-        y = (height - 235) / 2;
+        x = (width - PANEL_WIDTH) / 2;
+        y = (height - PANEL_HEIGHT) / 2;
         var previousSearch = textField == null ? "" : textField.getValue();
         var focused = searchFocused;
-        textField = new EditBox(font, x + 144, y + 6, 140, 16, Component.literal("YSM Search Box"));
+        textField = new EditBox(font, x + 143, y + 6, 140, 16, Component.literal("YSM Search Box"));
         textField.setValue(previousSearch);
         textField.setTextColor(0xFFF3EFE0);
         textField.setFocused(focused);
         textField.moveCursorToEnd(false);
         addWidget(textField);
 
-        addHeaderButtons();
+        addToolbar();
         addPageButtons();
         var signature = pageSignature();
         if (pageScope != null && pageScope.matches(signature)) {
@@ -223,77 +228,86 @@ public class PlayerModelScreen extends ModelScreen {
         };
     }
 
-    private void addHeaderButtons() {
-        addRenderableWidget(new FlatIconButton(x + 5, y + 5, 20, 20, 80, 16, ignored -> {
-            var player = Minecraft.getInstance().player;
-            if (player != null) {
-                EntityCapabilityHolder.get(player, PlayerAnimatableCapabilityProvider.CAP).ifPresent(capability -> {
-                    var model = capability.getModelRenderTarget();
-                    if (model != null && model.info().hasMetadata()) {
-                        showScreen(getModelInfoScreen(this, model));
+    /** Labelled action row above the panel: every control says what it does. */
+    private void addToolbar() {
+        var player = Minecraft.getInstance().player;
+        var playerCap = player == null ? java.util.Optional.<com.elfmcys.ysm.capability.PlayerAnimatableCapability>empty()
+            : EntityCapabilityHolder.get(player, PlayerAnimatableCapabilityProvider.CAP);
+        var model = playerCap.map(com.elfmcys.ysm.capability.PlayerAnimatableCapability::getModelRenderTarget)
+            .orElse(null);
+
+        int bx = x + 143;
+        int by = y - 24;
+        addRenderableWidget(Button.builder(Component.translatable("gui.yes_steve_model.model.info"), button -> {
+            if (model != null && model.info().hasMetadata())
+                showScreen(getModelInfoScreen(this, model));
+        }).bounds(bx, by, 60, 20).build());
+
+        textureButton = Button.builder(Component.translatable("gui.yes_steve_model.model.texture"),
+            textureNavigationAction()).bounds(bx + 64, by, 70, 20).build();
+        addRenderableWidget(textureButton);
+
+        addRenderableWidget(new FavouriteButton(bx + 138, by, 24, 20));
+
+        // Category filter: one cycle button instead of three cryptic icons.
+        addRenderableWidget(CycleButton.<CatalogBrowserState.Category>builder(category -> categoryLabel(category),
+            () -> browser.category())
+            .withValues(CatalogBrowserState.Category.values())
+            .displayOnlyValue()
+            .create(bx + 166, by, 90, 20, Component.translatable("gui.yes_steve_model.category"),
+                (button, category) -> {
+                    if (browser.category() != category) {
+                        browser.category(category);
+                        init();
                     }
-                });
-            }
-        })).setTooltips("gui.yes_steve_model.model.info");
-        textureButton =
-            addRenderableWidget(new FlatIconButton(x + 28, y + 5, 79, 20, 32, 16, textureNavigationAction()))
-                .setTooltips("gui.yes_steve_model.model.texture");
-        addRenderableWidget(new StarButton(x + 110, y + 5));
+                }));
 
-        if (StringUtils.isNotBlank(browser.currentPack())) {
-            addRenderableWidget(
-                new FlatIconButton(x + 110, y + 27, 20, 20, 0, 32, ignored -> backToParent()).setTooltips("gui.back"));
-        }
-
-        addRenderableWidget(Checkbox.builder(Component.translatable("gui.yes_steve_model.show_model_id_first"), font)
-            .pos(x + 5, y - 22).selected(ClientConfig.SHOW_MODEL_ID_FIRST.get())
-            .onValueChange((checkbox, selected) -> ClientConfig.SHOW_MODEL_ID_FIRST.set(selected)).build());
-
-        addCategoryButton(x + 328, 32, CatalogBrowserState.Category.ALL, "gui.yes_steve_model.all_models");
-        addCategoryButton(x + 308, 48, CatalogBrowserState.Category.AUTH, "gui.yes_steve_model.auth_models");
-        addCategoryButton(x + 288, 0, CatalogBrowserState.Category.STAR, "gui.yes_steve_model.star_models");
-        addRenderableWidget(
-            new FlatIconButton(x + 397, y + 5, 18, 18, 16, 16, ignored -> showScreen(new ConfigScreen(this)))
-                .setTooltips("gui.yes_steve_model.config"));
-        addRenderableWidget(new FlatIconButton(x + 377, y + 5, 18, 18, 0, 16,
-            ignored -> DownloadScreenInterModEvent.openDownloadScreen(this))
-            .setTooltips("gui.yes_steve_model.download"));
-        addRenderableWidget(
-            new FlatIconButton(x + 357, y + 5, 18, 18, 80, 0, ignored -> showScreen(new OpenModelFolderScreen(this)))
-                .setTooltips("gui.yes_steve_model.open_model_folder.open"));
-        addRenderableWidget(net.minecraft.client.gui.components.Button.builder(Component.literal("Refresh"), ignored -> {
+        int rx = x + PANEL_WIDTH - 24;
+        addRenderableWidget(Button.builder(Component.literal("⚙"), button -> showScreen(new ConfigScreen(this)))
+            .bounds(rx, by, 20, 20).tooltip(net.minecraft.client.gui.components.Tooltip
+                .create(Component.translatable("gui.yes_steve_model.config"))).build());
+        addRenderableWidget(Button.builder(Component.literal("↓"),
+            button -> DownloadScreenInterModEvent.openDownloadScreen(this)).bounds(rx - 24, by, 20, 20)
+            .tooltip(net.minecraft.client.gui.components.Tooltip
+                .create(Component.translatable("gui.yes_steve_model.download"))).build());
+        addRenderableWidget(Button.builder(Component.literal("📁"), button -> showScreen(new OpenModelFolderScreen(this)))
+            .bounds(rx - 48, by, 20, 20).tooltip(net.minecraft.client.gui.components.Tooltip
+                .create(Component.translatable("gui.yes_steve_model.open_model_folder.open"))).build());
+        addRenderableWidget(Button.builder(Component.translatable("gui.yes_steve_model.refresh"), button -> {
             service.reloadLocalCatalog().whenComplete((result, error) ->
                 Minecraft.getInstance().execute(() -> {
                     rebuildCatalog(service.catalog());
                     rebuildWidgets();
                 }));
-        }).pos(x + 357, y - 22).size(58, 18).build());
+        }).bounds(rx - 118, by, 66, 20).build());
+
+        addRenderableWidget(Checkbox
+            .builder(Component.translatable("gui.yes_steve_model.show_model_id_first"), font)
+            .pos(x + 5, y - 24).selected(ClientConfig.SHOW_MODEL_ID_FIRST.get())
+            .onValueChange((checkbox, selected) -> ClientConfig.SHOW_MODEL_ID_FIRST.set(selected)).build());
     }
 
-    private void addCategoryButton(int buttonX, int u, CatalogBrowserState.Category target, String tooltip) {
-        addRenderableWidget(new FlatIconButton(buttonX, y + 5, 18, 18, u, 0, ignored -> {
-            if (browser.category() != target) {
-                browser.category(target);
-                init();
-            }
-        }).setTooltips(tooltip));
+    private static Component categoryLabel(CatalogBrowserState.Category category) {
+        return switch (category) {
+            case ALL -> Component.translatable("gui.yes_steve_model.all_models");
+            case AUTH -> Component.translatable("gui.yes_steve_model.auth_models");
+            case STAR -> Component.translatable("gui.yes_steve_model.star_models");
+        };
     }
 
     private void addPageButtons() {
-        addRenderableWidget(new FlatColorButton(x + 198, y + 215, 52, 14,
-            Component.translatable("gui.yes_steve_model.pre_page"), ignored -> {
-                if (browser.page() > 0) {
-                    browser.page(browser.page() - 1);
-                    init();
-                }
-            }));
-        addRenderableWidget(new FlatColorButton(x + 308, y + 215, 52, 14,
-            Component.translatable("gui.yes_steve_model.next_page"), ignored -> {
-                if (browser.page() < browser.maxPage()) {
-                    browser.page(browser.page() + 1);
-                    init();
-                }
-            }));
+        addRenderableWidget(Button.builder(Component.translatable("gui.yes_steve_model.pre_page"), button -> {
+            if (browser.page() > 0) {
+                browser.page(browser.page() - 1);
+                init();
+            }
+        }).bounds(x + 198, y + 215, 52, 14).build());
+        addRenderableWidget(Button.builder(Component.translatable("gui.yes_steve_model.next_page"), button -> {
+            if (browser.page() < browser.maxPage()) {
+                browser.page(browser.page() + 1);
+                init();
+            }
+        }).bounds(x + 308, y + 215, 52, 14).build());
     }
 
     private void addCatalogButtons(PageImages assets) {
@@ -373,10 +387,8 @@ public class PlayerModelScreen extends ModelScreen {
                 minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(true), mouseX, mouseY, Util.getMillis());
         if (!hasCurrentWorld() || pageScope != currentPage || currentPage != null && currentPage.isClosed())
             return;
-        if (textureButton != null)
-            textureButton.active = canOpenTexturePage();
-        RenderUtil.fillGradient(graphics, x, y, x + 135, y + 235, 0xFF222222, 0xFF222222);
-        RenderUtil.fillGradient(graphics, x + 138, y, x + 420, y + 235, 0xFF222222, 0xFF222222);
+        RenderUtil.fillGradient(graphics, x, y, x + 135, y + PANEL_HEIGHT, 0xFF222222, 0xFF222222);
+        RenderUtil.fillGradient(graphics, x + 138, y, x + PANEL_WIDTH, y + PANEL_HEIGHT, 0xFF222222, 0xFF222222);
         RenderUtil.fillGradient(graphics, x + 351, y + 7, x + 352, y + 21, 0xFFF3EFE0, 0xFFF3EFE0);
         textField.extractRenderState(graphics, mouseX, mouseY, partialTick);
         renderReferenceEntity(graphics, mouseX, mouseY, minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(true));
@@ -387,7 +399,7 @@ public class PlayerModelScreen extends ModelScreen {
         }
         var page = "%d/%d".formatted(browser.page() + 1, browser.maxPage() + 1);
         graphics.text(font, page, x + 138 + (282 - font.width(page)) / 2, y + 223 - font.lineHeight / 2, 0xFFF3EFE0);
-        var version = net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer(YesSteveModel.MOD_ID)
+        var version = FabricLoader.getInstance().getModContainer(YesSteveModel.MOD_ID)
             .map(mod -> mod.getMetadata().getVersion().getFriendlyString()).orElse("dev");
         graphics.text(font, version, x + 2, y + 226, 0xFF000000 | ChatFormatting.DARK_GRAY.getColor());
         if (!browser.currentPack().isBlank()) {
@@ -406,12 +418,9 @@ public class PlayerModelScreen extends ModelScreen {
         }
 
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
-        children().stream().filter(FlatIconButton.class::isInstance).map(FlatIconButton.class::cast)
-            .forEach(button -> button.renderToolTip(graphics, this, mouseX, mouseY));
         modelButtons.forEach(button -> button.renderTooltip(graphics, this, mouseX, mouseY));
         failedButtons.forEach(button -> button.renderTooltip(graphics, this, mouseX, mouseY));
-        children().stream().filter(PackButton.class::isInstance).map(PackButton.class::cast)
-            .forEach(button -> button.renderComponentTooltip(graphics, this, mouseX, mouseY));
+        packButtons.forEach(button -> button.renderComponentTooltip(graphics, this, mouseX, mouseY));
     }
 
     protected void renderReferenceEntity(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {

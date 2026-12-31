@@ -5,10 +5,7 @@ import com.elfmcys.ysm.YesSteveModel;
 import com.elfmcys.ysm.client.demand.ClientDemandCoordinator;
 import com.elfmcys.ysm.client.demand.ModelResourceDemand;
 import com.elfmcys.ysm.client.gui.button.AuthorButton;
-import com.elfmcys.ysm.client.gui.button.FlatColorButton;
 import com.elfmcys.ysm.client.lang.LanguageManager;
-import com.elfmcys.ysm.client.texture.CustomTexture;
-import com.elfmcys.ysm.client.texture.CustomTextureManager;
 import com.elfmcys.ysm.format.schema.model.views.ModelInfoView;
 import com.elfmcys.ysm.model.resource.client.ModelRenderTarget;
 import com.elfmcys.ysm.model.resource.client.asset.PageImages;
@@ -16,15 +13,10 @@ import com.elfmcys.ysm.model.resource.client.asset.ModelAssetSelector;
 import com.elfmcys.ysm.model.service.ClientModelService;
 import com.elfmcys.ysm.proto.mixel.manifest.info.AuthorProto;
 import com.google.common.collect.ImmutableMap;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CancellationException;
-import java.util.concurrent.CompletionException;
-import java.util.concurrent.ExecutionException;
 import net.minecraft.util.Util;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.network.chat.Component;
@@ -119,18 +111,20 @@ public class ModelInfoScreen extends ModelScreen {
             button.setAvatarImage(avatars.get(index));
         }
 
-        addRenderableWidget(new FlatColorButton(x + 2, y + 25, 18, 100, Component.literal("<"), (b) -> {
+        addRenderableWidget(net.minecraft.client.gui.components.Button.builder(Component.literal("<"), button -> {
             if (startAuthorIndex > 0) {
                 startAuthorIndex = Math.max(0, startAuthorIndex - 5);
                 this.init();
             }
-        }).setTooltips("gui.yes_steve_model.pre_page"));
-        addRenderableWidget(new FlatColorButton(x + 25 + 75 * 5, y + 25, 18, 100, Component.literal(">"), (b) -> {
+        }).bounds(x + 2, y + 25, 18, 100).tooltip(net.minecraft.client.gui.components.Tooltip
+            .create(Component.translatable("gui.yes_steve_model.pre_page"))).build());
+        addRenderableWidget(net.minecraft.client.gui.components.Button.builder(Component.literal(">"), button -> {
             if (startAuthorIndex + 5 < authors.size()) {
                 startAuthorIndex = startAuthorIndex + 5;
                 this.init();
             }
-        }).setTooltips("gui.yes_steve_model.next_page"));
+        }).bounds(x + 25 + 75 * 5, y + 25, 18, 100).tooltip(net.minecraft.client.gui.components.Tooltip
+            .create(Component.translatable("gui.yes_steve_model.next_page"))).build());
 
         int y = this.y + 150;
         for (var i = 0; i < Math.min(metadata.links().size(), 2); i++) {
@@ -142,13 +136,14 @@ public class ModelInfoScreen extends ModelScreen {
             var displayText = title.isBlank() ? LINK_TYPE_PRESET.getOrDefault(type, Component.literal(type))
                 : Component.literal(title);
 
-            addRenderableWidget(new FlatColorButton(this.x + 310, y, 85, 20, displayText, b -> openUrl(value)));
+            addRenderableWidget(net.minecraft.client.gui.components.Button.builder(displayText, button -> openUrl(value))
+                .bounds(this.x + 310, y, 85, 20).build());
             y += 25;
         }
-        addRenderableWidget(new FlatColorButton(this.x + 310, y, 85, 20,
-            Component.translatable("gui.yes_steve_model.model.return"), (b) -> {
+        addRenderableWidget(net.minecraft.client.gui.components.Button.builder(
+            Component.translatable("gui.yes_steve_model.model.return"), button -> {
                 showScreen(parent);
-            }));
+            }).bounds(this.x + 310, y, 85, 20).build());
     }
 
     @Override

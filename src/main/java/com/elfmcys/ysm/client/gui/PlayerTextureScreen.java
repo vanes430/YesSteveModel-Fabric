@@ -8,8 +8,6 @@ import com.elfmcys.ysm.client.gui.button.CatalogCardPointer;
 import com.elfmcys.ysm.client.animation.AnimationRegister;
 import com.elfmcys.ysm.client.event.RegisterEntityRenderersEvent;
 import com.elfmcys.ysm.client.gui.button.CatalogTextureButton;
-import com.elfmcys.ysm.client.gui.button.FlatColorButton;
-import com.elfmcys.ysm.client.gui.button.FlatIconButton;
 import com.elfmcys.ysm.model.resource.client.ModelRenderTarget;
 import com.elfmcys.ysm.model.resource.client.ModelResourcePurpose;
 import com.elfmcys.ysm.model.resource.client.ResourceLease;
@@ -21,12 +19,10 @@ import com.elfmcys.ysm.model.domain.ModelFileIdentity;
 import com.elfmcys.ysm.model.domain.PublishedModelId;
 import com.elfmcys.ysm.model.session.client.ClientCatalogSnapshot;
 import com.elfmcys.ysm.util.RenderUtil;
-import com.google.common.collect.Lists;
-import com.mojang.blaze3d.platform.Window;
-import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
@@ -36,8 +32,8 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
-import com.elfmcys.ysm.capability.fabric.EntityCapabilityHolder;
 
+/** Texture/animation picker for one model: plain labelled buttons around a draggable 3D preview. */
 public class PlayerTextureScreen extends ModelScreen {
     private static final String ANIMATION_ANNOTATIONS = "——";
     private static final float SCALE_MAX = 360f;
@@ -59,7 +55,7 @@ public class PlayerTextureScreen extends ModelScreen {
     private @Nullable TexturePreviewBatch texturePreviews;
     private @Nullable TextureCatalog previewCatalog;
     private @Nullable String selectedAnimation;
-    private @Nullable FlatColorButton stopAnimation;
+    private @Nullable Button stopAnimation;
     private boolean previewHovered;
     private int maxTexturePage;
     private int texturePage;
@@ -132,52 +128,9 @@ public class PlayerTextureScreen extends ModelScreen {
         maxAnimationPage = Math.max(0, (animations.size() - 1) / 11);
         animationPage = Math.min(animationPage, maxAnimationPage);
 
-        addRenderableWidget(new FlatColorButton(x + 5, y, 80, 18,
-            Component.translatable("gui.yes_steve_model.model.return"), ignored -> showScreen(parent)));
-        stopAnimation = new FlatIconButton(x + 281, y + 2, 16, 16, 64, 16, ignored -> selectPreviewAnimation(null))
-            .setTooltips("gui.yes_steve_model.model.stop");
-        stopAnimation.active = animationSource != null;
-        addRenderableWidget(stopAnimation);
-        addRenderableWidget(new FlatIconButton(x + 263, y + 2, 16, 16, 48, 16, ignored -> {
-            posX = 0;
-            posY = -60;
-            scale = 80;
-            yaw = 165;
-            pitch = -5;
-        }).setTooltips("gui.yes_steve_model.model.reset"));
-        addRenderableWidget(new FlatIconButton(x + 245, y + 2, 16, 16, 64, 0, ignored -> showGround = !showGround)
-            .setTooltips("gui.yes_steve_model.model.ground"));
-
-        addRenderableWidget(new FlatColorButton(x + 321, y + 213, 18, 18, Component.literal("<"), ignored -> {
-            if (texturePage > 0) {
-                texturePage--;
-                init();
-            }
-        }));
-        addRenderableWidget(new FlatColorButton(x + 383, y + 213, 18, 18, Component.literal(">"), ignored -> {
-            if (texturePage < maxTexturePage) {
-                texturePage++;
-                init();
-            }
-        }));
-        var previousAnimation = new FlatColorButton(x + 11, y + 214, 16, 16, Component.literal("<"), ignored -> {
-            if (animationPage > 0) {
-                animationPage--;
-                init();
-            }
-        });
-        previousAnimation.active = animationPage > 0;
-        addRenderableWidget(previousAnimation);
-        var nextAnimation = new FlatColorButton(x + 63, y + 214, 16, 16, Component.literal(">"), ignored -> {
-            if (animationPage < maxAnimationPage) {
-                animationPage++;
-                init();
-            }
-        });
-        nextAnimation.active = animationPage < maxAnimationPage;
-        addRenderableWidget(nextAnimation);
-
+        addToolbar();
         addAnimationButtons();
+        addTexturePageButtons();
         var visible = visibleTextureButtons();
         for (int slot = 0; slot < visible.size(); slot++) {
             var button = visible.get(slot);
@@ -187,6 +140,30 @@ public class PlayerTextureScreen extends ModelScreen {
         }
         if (previousFocus != null && visible.contains(previousFocus))
             setFocused(previousFocus);
+    }
+
+    /** Labelled controls above the panels: Back, Stop, Reset, Ground. */
+    private void addToolbar() {
+        int by = y - 24;
+        addRenderableWidget(Button.builder(Component.translatable("gui.yes_steve_model.model.return"),
+            button -> showScreen(parent)).bounds(x, by, 80, 20).build());
+        stopAnimation = Button.builder(Component.translatable("gui.yes_steve_model.model.stop"),
+            button -> selectPreviewAnimation(null)).bounds(x + 84, by, 110, 20)
+            .tooltip(Tooltip.create(Component.translatable("gui.yes_steve_model.model.stop"))).build();
+        stopAnimation.active = animationSource != null;
+        addRenderableWidget(stopAnimation);
+        addRenderableWidget(Button.builder(Component.translatable("gui.yes_steve_model.model.reset"), button -> {
+            posX = 0;
+            posY = -60;
+            scale = 80;
+            yaw = 165;
+            pitch = -5;
+        }).bounds(x + 198, by, 90, 20).tooltip(Tooltip.create(Component.translatable("gui.yes_steve_model.model.reset")))
+            .build());
+        addRenderableWidget(Button.builder(Component.translatable("gui.yes_steve_model.model.ground"), button -> {
+            showGround = !showGround;
+        }).bounds(x + 292, by, 128, 20)
+            .tooltip(Tooltip.create(Component.translatable("gui.yes_steve_model.model.ground"))).build());
     }
 
     private void replaceTexturePage(ClientDemandCoordinator demands, TexturePage signature,
@@ -226,14 +203,53 @@ public class PlayerTextureScreen extends ModelScreen {
             var keyDesc = key + ".desc";
             var label = I18n.exists(key) ? Component.translatable(key) : Component.literal(name);
             var button =
-                new FlatColorButton(x + 5, y + 27 + 17 * slot, 80, 16, label, ignored -> selectPreviewAnimation(name));
+                Button.builder(label, button2 -> selectPreviewAnimation(name)).bounds(x + 5, y + 27 + 17 * slot, 80, 16)
+                    .build();
             if (I18n.exists(keyDesc)) {
-                button.setTooltips(Lists.newArrayList(Component.translatable(keyDesc).withStyle(ChatFormatting.GOLD),
-                    Component.translatable("gui.yes_steve_model.texture.button.animation_name", name)
-                        .withStyle(ChatFormatting.GRAY)));
+                button.setTooltip(Tooltip
+                    .create(Component.translatable(keyDesc).withStyle(ChatFormatting.GOLD)
+                        .append(Component.literal("\n"))
+                        .append(Component.translatable("gui.yes_steve_model.texture.button.animation_name", name)
+                            .withStyle(ChatFormatting.GRAY))));
             }
             addRenderableWidget(button);
         }
+        // Animation page navigation at the bottom of the left panel.
+        var previous = Button.builder(Component.literal("<"), button -> {
+            if (animationPage > 0) {
+                animationPage--;
+                init();
+            }
+        }).bounds(x + 11, y + 214, 24, 16).build();
+        previous.active = animationPage > 0;
+        addRenderableWidget(previous);
+        var next = Button.builder(Component.literal(">"), button -> {
+            if (animationPage < maxAnimationPage) {
+                animationPage++;
+                init();
+            }
+        }).bounds(x + 63, y + 214, 24, 16).build();
+        next.active = animationPage < maxAnimationPage;
+        addRenderableWidget(next);
+    }
+
+    private void addTexturePageButtons() {
+        var previous = Button.builder(Component.literal("<"), button -> {
+            if (texturePage > 0) {
+                texturePage--;
+                init();
+            }
+        }).bounds(x + 321, y + 213, 24, 18).build();
+        previous.active = texturePage > 0;
+        addRenderableWidget(previous);
+        var next = Button.builder(Component.literal(">"), button -> {
+            if (texturePage < maxTexturePage) {
+                texturePage++;
+                init();
+            }
+        }).bounds(x + 375, y + 213, 24, 18).build();
+        next.active = texturePage < maxTexturePage;
+        addRenderableWidget(next);
     }
 
     private List<CatalogTextureButton> createTextureButtons(@Nullable ClientCatalogEntry entry) {
@@ -293,12 +309,11 @@ public class PlayerTextureScreen extends ModelScreen {
         RenderUtil.fillGradient(graphics, x + 93, y, x + 299, y + 235, 0xFF222222, 0xFF222222);
         RenderUtil.fillGradient(graphics, x + 302, y, x + 420, y + 235, 0xFF222222, 0xFF222222);
 
-        Window window = Minecraft.getInstance().getWindow();
-        double guiScale = window.getGuiScale();
         previewEntity.getPreviewInfo()
             .setPreview(selectedAnimation == null ? AnimationRegister.IDLE : selectedAnimation);
         renderReferenceEntity(graphics, partialTick);
 
+        var font = minecraft.font;
         var texturePageInfo = "%d/%d".formatted(texturePage + 1, maxTexturePage + 1);
         graphics.text(font, texturePageInfo, x + 302 + (118 - font.width(texturePageInfo)) / 2,
             y + 223 - font.lineHeight / 2, 0xFFF3EFE0);
@@ -312,8 +327,6 @@ public class PlayerTextureScreen extends ModelScreen {
                 x + 45, y + 110, failed ? 0xFFFF5555 : 0xFFF3EFE0);
         }
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
-        children().stream().filter(FlatColorButton.class::isInstance).map(FlatColorButton.class::cast)
-            .forEach(button -> button.renderToolTip(graphics, this, mouseX, mouseY));
     }
 
     @Override

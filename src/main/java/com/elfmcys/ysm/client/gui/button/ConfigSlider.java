@@ -4,18 +4,14 @@ import com.elfmcys.ysm.YesSteveModel;
 import com.elfmcys.ysm.client.entity.AnimatableEntity;
 import com.elfmcys.ysm.info.roulette.forms.ConfigActionRoute;
 import com.elfmcys.ysm.model.service.ClientModelActions;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 
 import java.text.DecimalFormat;
 
-public class FlatSlider extends AbstractSliderButton implements IConfigFormsButton {
-    private static final Identifier BUTTON_TEXTURE =
-        Identifier.fromNamespaceAndPath(YesSteveModel.MOD_ID, "texture/roulette.png");
+/** Vanilla-styled slider for roulette config forms; submits on release like other config widgets. */
+public class ConfigSlider extends AbstractSliderButton {
     private static final DecimalFormat DECIMAL_FORMAT = new DecimalFormat("#.##");
     private final AnimatableEntity<?> animatableEntity;
     private final long expressionGeneration;
@@ -25,9 +21,10 @@ public class FlatSlider extends AbstractSliderButton implements IConfigFormsButt
     private final double max;
     private final double step;
 
-    public FlatSlider(int x, int y, Component prefix, double currentValue, AnimatableEntity<?> animatableEntity,
-        long expressionGeneration, ConfigActionRoute route, double step, double min, double max) {
-        super(x, y, 115, 15, prefix, Mth.clamp((currentValue - min) / (max - min), 0, 1));
+    public ConfigSlider(int x, int y, int width, Component prefix, double currentValue,
+        AnimatableEntity<?> animatableEntity, long expressionGeneration, ConfigActionRoute route, double step,
+        double min, double max) {
+        super(x, y, width, DEFAULT_HEIGHT, prefix, Mth.clamp((currentValue - min) / (max - min), 0, 1));
         this.prefix = prefix;
         this.animatableEntity = animatableEntity;
         this.expressionGeneration = expressionGeneration;
@@ -62,22 +59,11 @@ public class FlatSlider extends AbstractSliderButton implements IConfigFormsButt
 
     @Override
     protected void applyValue() {
-        this.value = Mth.clamp((getValue() - min) / (max - min), 0, 1);
         try {
             ClientModelActions.submitConfigFloat(animatableEntity, expressionGeneration, route, (float)getValue());
         } catch (RuntimeException exception) {
             YesSteveModel.LOGGER.error(exception);
         }
         updateMessage();
-    }
-
-    @Override
-    public void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        int v = 24 + (isHoveredOrFocused() ? 20 : 0);
-        graphics.blit(RenderPipelines.GUI_TEXTURED, BUTTON_TEXTURE, getX(), getY(), 0, v, width, height, 256, 256);
-        int handleX = getX() + (int)(value * (width - 8));
-        graphics.blit(RenderPipelines.GUI_TEXTURED, BUTTON_TEXTURE, handleX, getY(), 0, v, 8, height, 256, 256);
-        extractScrollingStringOverContents(
-            graphics.textRendererForWidget(this, GuiGraphicsExtractor.HoveredTextEffects.NONE), getMessage(), 2);
     }
 }

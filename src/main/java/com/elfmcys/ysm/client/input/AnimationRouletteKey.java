@@ -35,8 +35,7 @@ public class AnimationRouletteKey {
         }
         var owner =
             com.elfmcys.ysm.model.service.ClientModelService.current().map(service -> service.selection()).orElse(null);
-        if (event.getAction() == GLFW.GLFW_PRESS && InputCheckUtil.keyIsMatch(event, ANIMATION_ROULETTE_KEY)
-            && (!NetworkHandler.isRemoteChannelPresent() || owner != null && owner.canSwitchModel())) {
+        if (event.getAction() == GLFW.GLFW_PRESS && InputCheckUtil.keyIsMatch(event, ANIMATION_ROULETTE_KEY)) {
             if (Minecraft.getInstance().player != null) {
                 EntityCapabilityHolder.get(Minecraft.getInstance().player, PlayerAnimatableCapabilityProvider.CAP)
                     .ifPresent(cap -> {

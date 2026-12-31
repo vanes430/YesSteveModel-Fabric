@@ -79,9 +79,6 @@ public class PlayerModelScreen extends ModelScreen {
     public PlayerModelScreen() {
         super(Component.literal("YSM Player Model GUI"));
         service.reopenCatalog();
-        if (NetworkHandler.isRemoteChannelPresent()) {
-            clientNotDisplayModels.addAll(ServerConfig.CLIENT_NOT_DISPLAY_MODEL_PATHS.get());
-        }
         rebuildCatalog(service.catalog());
     }
 

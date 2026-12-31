@@ -90,7 +90,7 @@ jobs:
               # 1. ysm-assets-<hash>.jar
               with zipfile.ZipFile(assets_jar, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1) as az:
                   for i in asset_infos:
-                      az.writestr(i, z.read(i.filename))
+                      az.writestr(i.filename, z.read(i.filename))
                   if not has_dll and os.path.isfile(native_dll):
                       az.write(native_dll, "META-INF/native/ysm.dll")
                   az.writestr("fabric.mod.json", json.dumps({
@@ -107,13 +107,13 @@ jobs:
                   for i in z.infolist():
                       if i.filename.startswith("assets/ysm/builtin/") or i.filename == "META-INF/native/ysm.dll":
                           continue
-                      uz.writestr(i, z.read(i.filename))
+                      uz.writestr(i.filename, z.read(i.filename))
                   uz.writestr("ysm-assets-hash.txt", assets_hash)
 
               # 3. ysm-<ver>-full.jar (ensure META-INF/native/ysm.dll is included)
               with zipfile.ZipFile(full_jar, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1) as fz:
                   for i in z.infolist():
-                      fz.writestr(i, z.read(i.filename))
+                      fz.writestr(i.filename, z.read(i.filename))
                   if not has_dll and os.path.isfile(native_dll):
                       fz.write(native_dll, "META-INF/native/ysm.dll")
 

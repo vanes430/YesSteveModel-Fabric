@@ -1,99 +1,55 @@
-# Yes Steve Model
+# Yes Steve Model (Fabric 26.1.2 — Full Client-Side)
 
-> **This repository is an unofficial third-party port.** Based on the `3.0-dev` framework of the upstream [YesSteveModel](https://github.com/YesSteveModel/YesSteveModel),
-> ported to **Minecraft 26.1.2 / Fabric** by KIMIK3 and DEEPSEEK.
-> Supports open-source models and legacy v1/v2/v3 encrypted models, first-person custom arms, and custom sound effects. See "Porting Notes" at the end of this document for details.
+> **Unofficial full client-side fork** of [YesSteveModel-Fabric](https://github.com/LINGYAN2021/YesSteveModel-Fabric) (`3.0-dev` / **Minecraft 26.1.2 / Fabric**).
+> Translated to English, stripped of non-English locale/docs/porting scripts, and modified to run **100% client-side** (no outbound packets sent to any server).
 
-## ⚠️ Warning
+## Downloads & Release Files
 
-The current public version is not yet complete. Stability, data safety, cross-platform behavior, API, code structure, and future version compatibility are not guaranteed. Do not use it in production environments or on important saves; always back up your game directory, worlds, and models before testing.
+Each GitHub Release on branch `v/26.1.2` produces 3 JARs with a matching 8-character SHA-256 `Assets hash` (`<hash8>`):
 
-All public formats, schemas, internal protocols, and cache layouts are not yet frozen. Breaking changes are highly likely before the official release, and backward compatibility is not guaranteed.
+| File | Size | Purpose |
+|---|---|---|
+| `ysm-assets-<hash8>.jar` | ~25 MB | **Download once** (mod ID `ysm_assets`). Contains built-in models (`assets/ysm/builtin`) and native `ysm.dll`. Re-download only when `<hash8>` changes. |
+| `ysm-<version>-update-<hash8>.jar` | ~6.8 MB | **Lightweight update** (mod ID `ysm`). Contains mod code, resources, and `ysm-assets-hash.txt`. Match `<hash8>` with your installed `ysm-assets-<hash8>.jar`. |
+| `ysm-<version>-full.jar` | ~32–34 MB | All-in-one single JAR (optional). **Do not** install alongside `update.jar` (both use mod ID `ysm`). |
 
-## Documentation
+## Key Changes in This Fork
 
-- Release notes for the new version:
-  - [Players](docs/snapshot-release-notes/players.md)
-  - [Server Administrators](docs/snapshot-release-notes/server-admins.md)
-  - [Creators](docs/snapshot-release-notes/creators.md)
-  - [Addon & Integration Developers](docs/snapshot-release-notes/addon-developers.md)
-- [Migration Overview](docs/migration-overview.md)
-- [Full Index](docs/README.md)
+- **Full client-side mode:**
+  - `NetworkHandler.isRemoteChannelPresent()` always returns `false`.
+  - `NetworkHandler.sendToServer(...)` closes payloads and returns `0` immediately (zero packets sent to vanilla or YSM servers).
+  - Removed server channel gates from `PlayerModelScreenKey`, `AnimationRouletteKey`, and `PlayerModelScreen`.
+- **English-only & cleaned repository:**
+  - Removed all non-English `lang/*.json` files (keeping `en_us.json` only).
+  - Removed unused porting/migration scripts, `docs/`, `porting/`, `tools/`, and `AGENTS.md`.
+  - Translated root docs, configs, protos, and all `src/main/java` comments/javadocs to English.
+- **Updated toolchain & fixes:**
+  - Fabric API `0.155.5+26.1.2`
+  - Gradle Wrapper `9.9.4` (official `services.gradle.org`)
+  - `buildSrc` toolchain updated to Java 25
+  - Fixed duplicate `extractBackground()` blur crash in `DisclaimerScreen` (`IllegalStateException: Can only blur once per frame` in MC 26.1.2).
 
-## License
+## Controls
 
-- Unless otherwise stated, the original code in this repository is open-sourced under the [Apache License 2.0](LICENSE).
-- The Asset Container Spec, Model Schema, normative Proto snapshots, and conformance requirements are standards independent of YSM and Minecraft, released under CC0 1.0 Universal.
-- Built-in model assets are not covered by Apache-2.0; `ysm.json` in each asset directory is the authoritative statement of its license.
-- The project includes directly copied or modified third-party code as well as bundled dependencies; see [NOTICE.md](NOTICE.md) for details.
+- **`Alt + Y`**: Open model selection GUI (first-time opens `DisclaimerScreen`).
+- Animation roulette keybind works locally in both singleplayer and multiplayer.
 
-Apache-2.0 does not cover the independent standards, built-in assets, or third-party works mentioned above; individual notices in specific files take precedence.
-
----
-
-## Porting Notes
-
-This section is added by the port authors without modifying any of the official content above.
-
-### What is this?
-
-Upstream only releases a Forge version. This branch ports the `3.0-dev` codebase to **Minecraft 26.1.2 + Fabric** (Java 25).
-The porting and debugging were done by **KIMIK3 and DEEPSEEK**, based on the upstream `3.0-dev` / `dev/1.20` branch.
-The latest sync includes upstream `fc05c33` and `81509d7` (outputting Molang parsing and compilation errors to the animation log).
-
-### Current Capabilities and Gaps
-
-| Capability | Status |
-| --- | --- |
-| Open-source models (`.ysm` and directory format) | Supported |
-| v1 / v2 / v3 legacy encrypted models | Supported (decrypted in native layer; v3 automatically converted to current container) |
-| First-person arms | Supported (custom arm model, official transform chain, empty-hand display; vanilla item rendering when holding an item in main hand) |
-| Custom sound effects (model-bundled audio) | Supported (conversion pipeline writes audio resources and animation sound keyframes; Opus / Vorbis / PCM decoding) |
-| Iris shaders | Basic compatibility (vertex format / shadow pass / entity id); PBR textures under shaders are not yet connected |
-| Third-person model, paperdoll, model selection GUI, animation wheel | Working (model card PiP 3D preview, page numbers, and text render normally) |
-| Singleplayer / multiplayer model switching and dedicated server directory sync | Working |
-
-Legacy model file formats (v1/v2/v3 `.ysm`, raw directories, `.zip`/`.7z`, etc.) are automatically converted and appear on the selection page.
-Place models in the instance directory `ysm/model` or the global directory `%LOCALAPPDATA%\ysm\model` (or `YSM_HOME/model`).
-Upstream 3.0 no longer scans or automatically migrates legacy `config/yes_steve_model/custom`, `ysm/custom`, or similar directories; if needed, manually move models into `ysm/model` after updating.
-
-### Key Technical Implementations
-
-- **Forge → Fabric**: Event bus, capabilities, networking layer, config system, and registration have all been rewritten using Fabric API.
-- **26.1.2 deferred GUI rendering pipeline**: Adapted to the four-stage extract → submit → prepare → draw pipeline. Each model preview slot in the model selection GUI uses a dedicated `PictureInPictureRenderState` subclass derived per purpose (each purpose has its own PiP renderer and offscreen texture), avoiding multiple states of the same type overwriting each other in the same frame; alpha values were added to text colors for model page numbers, search hints, version numbers, etc., so they display properly.
-- **Native matrix byte order**: `getMatBuffer`'s `nio()` did not specify `nativeOrder()`, causing JOML to write big-endian while the native layer read little-endian, resulting in all-zero matrices and backface culling removing all faces (models did not render at all).
-- **Projection matrix passed back to native layer**: The result of `ProjectionMatrixBuffer.writeBuffer` is attached to a `GpuBufferSlice` and retrieved via `RenderSystem.getProjectionMatrixBuffer()` during native rendering for use by the paperdoll and GUI previews.
-- **Legacy model support**: Java-side `LegacyModelImporter` bridges to the native-layer importer to support one-way conversion of legacy v1/v2/v3 models; current model directories are `ysm/model` and global `%LOCALAPPDATA%\ysm\model`.
-- **Model selection persistence**: Fixed NBT key mismatch (writing `model_hash` while reading `model_id`), which otherwise caused models to be lost on relog, leaving only the old texture.
-- **Model switching and dedicated server**: Restored per-frame `AnimationParallelTicker.beginFrame()`, fixing model switching not installing in singleplayer; activated model directory scanning on dedicated server startup, fixing the issue where the server model selection page could not find models.
-- **Texture sampling**: Model textures force nearest-neighbor sampling (`NEAREST`), consistent with the legacy behavior, avoiding blurriness during minification.
-- **Animation responsiveness**: Pressing the wheel / hotkey immediately plays locally without waiting for the server response; added render target id to the baked animation cache key to fix cache ping-pong. Opening the wheel GUI is changed to a delayed screen switch to prevent the same key event in 26.1.2 from immediately closing the newly opened screen.
-- **First-person arms**: Renders the custom arm model during the `renderHandsWithItems` stage, drawing only once per frame and hiding the offhand bone; positioning follows the vanilla `renderPlayerArm` transform chain (including swinging), then aligns with the official `translate(±0.25, 1.8, 0) + scale(-1, -1, 1)` to fix arm direction and palm orientation. Falls back to the vanilla arm when the model is not ready.
-- **Model audio**: Upstream had several empty links in this chain—`SoundStream` had no fields, `ModelRenderTargetLoader` hardcoded sounds to an empty Map, `ResourceHolder.soundHolder` was never assigned, `CustomEntity.getSoundStream` always returned empty, the conversion pipeline did not write audio resources, and the animation proto lacked sound keyframe fields. Now the loading stage pre-reads all audio from the container, registers `ModelSoundHolder` per model, and fetches streams by name; decoding reuses existing Vorbis / Opus / PCM implementations and the native Opus decoder, and animation sound keyframes are preserved in the proto.
-- **Iris shader compatibility**: When shaders are enabled, the entity RenderType is swapped to Iris's extended vertex format (appending `entity_id` / `mid_tex_uv` / `tangent` after the normal ENTITY vertex), changing the byte size, so the native layer must interpret the buffer using the corresponding layout. Here, reflection is used to read `IrisVertexFormats.ENTITY` for identity comparison, then dispatches by vertex byte size 56 / 55 / 54 to the native-side `IRIS_56` / `IRIS_55` / `IRIS_54` layouts, while also restoring shadow pass detection and entity id. Everything uses reflection to avoid introducing a compile-time dependency on Iris (gracefully degrades when Iris is not installed).
-
-### Building
+## Building
 
 Prerequisite: **JDK 25**.
 
-The embedded `native/ysm.dll` in the repository is a **Windows x64** native library, so out-of-the-box builds are currently **limited to Windows x64**.
-On other platforms, you must build the corresponding platform's native library yourself from [YesSteveModel-Native](https://github.com/YesSteveModel/YesSteveModel-Native) and replace the file in `native/`, or point to a local library file via the `YSM_NATIVE_PATH` environment variable or `ysm.native_path` in `local.properties`.
+The embedded `native/ysm.dll` is **Windows x64**, so full builds (including built-in model index generation) run on Windows x64 via GitHub Actions (`.github/workflows/build.yml`).
 
 ```bash
-git clone https://github.com/LINGYAN2021/YesSteveModel-Fabric.git
+git clone https://github.com/vanes430/YesSteveModel-Fabric.git
 cd YesSteveModel-Fabric
-git checkout port/fabric-26.1.2
+git checkout v/26.1.2
 
-# Windows
+# Windows (full build with native ysm.dll)
+set YSM_NATIVE_PATH=%CD%\native\ysm.dll
 gradlew.bat shadowJar -x test
-# Linux / macOS
-./gradlew shadowJar -x test
 ```
 
-The artifact is `build/libs/ysm-3.0-dev-fabric+mc26.1.2.jar`; place it in the game's `mods/` directory.
+## License
 
-No extra preparation is needed after cloning: a missing `local.properties` template is automatically generated, and the built-in model index under `src/generated/` is rebuilt at build time by the `generateBuiltinModelIndex` task (which depends on `native/ysm.dll`, so the native library is distributed with the repository).
-
-### License
-
-This branch inherits the upstream license without changes: unless otherwise stated, original code is open-sourced under the [Apache License 2.0](LICENSE); for the licensing scope of built-in model assets, independent standards, and third-party works, see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).
+Unless otherwise stated, original code is licensed under the [Apache License 2.0](LICENSE). Third-party libraries and built-in model assets retain their respective licenses; see [NOTICE.md](NOTICE.md).

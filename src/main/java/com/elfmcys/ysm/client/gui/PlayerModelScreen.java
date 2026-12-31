@@ -17,7 +17,6 @@ import com.elfmcys.ysm.client.gui.button.PackButton;
 import com.elfmcys.ysm.client.gui.button.StarButton;
 import com.elfmcys.ysm.client.input.PlayerModelScreenKey;
 import com.elfmcys.ysm.config.ClientConfig;
-import com.elfmcys.ysm.config.ServerConfig;
 import com.elfmcys.ysm.model.session.client.ClientCatalogSnapshot;
 import com.elfmcys.ysm.model.domain.ModelId;
 import com.elfmcys.ysm.model.domain.ModelPackDescriptor;

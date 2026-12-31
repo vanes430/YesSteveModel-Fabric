@@ -6,7 +6,6 @@ import com.elfmcys.ysm.client.gui.ConfigScreen;
 import com.elfmcys.ysm.client.gui.DisclaimerScreen;
 import com.elfmcys.ysm.client.gui.PlayerModelScreen;
 import com.elfmcys.ysm.config.ClientConfig;
-import com.elfmcys.ysm.config.ServerConfig;
 import com.elfmcys.ysm.network.NetworkHandler;
 import com.elfmcys.ysm.util.InputCheckUtil;
 import com.mojang.blaze3d.platform.InputConstants;

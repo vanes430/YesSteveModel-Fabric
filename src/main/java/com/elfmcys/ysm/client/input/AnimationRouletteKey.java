@@ -5,7 +5,6 @@ import com.elfmcys.ysm.capability.fabric.EntityCapabilityHolder;
 import com.elfmcys.ysm.YesSteveModel;
 import com.elfmcys.ysm.capability.PlayerAnimatableCapabilityProvider;
 import com.elfmcys.ysm.client.gui.AnimationRouletteScreen;
-import com.elfmcys.ysm.config.ServerConfig;
 import com.elfmcys.ysm.model.service.ClientModelActions;
 import com.elfmcys.ysm.network.NetworkHandler;
 import com.elfmcys.ysm.util.InputCheckUtil;
@@ -33,8 +32,6 @@ public class AnimationRouletteKey {
         if (!InputCheckUtil.isInGame()) {
             return;
         }
-        var owner =
-            com.elfmcys.ysm.model.service.ClientModelService.current().map(service -> service.selection()).orElse(null);
         if (event.getAction() == GLFW.GLFW_PRESS && InputCheckUtil.keyIsMatch(event, ANIMATION_ROULETTE_KEY)) {
             if (Minecraft.getInstance().player != null) {
                 EntityCapabilityHolder.get(Minecraft.getInstance().player, PlayerAnimatableCapabilityProvider.CAP)

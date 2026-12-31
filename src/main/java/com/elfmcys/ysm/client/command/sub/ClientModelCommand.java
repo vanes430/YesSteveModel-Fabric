@@ -23,12 +23,6 @@ public final class ClientModelCommand {
             return 0;
         }
         var connection = player.connection;
-        if (connection.getConnection().isMemoryConnection()) {
-            // The server command also invalidates the integrated server's previews on its own tick.
-            connection.sendCommand("ysm model reload");
-            return Command.SINGLE_SUCCESS;
-        }
-
         player.sendSystemMessage(Component.literal("Reloading local model catalog..."));
         ClientModelService.instance().reloadLocalCatalog().thenAccept(result -> {
             var currentPlayer = minecraft.player;

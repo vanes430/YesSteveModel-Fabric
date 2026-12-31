@@ -123,12 +123,10 @@ public final class ClientModelSession {
     }
 
     public boolean canSwitchModel() {
-        return canSwitchModel;
+        return true;
     }
 
     public void serverFlags(boolean allowed) {
-        if (businessActive())
-            canSwitchModel = allowed;
     }
 
     public Set<ModelId> grants() {

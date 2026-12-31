@@ -55,13 +55,37 @@ jobs:
           YSM_NATIVE_PATH: ${{ github.workspace }}\native\ysm.dll
         run: .\gradlew.bat shadowJar -x test --no-daemon
 
-      - name: Upload JAR artifact
+      - name: Package full and update-only JARs
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.version.outputs.mod_version }}"
+          $srcJar = Get-ChildItem build/libs/*.jar | Where-Object { $_.Name -notmatch 'declaration-processor' } | Select-Object -First 1
+          if (-not $srcJar) { throw "No built JAR found in build/libs/" }
+
+          $fullJar = "build/libs/ysm-$ver-full.jar"
+          $updateJar = "build/libs/ysm-$ver-update.jar"
+          Copy-Item $srcJar.FullName $fullJar -Force
+          Copy-Item $srcJar.FullName $updateJar -Force
+
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::Open($updateJar, [System.IO.Compression.ZipArchiveMode]::Update)
+          $toRemove = @($zip.Entries | Where-Object {
+            $_.FullName -like 'assets/ysm/builtin/*' -or $_.FullName -eq 'META-INF/native/ysm.dll'
+          })
+          foreach ($entry in $toRemove) {
+            $entry.Delete()
+          }
+          $zip.Dispose()
+
+          Get-Item $fullJar, $updateJar | Select-Object Name, @{N='SizeMB';E={[math]::Round($_.Length/1MB,2)}}
+
+      - name: Upload JAR artifacts
         uses: actions/upload-artifact@v4
         with:
           name: ysm-${{ steps.version.outputs.mod_version }}
           path: |
-            build/libs/*.jar
-            !build/libs/*-declaration-processor.jar
+            build/libs/ysm-${{ steps.version.outputs.mod_version }}-full.jar
+            build/libs/ysm-${{ steps.version.outputs.mod_version }}-update.jar
 
       - name: Create GitHub Release
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
@@ -70,11 +94,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "${{ steps.version.outputs.tag }}"
-          $jar = Get-ChildItem build/libs/*.jar | Where-Object { $_.Name -notmatch 'declaration-processor' } | Select-Object -First 1
-          if (-not $jar) {
-            throw "No built JAR found in build/libs/"
-          }
-          gh release create $tag $jar.FullName `
+          $ver = "${{ steps.version.outputs.mod_version }}"
+          gh release create $tag `
+            "build/libs/ysm-$ver-full.jar" `
+            "build/libs/ysm-$ver-update.jar" `
             --title "Yes Steve Model $tag" `
-            --notes "Automated build for Minecraft 26.1.2 (Fabric) — version ``${{ steps.version.outputs.mod_version }}``." `
+            --notes "Automated build for Minecraft 26.1.2 (Fabric) — version ``$ver``.`n`n- **full**: first install (includes built-in models & native ``ysm.dll``)`n- **update**: lightweight update (code & resources only; reuses existing built-in models & ``ysm.dll``)" `
             --latest

@@ -271,6 +271,11 @@ public class PlayerModelScreen extends ModelScreen {
         addRenderableWidget(
             new FlatIconButton(x + 357, y + 5, 18, 18, 80, 0, ignored -> showScreen(new OpenModelFolderScreen(this)))
                 .setTooltips("gui.yes_steve_model.open_model_folder.open"));
+        addRenderableWidget(Button.builder(Component.literal("Refresh"), ignored -> {
+            service.reopenCatalog();
+            rebuildCatalog(service.catalog());
+            refreshBrowser();
+        }).pos(x + 357, y - 22).size(58, 18).build());
     }
 
     private void addCategoryButton(int buttonX, int u, CatalogBrowserState.Category target, String tooltip) {

@@ -26,7 +26,7 @@ public class AssetFileWriter implements AutoCloseable {
     private final List<ShortReferencePair<String>> properties = new ArrayList<>(4);
 
     private final List<Triple<String, Integer, SharedBuffer>> rawList = new ArrayList<>(4);
-    private final List<Pair<String, Image>> images = new ArrayList<>(4); // 不包含 texture
+    private final List<Pair<String, Image>> images = new ArrayList<>(4); // excludes texture
     private final List<BlobEntry> blobList = new ArrayList<>(4);
     private final List<StoredEntry> storedList = new ArrayList<>(4);
 

@@ -4,7 +4,7 @@ import net.minecraft.world.entity.LivingEntity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * SWEM 在 Fabric 26.1.2 上不存在，保留空实现以维持调用点结构。
+ * SWEM does not exist on Fabric 26.1.2; keep no-op implementation to preserve call-site structure.
  */
 public class SwemCompat {
     public static void init() {}

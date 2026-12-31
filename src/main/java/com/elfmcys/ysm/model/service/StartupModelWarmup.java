@@ -39,7 +39,7 @@ import net.minecraft.client.player.AbstractClientPlayer;
  * ordinary cache without waiting for persistence or retaining the target until world entry.
  *
  * <p>
- * Seam: implements [startup warmup](docs/architecture/runtime/overview.md#启动模型一次性预热).
+ * Seam: implements [startup warmup](docs/architecture/runtime/overview.md#startup-model-one-shot-warmup).
  */
 final class StartupModelWarmup implements AutoCloseable {
     record HostState(boolean playerPresent, boolean hasActiveSession, boolean isRemoteSession, SessionMode mode,

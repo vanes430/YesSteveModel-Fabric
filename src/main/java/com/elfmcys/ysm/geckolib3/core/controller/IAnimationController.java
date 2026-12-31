@@ -22,22 +22,22 @@ import java.util.function.Consumer;
  * mutable playback state with another owner.
  *
  * <p>
- * Seam: refines [playback state](docs/architecture/animation/controllers-and-playback.md#播放状态) and [resolution and
- * playback lifetimes](docs/architecture/animation/controllers-and-playback.md#解析缓存与播放寿命).
+ * Seam: refines [playback state](docs/architecture/animation/controllers-and-playback.md#playback-state) and [resolution and
+ * playback lifetimes](docs/architecture/animation/controllers-and-playback.md#resolution-cache-and-playback-lifetime).
  */
 public interface IAnimationController<T extends AnimatableEntity<?>> {
     /**
-     * 获取动画控制器名称
+     * Get animation controller name
      */
     String getName();
 
     /**
-     * 获取控制器当时所处状态
+     * Get current controller state
      */
     String getStateName();
 
     /**
-     * 更新模型
+     * Update model
      */
     void updateModel(List<BoneTopLevelSnapshot> modelRendererList,
         Object2ReferenceMap<String, List<EventProgram>> eventHandlers, java.util.function.Function<String,
@@ -85,13 +85,13 @@ public interface IAnimationController<T extends AnimatableEntity<?>> {
     void visitBoneAnimationQueues(Consumer<IBoneAnimationQueue> visitor);
 
     /**
-     * 这个参数是为了处理一个 YSM 遗留问题
+     * This parameter exists to handle a legacy YSM issue
      * <p>
-     * 曾经某个版本的 YSM 加入了并行动画的混合功能，但是仅混合动画旋转数值
+     * A past YSM version added parallel animation blending, but only blended rotation values
      *
-     * @return 如果是 CodedAnimationController，那么仅并行动画返回 true
+     * @return true only for parallel animations if CodedAnimationController
      *         <p>
-     *         如果使用动画控制器，那么将永远返回 false
+     *         always false if using a Bedrock animation controller
      */
     @Deprecated
     default boolean blendRotation() {

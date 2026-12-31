@@ -166,7 +166,7 @@ public class PlayerStateTracker extends HumanoidStateTracker<Player> {
     }
 
     private static void updateLocalPlayerYawSpeed(Player entity, int previousTick, int currentTick) {
-        float yaw = entity.getYRot(); // local player 的 yRot 每帧都更新，不需要处理 partialTicks
+        float yaw = entity.getYRot(); // Local player yRot updates every frame; no need to handle partialTicks
         YAW_SPEED = currentTick > previousTick ? (yaw - LAST_YAW) * 20 / (currentTick - previousTick) : 0;
         LAST_YAW = yaw;
     }

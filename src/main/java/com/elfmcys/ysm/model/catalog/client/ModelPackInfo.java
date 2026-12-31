@@ -17,7 +17,7 @@ public class ModelPackInfo {
     private final String name;
     private final String desc;
     /**
-     * 最大 260 x 450，是游戏分辨率为 2k 且界面尺寸为 5 时 ModelButton 的大小。
+     * Max 260 x 450, the ModelButton size at 2K resolution with GUI scale 5.
      */
     private final @Nullable AbstractTexture icon;
     private final @Nullable Map<String, Map<String, String>> lang;

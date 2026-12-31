@@ -8,7 +8,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Map;
 
 /**
- * 不使用原版的语言文件管理机制，而是直接写一个自己的实现
+ * Custom implementation instead of vanilla language file management
  */
 public class LanguageManager {
     public static final String DEFAULT_LANGUAGE_CODE = "en_us";

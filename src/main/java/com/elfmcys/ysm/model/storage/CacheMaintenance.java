@@ -20,8 +20,8 @@ import java.util.Set;
  * source observation and index publication. The root window covers both pools and the conditional completion commit.
  *
  * <p>
- * Seam: consumes [shared reclamation](docs/architecture/model-management/storage/overview.md#共享存储与清理) and [database
- * execution](docs/architecture/model-management/storage/overview.md#数据库执行).
+ * Seam: consumes [shared reclamation](docs/architecture/model-management/storage/overview.md#shared-storage-and-cleanup) and [database
+ * execution](docs/architecture/model-management/storage/overview.md#database-execution).
  */
 public final class CacheMaintenance {
     private static final long INTERVAL_SECONDS = Duration.ofHours(72).toSeconds();

@@ -41,7 +41,7 @@ import java.util.function.Supplier;
  * Integrated-environment admission and effect authority for complete model exports.
  *
  * <p>
- * Seam: implements [export identity and commit authority](docs/architecture/asset-pipeline/overview.md#导出批次与提交).
+ * Seam: implements [export identity and commit authority](docs/architecture/asset-pipeline/overview.md#export-batch-and-commit).
  */
 public final class ModelExportService {
     private ModelExportService() {}

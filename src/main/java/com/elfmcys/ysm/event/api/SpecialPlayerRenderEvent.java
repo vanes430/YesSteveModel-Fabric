@@ -15,7 +15,7 @@ public class SpecialPlayerRenderEvent extends YsmEvent {
     @Nullable
     private Identifier textureLocationOverride;
 
-    // 没这个方法 forge 会报错
+    // Forge throws an error without this method
     public SpecialPlayerRenderEvent() {
         player = null;
         customPlayer = null;

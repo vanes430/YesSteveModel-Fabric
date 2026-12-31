@@ -1,7 +1,7 @@
 package com.elfmcys.ysm.event.bus;
 
 /**
- * 事件基类，对齐 Forge Event 的取消语义
+ * Base event class aligning with Forge Event cancellation semantics
  */
 public abstract class YsmEvent {
     private boolean canceled;

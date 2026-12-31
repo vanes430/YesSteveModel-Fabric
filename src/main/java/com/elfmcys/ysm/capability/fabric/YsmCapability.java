@@ -14,8 +14,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Fabric 侧 capability 令牌，替代 Forge 的 Capability&lt;T&gt;。 实例按需懒创建并缓存在实体的 mixin 存储中（见 EntityCapabilityHolder）。
- * 注册了读写器的令牌会随实体 NBT 一起持久化。
+ * Fabric-side capability token replacing Forge Capability&lt;T&gt;. Instances are lazily created on demand and cached in the entity mixin storage (see EntityCapabilityHolder).
+ * Tokens with registered serializers are persisted alongside entity NBT.
  */
 public final class YsmCapability<T> {
     private static final List<YsmCapability<?>> SERIALIZABLE = new ArrayList<>();
@@ -53,7 +53,7 @@ public final class YsmCapability<T> {
     }
 
     /**
-     * 只写出已经存在的实例，不为存档而强制创建
+     * Only write out already existing instances; do not force-create for saving
      */
     public static void saveAll(Entity entity, ValueOutput output) {
         Map<YsmCapability<?>, Object> map = EntityCapabilityHolder.mapOf(entity);

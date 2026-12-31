@@ -17,7 +17,7 @@ import net.minecraft.world.entity.Entity;
  *
  * <p>
  * Seam: implements the author hook obligations in [component
- * lifecycle](docs/architecture/animation/molang-declarations.md#组件生命周期).
+ * lifecycle](docs/architecture/animation/molang-declarations.md#component-lifecycle).
  */
 public interface EntityComponent<E extends Entity> {
     /**

@@ -28,7 +28,7 @@ import java.util.UUID;
  * its compilation; the caller owns the output directory and staging lifetime.
  *
  * <p>
- * Seam: implements [frozen conversion](docs/architecture/asset-pipeline/overview.md#冻结输入与单向转换); storage revalidation
+ * Seam: implements [frozen conversion](docs/architecture/asset-pipeline/overview.md#frozen-inputs-and-one-way-conversion); storage revalidation
  * and publication remain with the receiving owner.
  */
 public final class RawModelImporter {

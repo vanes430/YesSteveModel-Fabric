@@ -1,11 +1,11 @@
 package com.elfmcys.ysm.client.renderer;
 
 /**
- * 第一人称手臂摆放的目视微调参数，可在游戏内用 {@code /ysmclient armpose} 实时调整。
+ * Visual tuning parameters for first-person arm placement, adjustable live in-game via {@code /ysmclient armpose}.
  *
  * <p>
- * x/y/z 是<b>相机空间</b>的整体偏移（应用在官方手臂变换之前）：y+ 抬高手臂、 x+ 往右、z+ 拉近/拉远（z 负为向前）。 yaw/pitch 是官方变换前的相机空间旋转。sx/sy/sz 是模型空间缩放， 默认
- * (1,1,1)，正常不需要动。
+ * x/y/z are overall <b>camera-space</b> offsets (applied before official arm transform): y+ raises arm, x+ right, z+ closer/farther (negative z is forward). yaw/pitch are camera-space rotations before official transform. sx/sy/sz are model-space scale, default
+ * (1,1,1), normally left unchanged.
  */
 public final class ArmPoseState {
     private static volatile float x = 0.0F;
@@ -52,7 +52,7 @@ public final class ArmPoseState {
     }
 
     /**
-     * 按轴名设置，未知轴名返回 false
+     * Set by axis name; returns false for unknown axis names
      */
     public static boolean set(String axis, float value) {
         switch (axis) {

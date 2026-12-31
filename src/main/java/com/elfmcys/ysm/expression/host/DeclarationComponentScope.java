@@ -25,7 +25,7 @@ import net.minecraft.world.entity.Entity;
  * access immediately and retains the entered lifecycle prefix only for cleanup.
  *
  * <p>
- * Seam: implements [component lifecycle](docs/architecture/animation/molang-declarations.md#组件生命周期) through the
+ * Seam: implements [component lifecycle](docs/architecture/animation/molang-declarations.md#component-lifecycle) through the
  * ComponentScope contract.
  */
 public final class DeclarationComponentScope implements ComponentScope {

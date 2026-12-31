@@ -6,19 +6,19 @@ package com.elfmcys.ysm.geckolib3.core;
 
 public enum AnimationState {
     /**
-     * 待机中
+     * Idle
      */
     IDLE,
     /**
-     * 开始前的过渡
+     * Transition before start
      */
     BEGINNING_TRANSITION,
     /**
-     * 播放中
+     * Playing
      */
     RUNNING,
     /**
-     * PLAY_ONCE 类型的动画结束后的过渡
+     * Transition after PLAY_ONCE animation ends
      */
     ENDING_TRANSITION
 }

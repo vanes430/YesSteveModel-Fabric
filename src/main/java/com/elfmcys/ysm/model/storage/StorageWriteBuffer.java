@@ -20,7 +20,7 @@ import org.jetbrains.annotations.Nullable;
  * Each physical attempt releases its own slot. Only the logical owner changes which value a new reader observes.
  *
  * <p>
- * Seam: implements [ordered storage](docs/architecture/model-management/storage/preferences.md#周期提交与关闭).
+ * Seam: implements [ordered storage](docs/architecture/model-management/storage/preferences.md#periodic-commit-and-shutdown).
  */
 public final class StorageWriteBuffer {
     private static final int MAXIMUM_IN_FLIGHT = 256;

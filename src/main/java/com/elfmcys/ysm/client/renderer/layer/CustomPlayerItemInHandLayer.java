@@ -37,10 +37,10 @@ public class CustomPlayerItemInHandLayer extends GeoLayerRenderer<CustomPlayerEn
     protected void renderArmWithItem(LivingEntity livingEntity, ItemStack itemStack, ItemDisplayContext displayContext,
         HumanoidArm arm, PoseStack poseStack, SubmitNodeCollector collector, int packedLight) {
         if (!itemStack.isEmpty()) {
-            // 渲染默认手部物品
+            // Render default held items
             poseStack.translate(0, -0.0625, -0.1);
             poseStack.mulPose(Axis.XP.rotationDegrees(-90.0F));
-            // 卓越前线的枪械需要缩放一下，不然太小了
+            // Scale up Superb Warfare firearms so they are not too small
             if (SWarfareCompat.isGun(itemStack)) {
                 poseStack.translate(0.1, 0, 0);
                 poseStack.scale(1.25f, 1.25f, 1.25f);

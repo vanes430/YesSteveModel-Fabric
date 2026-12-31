@@ -21,7 +21,7 @@ import org.jetbrains.annotations.Nullable;
  * Execution: assignment, recovery, and observation are confined to the server thread.
  *
  * <p>
- * Seam: [non-player model assignments](docs/architecture/network/player-state.md#载具与投射物指派).
+ * Seam: [non-player model assignments](docs/architecture/network/player-state.md#vehicle-and-projectile-assignments).
  */
 public abstract sealed class EntityModelInfoCapability permits ProjectileModelInfoCapability, VehicleModelInfoCapability {
     private @Nullable Assignment assignment;

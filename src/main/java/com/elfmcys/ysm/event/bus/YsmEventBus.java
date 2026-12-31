@@ -7,7 +7,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
 /**
- * Fabric 侧极简事件总线，替代 MinecraftForge.EVENT_BUS。 仅承载 YSM 自定义事件；原版/MC 生命周期事件走 Fabric API 显式注册。
+ * Minimal Fabric-side event bus replacing MinecraftForge.EVENT_BUS. Carries YSM custom events only; vanilla/MC lifecycle events use Fabric API directly.
  */
 public final class YsmEventBus {
     private static final Map<Class<?>, List<Consumer<?>>> LISTENERS = new ConcurrentHashMap<>();
@@ -19,7 +19,7 @@ public final class YsmEventBus {
     }
 
     /**
-     * 注册一个事件处理器对象：其所有"公开、单参数、参数类型为 YsmEvent 子类"的方法 都会被注册为对应事件类型的监听器。
+     * Register an event handler object: all public single-arg methods taking a YsmEvent subclass are registered as listeners.
      */
     public static void registerHandler(Object handler) {
         for (var method : handler.getClass().getMethods()) {

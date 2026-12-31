@@ -26,7 +26,7 @@ import static com.elfmcys.ysm.natives.storage.CacheStorageTypes.*;
  * cancellation uses its independent token. Results are snapshots and do not retain the native owner.
  *
  * <p>
- * Seam: implements [typed cache persistence](docs/architecture/model-management/storage/overview.md#数据库执行).
+ * Seam: implements [typed cache persistence](docs/architecture/model-management/storage/overview.md#database-execution).
  */
 public final class NativeCacheRemote extends NativeBusinessObject implements NativeArtifactIndex {
     private static final Function<State, NativeCacheRemote> FACTORY = NativeCacheRemote::new;

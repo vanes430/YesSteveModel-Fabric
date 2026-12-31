@@ -1,5 +1,5 @@
-# p3c 格式配置
+# p3c Formatting Configuration
 
-`eclipse-codestyle.xml` 原样取自 [alibaba/p3c](https://github.com/alibaba/p3c/blob/798005974de69f69e2235d5bd3810fcda10a469c/p3c-formatter/eclipse-codestyle.xml)，遵循 [Apache License 2.0](LICENSE-p3c.txt)。更新配置时，替换 XML 并同步来源链接。
+`eclipse-codestyle.xml` is taken verbatim from [alibaba/p3c](https://github.com/alibaba/p3c/blob/798005974de69f69e2235d5bd3810fcda10a469c/p3c-formatter/eclipse-codestyle.xml) under the [Apache License 2.0](LICENSE-p3c.txt). When updating the configuration, replace the XML and sync the source link.
 
-Spotless 8.10.4 使用 Eclipse JDT 4.26 执行格式化，并统一 UTF-8、LF、行尾空白和文件末尾换行。p3c 的 PMD 检查规则不属于格式化配置。
+Spotless 8.10.4 uses Eclipse JDT 4.26 to perform formatting and enforces UTF-8, LF, trailing whitespace removal, and final newlines. p3c's PMD check rules are not part of the formatting configuration.

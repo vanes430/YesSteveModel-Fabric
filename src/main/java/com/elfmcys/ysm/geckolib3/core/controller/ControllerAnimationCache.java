@@ -18,7 +18,7 @@ import java.util.Map;
  *
  * <p>
  * Seam: implements [resolution and playback
- * lifetimes](docs/architecture/animation/controllers-and-playback.md#解析缓存与播放寿命).
+ * lifetimes](docs/architecture/animation/controllers-and-playback.md#resolution-cache-and-playback-lifetime).
  */
 final class ControllerAnimationCache {
     private final AnimatableEntity<?> entity;

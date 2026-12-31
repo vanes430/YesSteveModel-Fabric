@@ -38,7 +38,7 @@ public interface IAnimationPredicate<T extends AnimatableEntity<?>> {
     }
 
     /**
-     * 每个 CodedAnimationController 每个关键帧都会运行一次 AnimationPredicate 这个方法就是你判断动画是否能播放的地方
+     * Each CodedAnimationController runs AnimationPredicate once per keyframe; this is where you decide whether an animation can play
      */
     PlayState test(AnimationEvent<T> event);
 }

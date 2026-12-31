@@ -22,8 +22,8 @@ import net.minecraft.world.entity.Entity;
  * taking closing ownership of the target or subject.
  *
  * <p>
- * Seam: implements [component lifecycle](docs/architecture/animation/molang-declarations.md#组件生命周期) and depends on
- * [invocations and effects](docs/architecture/animation/molang-runtime.md#invocation-与效果).
+ * Seam: implements [component lifecycle](docs/architecture/animation/molang-declarations.md#component-lifecycle) and depends on
+ * [invocations and effects](docs/architecture/animation/molang-runtime.md#invocations-and-effects).
  */
 public interface ComponentScope {
     AnimatableEntity<?> owner();

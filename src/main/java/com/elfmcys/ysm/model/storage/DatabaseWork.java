@@ -27,7 +27,7 @@ import java.util.function.Function;
  * calls and result copies, then closes every business resource.
  *
  * <p>
- * Seam: implements [storage execution](docs/architecture/model-management/storage/overview.md#数据库执行).
+ * Seam: implements [storage execution](docs/architecture/model-management/storage/overview.md#database-execution).
  */
 public final class DatabaseWork implements AutoCloseable {
     public static final int MAXIMUM_JOBS = 64;

@@ -44,11 +44,11 @@ public class CustomPlayerRenderer extends GeoReplacedEntityRenderer<Player, Cust
     }
 
     /**
-     * 由 EntityRenderDispatcherMixin 在 submit 阶段调用。
+     * Called by EntityRenderDispatcherMixin during the submit stage.
      */
     public void submitPlayer(Player player, float partialTick, PoseStack poseStack, SubmitNodeCollector collector,
         CameraRenderState cameraState) {
-        // 检查卓越前线的隐藏功能
+        // Check Superb Warfare hide feature
         if (SWarfareCompat.shouldHidePlayerRender(player)) {
             return;
         }
@@ -142,7 +142,7 @@ public class CustomPlayerRenderer extends GeoReplacedEntityRenderer<Player, Cust
     protected void setupRotations(Player player, @NotNull PoseStack poseStack, float pAgeInTicks, float pRotationYaw,
         float pPartialTicks) {
         super.setupRotations(player, poseStack, pAgeInTicks, pRotationYaw, pPartialTicks);
-        // 如果是坐在女仆的实体上，则需要偏移回去（哎，屎山代码+1006）
+        // If riding a maid entity, offset back
         Entity vehicle = player.getVehicle();
         if (TlmClientCompat.isChair(vehicle) || TlmClientCompat.isSit(vehicle)) {
             poseStack.translate(0, 0.5, 0);

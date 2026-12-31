@@ -17,7 +17,7 @@ import org.jetbrains.annotations.Nullable;
  * or copy a buffer before the next source read and before source close.
  *
  * <p>
- * Seam: supplies inputs for [raw conversion](docs/architecture/asset-pipeline/overview.md#冻结输入与单向转换). Direct parsing
+ * Seam: supplies inputs for [raw conversion](docs/architecture/asset-pipeline/overview.md#frozen-inputs-and-one-way-conversion). Direct parsing
  * borrows stable inputs; capture establishes its own retained parse closure.
  */
 public interface VirtualFileSystem {
@@ -50,5 +50,5 @@ public interface VirtualFileSystem {
     @Nullable
     NativeBuffer getFile(String fileName);
 
-    // 有个格式拿不到解压后的 size，所以没有这个接口
+    // One format cannot report uncompressed size, so this API is omitted
 }

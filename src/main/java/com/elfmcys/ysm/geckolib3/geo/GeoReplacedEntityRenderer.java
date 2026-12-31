@@ -37,8 +37,8 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 26.1.2 移植：原版实体渲染改为 extract/submit 两段式，YSM 渲染器不再作为 原版渲染器注册使用，而是由 EntityRenderDispatcherMixin 在 submit 阶段拦截调用。 因此这里只继承
- * EntityRenderer 获取 font / dispatcher / 名牌等基础能力， 渲染本身通过 {@link SubmitNodeCollector#submitCustomGeometry} 提交给原生渲染器。
+ * 26.1.2 port: vanilla entity rendering is now extract/submit; YSM renderer is intercepted by EntityRenderDispatcherMixin in submit instead of being registered as a vanilla renderer. Thus extend
+ * EntityRenderer only for font/dispatcher/nametag utilities; actual rendering submits via {@link SubmitNodeCollector#submitCustomGeometry} to the native renderer.
  */
 public abstract class GeoReplacedEntityRenderer<TEntity extends LivingEntity, T extends CustomHumanoidEntity<TEntity>>
     extends EntityRenderer<TEntity, EntityRenderState> implements IGeoRenderer<T> {
@@ -209,7 +209,7 @@ public abstract class GeoReplacedEntityRenderer<TEntity extends LivingEntity, T 
     }
 
     /**
-     * 内联原版 LivingEntityRenderer.setupRotations 的实体参数版本； 与 1.20.1 时代相同，YSM 跳过死亡倒地与鞘翅旋转（由动画系统接管）。
+     * Inlined entity-parameter version of vanilla LivingEntityRenderer.setupRotations; skips death tilt and elytra rotation (handled by animation system).
      */
     protected void setupRotations(TEntity entity, PoseStack poseStack, float ageInTicks, float rotationYaw,
         float partialTick) {
@@ -218,7 +218,7 @@ public abstract class GeoReplacedEntityRenderer<TEntity extends LivingEntity, T 
             yaw += (float)(Math.cos(entity.tickCount * 3.25) * Math.PI * 0.4F);
         }
 
-        // 爬梯时，禁止旋转
+        // Disable rotation while climbing
         if (entity.onClimbable()) {
             Optional<BlockPos> climbablePos = entity.getLastClimbablePos();
             if (climbablePos.isPresent()) {

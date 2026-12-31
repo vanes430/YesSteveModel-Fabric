@@ -145,7 +145,7 @@ public class ExtraPlayerConfigScreen extends Screen {
             this.posY = (int)mouseY;
             return true;
         }
-        // 手机下是左键，桌面端是右键
+        // Left-click on mobile, right-click on desktop
         if (button == this.yawChangeButton) {
             this.yawOffset += (float)(deltaX * 2);
             return true;

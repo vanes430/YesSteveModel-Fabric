@@ -15,13 +15,13 @@ import org.joml.Vector3f;
 import java.util.List;
 
 /**
- * YSM GUI 预览的 Picture-in-Picture 渲染状态。
+ * Picture-in-Picture render state for YSM GUI previews.
  * <p>
- * 26.1.2 的 GUI 渲染改为 extract/submit 两段式，屏幕在 extract 阶段把 要渲染的内容打包成此对象提交，真正的渲染延迟到
- * {@link YsmPreviewRenderer#renderToTexture} 中执行。
+ * In 26.1.2, GUI rendering uses a two-stage extract/submit pipeline; screens pack content into this object during extract, and actual rendering is deferred to
+ * {@link YsmPreviewRenderer#renderToTexture}.
  * <p>
- * <b>重要</b>：原版 {@code PictureInPictureRenderer} 每个渲染器实例只持有一张离屏纹理， 且 blit 延迟到整帧末尾统一绘制——同一帧里同一个状态类出现两个状态就会共用纹理， 最终所有 blit
- * 采样到最后一次渲染的内容（表现为"所有格子显示同一个模型"）。 因此这里按用途分子类，每种用途各自注册一个渲染器实例，互不干扰。
+ * <b>Important</b>: vanilla {@code PictureInPictureRenderer} holds only one offscreen texture per renderer instance and defers blitting until end of frame — two states of the same class in one frame would share the texture and all blits would
+ * sample the last rendered content ("all slots show the same model"). Subclass per purpose so each gets its own renderer instance without interference.
  */
 public class YsmPreviewRenderState implements PictureInPictureRenderState {
 
@@ -270,7 +270,7 @@ public class YsmPreviewRenderState implements PictureInPictureRenderState {
     }
 
     /**
-     * 按用途创建状态：每种用途对应独立的渲染器实例与离屏纹理。
+     * Create state by purpose: each purpose has its own renderer instance and offscreen texture.
      */
     public static YsmPreviewRenderState of(Lane lane, List<VanillaEntityEntry> vanillaEntities,
         @Nullable YsmRenderTask ysmEntity, List<BlockEntry> blocks, List<BlockEntityEntry> blockEntities,
@@ -317,14 +317,14 @@ public class YsmPreviewRenderState implements PictureInPictureRenderState {
     }
 
     /**
-     * 预览用途分道
+     * Preview purpose lanes
      */
     public enum Lane {
         PAPER_DOLL, MODEL_GRID, TEXTURE_GRID, TEXTURE_PREVIEW,
-        /** 模型选择界面每格一条道：同帧多个同尺寸预览不能共用纹理，否则全部显示最后一个 */
+        /** One lane per model selection slot: same-size previews in one frame cannot share a texture or all show the last one */
         MODEL_CARD_0, MODEL_CARD_1, MODEL_CARD_2, MODEL_CARD_3, MODEL_CARD_4, MODEL_CARD_5, MODEL_CARD_6, MODEL_CARD_7,
         MODEL_CARD_8, MODEL_CARD_9,
-        /** 贴图页每张卡片各自一条道 */
+        /** One lane per card on the texture page */
         TEXTURE_CARD_0, TEXTURE_CARD_1, TEXTURE_CARD_2, TEXTURE_CARD_3;
 
         public static Lane modelCard(int slot) {
@@ -352,7 +352,7 @@ public class YsmPreviewRenderState implements PictureInPictureRenderState {
         }
     }
 
-    /** 各分道对应的具体状态类（注册 PiP 渲染器用） */
+    /** Concrete state class for each lane (for registering PiP renderers) */
     public static List<Class<? extends PictureInPictureRenderState>> laneTypes() {
         return List.of(PaperDollImpl.class, ModelGridImpl.class, TextureGridImpl.class, TexturePreviewImpl.class,
             TextureCard0Impl.class, TextureCard1Impl.class, TextureCard2Impl.class, TextureCard3Impl.class,
@@ -362,7 +362,7 @@ public class YsmPreviewRenderState implements PictureInPictureRenderState {
     }
 
     /**
-     * 走原版 EntityRenderDispatcher 的附加实体（马/猪/船等坐骑预览）。 状态的 x/y/z 等字段在 extract 阶段已被覆写为 GUI 内的局部坐标。
+     * Additional entity rendered via vanilla EntityRenderDispatcher (horse/pig/boat mount preview). Fields like x/y/z are overwritten with GUI-local coordinates during extract.
      */
     public record VanillaEntityEntry(EntityRenderState state) {
     }
@@ -374,7 +374,7 @@ public class YsmPreviewRenderState implements PictureInPictureRenderState {
     }
 
     /**
-     * YSM 自定义模型预览的渲染任务。execute 内部需要自行完成 实体字段的保存、覆写与恢复。
+     * Render task for YSM custom model preview. execute must handle saving, overriding, and restoring entity fields.
      */
     @FunctionalInterface
     public interface YsmRenderTask {

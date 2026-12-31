@@ -28,7 +28,7 @@ import org.jetbrains.annotations.Nullable;
  * network report.
  *
  * <p>
- * Seam: implements [local restoration](docs/architecture/network/player-state.md#表现报告与真实基线).
+ * Seam: implements [local restoration](docs/architecture/network/player-state.md#presentation-report-and-true-baseline).
  */
 public final class PlayerPreferenceSession {
     public record Scope(UUID player, Object authority, PublishedModelId identity, long intentId) {

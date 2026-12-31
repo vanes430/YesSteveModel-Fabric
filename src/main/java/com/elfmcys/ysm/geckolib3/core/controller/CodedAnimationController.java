@@ -38,13 +38,13 @@ public class CodedAnimationController<T extends AnimatableEntity<?>> implements 
     private boolean pause;
 
     /**
-     * 实例化硬编码动画控制器，每个控制器同一时间只能播放一个动画 <br>
-     * 你可以为一个实体附加多个动画控制器 <br>
-     * 比如一个控制器控制实体大小，另一个控制移动，攻击等等
+     * Instantiate a coded animation controller; each controller can play only one animation at a time <br>
+     * You can attach multiple animation controllers to an entity <br>
+     * e.g. one controller for entity scale, another for movement, attack, etc.
      *
-     * @param animatableEntity 实体
-     * @param name 动画控制器名称
-     * @param transitionLengthTicks 动画过渡时间（tick）
+     * @param animatableEntity entity
+     * @param name animation controller name
+     * @param transitionLengthTicks animation transition duration (ticks)
      */
     public CodedAnimationController(T animatableEntity, String name, float transitionLengthTicks,
         IAnimationPredicate<T> animationPredicate) {
@@ -94,7 +94,7 @@ public class CodedAnimationController<T extends AnimatableEntity<?>> implements 
                 this.pause = true;
             }
 
-            // 最后给 MoLang 上下文设置当前动画状态
+            // Finally set the current animation state on the Molang context
             event.getAnimatableEntity().setCodedAnimationStates(this.name, this.animationPlayer.getState());
         } finally {
             event.setCodedAnimationController(null);
@@ -149,7 +149,7 @@ public class CodedAnimationController<T extends AnimatableEntity<?>> implements 
     @Override
     @SuppressWarnings("DataFlowIssue")
     public String getStateName() {
-        // 硬编码控制器没有状态，返回自己名称+正在播放的动画
+        // Coded controller has no state; return its name + currently playing animation
         if (animationPlayer.getState() == AnimationState.IDLE) {
             return "Coded";
         } else {
@@ -219,7 +219,7 @@ public class CodedAnimationController<T extends AnimatableEntity<?>> implements 
     @Override
     @Deprecated
     public boolean blendRotation() {
-        // TODO: 仅临时缓解，未完全修复过渡动画混合问题。
+        // TODO: temporary mitigation; transition blending issue not fully fixed.
         return blendRotation && animationPlayer.getState() == AnimationState.RUNNING;
     }
 

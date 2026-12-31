@@ -27,8 +27,8 @@ import java.util.Objects;
  * sealing are serialized, while cleanup runs outside this monitor.
  *
  * <p>
- * Seam: implements [process ownership](docs/architecture/runtime/overview.md#运行作用域与所有权) and [ordered
- * shutdown](docs/architecture/runtime/overview.md#结束与替换).
+ * Seam: implements [process ownership](docs/architecture/runtime/overview.md#runtime-scope-and-ownership) and [ordered
+ * shutdown](docs/architecture/runtime/overview.md#shutdown-and-replacement).
  */
 public final class ModelSystem implements AutoCloseable {
     private final ModelStorageInfra storage;

@@ -22,7 +22,7 @@ import java.util.*;
  * Discovery itself does not initialize implementation classes.
  *
  * <p>
- * Seam: implements [extension qualification and freeze](docs/architecture/integration/overview.md#扩展接纳与声明发布).
+ * Seam: implements [extension qualification and freeze](docs/architecture/integration/overview.md#extension-admission-and-declaration-publication).
  */
 public final class MolangExtensionLoader {
     private MolangExtensionLoader() {}

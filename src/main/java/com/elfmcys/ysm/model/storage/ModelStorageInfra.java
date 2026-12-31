@@ -241,7 +241,7 @@ public final class ModelStorageInfra implements AutoCloseable {
      * Ownership: close drops observation of the results without cancelling accepted writes.
      *
      * <p>
-     * Seam: provides [maintenance results](docs/architecture/model-management/storage/overview.md#共享存储与清理).
+     * Seam: provides [maintenance results](docs/architecture/model-management/storage/overview.md#shared-storage-and-cleanup).
      */
     public static final class PruneResetLease implements AutoCloseable {
         private List<PendingPruneReset> pending;

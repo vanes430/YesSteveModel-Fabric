@@ -9,7 +9,7 @@ import java.util.List;
  *
  * <p>
  * Seam: implements the class-loading part of [extension failure
- * isolation](docs/architecture/integration/overview.md#失败隔离与声明寿命); event-bus registration remains the loader's
+ * isolation](docs/architecture/integration/overview.md#failure-isolation-and-declaration-lifetime); event-bus registration remains the loader's
  * responsibility.
  */
 final class ExtensionEventHandlerRegistration {

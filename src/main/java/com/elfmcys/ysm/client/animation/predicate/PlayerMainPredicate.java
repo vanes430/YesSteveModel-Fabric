@@ -44,19 +44,19 @@ public class PlayerMainPredicate implements IAnimationPredicate<CustomPlayerEnti
         if (event.getAnimatableEntity() instanceof IPreviewEntity) {
             return PlayState.STOP;
         }
-        // 跑酷模组兼容
+        // Parkour mod compatibility
         boolean parcool = ParCoolCompat.hasAnimation(player);
         if (parcool) {
             return PlayState.STOP;
         }
-        // 载具动画单独检查
+        // Check vehicle animations separately
         Entity vehicle = player.getVehicle();
         if (vehicle != null && vehicle.isAlive()) {
             return PlayState.STOP;
         }
-        // 机械动力悬链动画
+        // Create skyhook animation
         if (CreateCompat.isHangingSkyhook(player)) {
-            // 复用跑酷悬链动画
+            // Reuse parkour skyhook animation
             return playAnimation(event, "parcool:ride_zipline");
         }
 
@@ -66,17 +66,17 @@ public class PlayerMainPredicate implements IAnimationPredicate<CustomPlayerEnti
                     String animationName = state.getAnimationName();
                     LoopType loopType = state.getLoopType();
 
-                    // 先判断拔刀剑动画
+                    // Check SlashBlade animation first
                     PlayState slashBladeAnimation =
                         SlashBladeCompat.playMainAnimation(player, event, animationName, loopType);
                     if (slashBladeAnimation != null) {
                         return slashBladeAnimation;
                     }
 
-                    // 再判断 tacz 动画
+                    // Then check TaCZ animation
                     PlayState gunMainAnimation =
                         TACZCompat.playGunMainAnimation(player, event, animationName, loopType);
-                    // 在判断卓越前线的动画
+                    // Then check Superb Warfare animation
                     if (gunMainAnimation == null) {
                         gunMainAnimation = SWarfareCompat.playGunMainAnimation(player, event, animationName, loopType);
                     }

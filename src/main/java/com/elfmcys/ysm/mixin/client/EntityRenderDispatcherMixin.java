@@ -34,7 +34,7 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(EntityRenderDispatcher.class)
 public class EntityRenderDispatcherMixin {
     /**
-     * 26.1.2 中世界渲染与 GUI 纸娃娃渲染都会经过 EntityRenderDispatcher.submit -> EntityRenderer.submit， 在这里统一拦截并替换为 YSM 的原生渲染提交。
+     * In 26.1.2, both world rendering and GUI paperdoll go through EntityRenderDispatcher.submit -> EntityRenderer.submit; intercept here to substitute YSM native rendering.
      */
     @WrapWithCondition(
         method = "submit(Lnet/minecraft/client/renderer/entity/state/EntityRenderState;Lnet/minecraft/client/renderer/state/level/CameraRenderState;DDDLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;)V",
@@ -60,7 +60,7 @@ public class EntityRenderDispatcherMixin {
                     ? minecartState.yRot : entity.getYRot();
 
         if (entity instanceof Projectile projectile && !ClientConfig.DISABLE_PROJECTILE_MODEL.get()) {
-            // 鱼漂比较特殊
+            // Fishing bobber is a special case
             if (projectile instanceof FishingHook hook) {
                 return FishingHookRendererReplace.renderInMixin(hook, yaw, partialTick, poseStack, collector,
                     cameraState, packedLight);
@@ -70,9 +70,9 @@ public class EntityRenderDispatcherMixin {
             }
         }
 
-        // 界面纸娃娃（背包/模型选择界面）的朝向由渲染状态给出（跟随鼠标），
-        // 而 YSM 的原生渲染用的是实体自身朝向，这里补上两者差值，
-        // 否则娃娃只会侧着（跟着玩家真实朝向转）
+        // GUI paperdoll facing comes from render state (follows mouse),
+        // while YSM native render uses the entity facing; compensate for the delta here
+        // otherwise the paperdoll would face sideways
         if (!RenderUtil.isRenderingLevel() && entity instanceof LivingEntity livingEntity
             && renderState instanceof net.minecraft.client.renderer.entity.state.LivingEntityRenderState living) {
             float stateRot = living.bodyRot;
@@ -96,7 +96,7 @@ public class EntityRenderDispatcherMixin {
     }
 
     /**
-     * 原 RenderPlayerEvent.Pre 的处理逻辑
+     * Former RenderPlayerEvent.Pre handler logic
      */
     private boolean replacePlayerRender(Player playerRender, float partialTick, PoseStack poseStack,
         SubmitNodeCollector collector, CameraRenderState cameraState) {

@@ -26,8 +26,8 @@ import java.util.function.BiFunction;
  * execution fails; logging an escaped failure is not completion.
  *
  * <p>
- * Seam: implements [scheduling versus domain completion](docs/architecture/runtime/overview.md#调度与领域终态交接) and [priority
- * isolation](docs/architecture/runtime/overview.md#客户端资源调度).
+ * Seam: implements [scheduling versus domain completion](docs/architecture/runtime/overview.md#scheduling-and-domain-terminal-handoff) and [priority
+ * isolation](docs/architecture/runtime/overview.md#client-resource-scheduling).
  */
 public final class ClientResourceScheduler {
     private static final PromotionLink NO_PROMOTION = () -> {

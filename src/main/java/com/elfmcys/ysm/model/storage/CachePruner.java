@@ -35,7 +35,7 @@ import org.apache.maven.artifact.versioning.DefaultArtifactVersion;
  * failures and Error propagate. This owner neither schedules cleanup nor changes maintenance dates.
  *
  * <p>
- * Seam: implements [shared reclamation](docs/architecture/model-management/storage/overview.md#共享存储与清理).
+ * Seam: implements [shared reclamation](docs/architecture/model-management/storage/overview.md#shared-storage-and-cleanup).
  */
 public final class CachePruner {
     private final AtomicSharedCache cache;

@@ -102,8 +102,8 @@ import java.util.concurrent.ThreadLocalRandom;
  * Ownership: resource getters and render data borrow the current installation; they do not transfer its lease.
  *
  * <p>
- * Seam: establishes [execution authority and task handoff](docs/architecture/animation/entity-lifecycle.md#执行权与任务交接)
- * and depends on [complete installation and replacement](docs/architecture/animation/entity-lifecycle.md#模型使用与完整安装).
+ * Seam: establishes [execution authority and task handoff](docs/architecture/animation/entity-lifecycle.md#execution-authority-and-task-handoff)
+ * and depends on [complete installation and replacement](docs/architecture/animation/entity-lifecycle.md#model-usage-and-full-installation).
  */
 public abstract class AnimatableEntity<TEntity extends Entity>
     implements com.elfmcys.ysm.client.demand.ClientDemandCoordinator.Installation {
@@ -144,7 +144,7 @@ public abstract class AnimatableEntity<TEntity extends Entity>
 
     private GeoRenderData mainRenderData;
 
-    // 这两个变量不跟随动画一起更新，所以不能放进 stateTracker
+    // These two variables do not update with animation, so they cannot go into stateTracker
     protected float lastFrameTime = -1;
     protected boolean lastMutableRender;
     protected boolean currentFrameTicked;
@@ -161,7 +161,7 @@ public abstract class AnimatableEntity<TEntity extends Entity>
     private float sampledAnimationTime;
 
     /**
-     * 存储 Coded 动画控制器的动画播放状态，用于一些 molang 判断
+     * Stores animation playback state of Coded animation controllers for Molang checks
      */
     protected Map<String, AnimationState> codedAnimationStates = Maps.newHashMap();
     private final com.elfmcys.ysm.expression.host.SubjectSample.Draft subjectSampleDraft =
@@ -435,7 +435,7 @@ public abstract class AnimatableEntity<TEntity extends Entity>
     }
 
     /**
-     * 更新动画之后调用， 如果由于频率限制、renderTick 倒退等原因导致动画不更新，则不会调用
+     * Called after updating animation; skipped if animation does not update due to throttling, renderTick rollback, etc.
      */
     protected void postAnimationSetup(float seekTime, boolean shouldTick) {}
 
@@ -481,17 +481,17 @@ public abstract class AnimatableEntity<TEntity extends Entity>
         if (localPlayer != null && localPlayer != entity) {
             var localPos = localPlayer.position();
             if (localPos.x != 0 || localPos.y != 0 || localPos.z != 0) {
-                // 未渲染：屏幕外、太远、被 EntityCulling 剔除
+                // Not rendered: off-screen, too far, or culled by EntityCulling
                 if (!lastFrameRendered) {
                     return 10;
                 }
 
                 var distance = localPlayer.distanceTo(entity);
-                // 超远距离：原版超过这个距离会跳过渲染
+                // Ultra-far distance: vanilla skips rendering beyond this distance
                 if (distance > 64) {
                     return 30;
                 }
-                // 一般远距离
+                // Normal far distance
                 if (distance > 40) {
                     return 60;
                 }
@@ -966,7 +966,7 @@ public abstract class AnimatableEntity<TEntity extends Entity>
     }
 
     /**
-     * 设置模型
+     * Set the model
      */
     private ResourceHolder prepareInstallation(ResourceLease lease, boolean intrinsicDefault) {
         return prepareInstallation(lease, intrinsicDefault ? "" : requestedTextureName(), this::prepareRoleInstallation,
@@ -1809,7 +1809,7 @@ public abstract class AnimatableEntity<TEntity extends Entity>
      * the lease after publication; otherwise the attempt closes the lease.
      *
      * <p>
-     * Seam: implements [installation publication](docs/architecture/animation/entity-lifecycle.md#安装发布结果).
+     * Seam: implements [installation publication](docs/architecture/animation/entity-lifecycle.md#installation-publication-result).
      *
      * @param request the exact selected request to accept
      * @param lease the caller-owned lease for this attempt

@@ -25,7 +25,7 @@ import java.util.function.Consumer;
  * consumed by this batch or retired with it.
  *
  * <p>
- * Seam: [Management preview repair](docs/architecture/network/overview.md#显式管理补图).
+ * Seam: [Management preview repair](docs/architecture/network/overview.md#explicit-management-preview-repair).
  */
 public final class PreviewRepairBatch implements AutoCloseable {
     private final ClientModelSession session;

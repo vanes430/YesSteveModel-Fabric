@@ -120,10 +120,10 @@ public final class Color {
     }
 
     /**
-     * 返回更加明亮的颜色
+     * Return a brighter color
      *
-     * @param factor 数值越高，颜色越亮
-     * @return 更加明亮的颜色
+     * @param factor higher values produce brighter colors
+     * @return brighter color
      */
     public Color brighter(double factor) {
         int r = getRed(), g = getGreen(), b = getBlue();
@@ -145,10 +145,10 @@ public final class Color {
     }
 
     /**
-     * 返回更加深暗的颜色
+     * Return a darker color
      *
-     * @param factor 数值越高，颜色越暗
-     * @return 更加深暗的颜色
+     * @param factor higher values produce darker colors
+     * @return darker color
      */
     public Color darker(double factor) {
         return ofRGBA(Math.max((int)(getRed() * (1 / factor)), 0), Math.max((int)(getGreen() * (1 / factor)), 0),

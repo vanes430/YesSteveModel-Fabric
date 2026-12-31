@@ -9,11 +9,11 @@ import org.joml.Vector3f;
 
 public abstract class AnimationPoint {
     /**
-     * 当前关键帧播放进度
+     * Current keyframe playback progress
      */
     public final float currentTick;
     /**
-     * 当前关键帧总长度
+     * Total duration of current keyframe
      */
     public final float totalTick;
     public Vector3f lastLerpResult;

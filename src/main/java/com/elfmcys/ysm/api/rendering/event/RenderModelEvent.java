@@ -30,7 +30,7 @@ public class RenderModelEvent extends YsmEvent {
         this.color = color;
     }
 
-    /// 当前只有 Entity，以后说不定有别的
+    /// Currently only Entity; there may be others in the future
     public Object target() {
         return target;
     }

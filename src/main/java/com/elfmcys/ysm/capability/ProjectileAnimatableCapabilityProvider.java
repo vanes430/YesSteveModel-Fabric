@@ -7,7 +7,7 @@ import net.fabricmc.api.Environment;
 import net.minecraft.world.entity.projectile.Projectile;
 
 /**
- * 收到网络包初始化前，getCapability 返回空
+ * Returns empty from getCapability before initialization packet is received
  */
 @Environment(EnvType.CLIENT)
 public class ProjectileAnimatableCapabilityProvider {

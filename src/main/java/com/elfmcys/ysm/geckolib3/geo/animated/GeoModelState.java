@@ -26,7 +26,7 @@ import java.util.function.Consumer;
  * reference but does not acquire a resource lease for a borrowed result.
  *
  * <p>
- * Seam: implements Java publication in the [frame state contract](docs/architecture/rendering/overview.md#帧状态发布与借用).
+ * Seam: implements Java publication in the [frame state contract](docs/architecture/rendering/overview.md#frame-state-publication-and-borrowing).
  */
 public final class GeoModelState implements Closeable {
     private final NativeModelState nativeState = NativeModelState.create();

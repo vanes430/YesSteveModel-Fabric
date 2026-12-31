@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 
 /**
- * 给 GpuBufferSlice 附带投影矩阵的 CPU 副本（参考官方实现）。
+ * Attach CPU copy of projection matrix to GpuBufferSlice (per official implementation).
  */
 @Mixin(GpuBufferSlice.class)
 public abstract class GpuBufferSliceMixin implements ProjectionMatrixCarrier {

@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
  * <p>
  * Invariant: construction validates the complete ASCII value; consumers preserve it without normalization.
  * <p>
- * Seam: establishes [model identity](docs/standards/model-schema/manifest-and-identity.md#properties-与-modelhash).
+ * Seam: establishes [model identity](docs/standards/model-schema/manifest-and-identity.md#properties-and-modelhash).
  */
 public final class ModelId implements Comparable<ModelId> {
     public static final int MAX_LENGTH = 194;

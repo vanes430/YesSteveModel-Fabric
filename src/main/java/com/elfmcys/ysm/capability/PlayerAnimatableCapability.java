@@ -96,7 +96,7 @@ public final class PlayerAnimatableCapability extends CustomPlayerEntity
     protected void codeAnimation(AnimationEvent<? extends AnimatableEntity<Player>> animationEvent, boolean update) {
         super.codeAnimation(animationEvent, update);
 
-        // 更新第一人称相机偏移与头部隐藏
+        // Update first-person camera offset and head hiding
         AnimatedGeoModel model = getLoadedGeoModel();
         if (model != null && isLocalPlayer()) {
             var ctx = animationEvent.getRenderContext();

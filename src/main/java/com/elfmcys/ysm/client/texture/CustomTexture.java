@@ -62,7 +62,7 @@ public class CustomTexture extends ResourceTexture {
         this.prepared = pixels.acquire();
     }
 
-    // 26.1.2 的 AbstractTexture 不再有 load 回调；由 YSM 自身逻辑调用
+    // In 26.1.2, AbstractTexture no longer has a load callback; invoked by YSM itself
     public void load(ResourceManager resourceManager) {
         RenderSystem.assertOnRenderThread();
         if (closed || failure != null) {

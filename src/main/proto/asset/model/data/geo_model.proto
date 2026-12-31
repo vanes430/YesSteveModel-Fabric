@@ -3,7 +3,7 @@ syntax = "proto3";
 
 package mixel.asset.model.data;
 
-// struct_pb 要求所有 repeated scalar 为 packed
+// struct_pb requires all repeated scalars to be packed
 
 message CubeLegacy {
   uint32 faceCount = 1;
@@ -15,7 +15,7 @@ message CubeLegacy {
 }
 
 message Cubes {
-  repeated CubeLegacy cubes_legacy = 1;  // 兼容旧版模型格式
+  repeated CubeLegacy cubes_legacy = 1;  // Legacy model format compatibility
 }
 
 message Bone {

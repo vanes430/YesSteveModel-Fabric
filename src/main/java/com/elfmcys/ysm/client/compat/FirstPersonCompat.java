@@ -1,7 +1,7 @@
 package com.elfmcys.ysm.client.compat;
 
 /**
- * 兼容层桩：联动模组在 Fabric 26.1.2 上不存在，全部返回安全默认值。 保留原公开签名以便后续重新对接。
+ * Compatibility stub: integration mod does not exist on Fabric 26.1.2; all methods return safe defaults. Preserves original public signatures for future reconnection.
  */
 public class FirstPersonCompat {
     public static void init() {}

@@ -16,7 +16,7 @@ import java.util.List;
  *
  * <p>
  * Seam: establishes complete policy classification for [configuration
- * publication](docs/architecture/model-management/sessions/overview.md#配置与目录发布).
+ * publication](docs/architecture/model-management/sessions/overview.md#config-and-directory-publication).
  */
 public final class RestrictedModelPolicy {
     private final List<Rule> rules;

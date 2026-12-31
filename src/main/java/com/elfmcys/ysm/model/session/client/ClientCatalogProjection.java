@@ -32,7 +32,7 @@ import org.jetbrains.annotations.Nullable;
  * also serves cross-frame activation workers and retains independent publication.
  *
  * <p>
- * Seam: consumes [shared-fact windows](docs/architecture/integration/overview.md#共享事实读写窗口).
+ * Seam: consumes [shared-fact windows](docs/architecture/integration/overview.md#shared-fact-read-write-windows).
  */
 public final class ClientCatalogProjection implements AutoCloseable {
     private final ReloadableModelCatalog owner;

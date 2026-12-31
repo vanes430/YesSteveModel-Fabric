@@ -24,18 +24,18 @@ public class SwingPredicate implements IAnimationPredicate<CustomHumanoidEntity<
             return PlayState.STOP;
         }
 
-        // 铁魔法兼容
+        // Iron's Spellbooks compatibility
         PlayState playState = IronsSpellBooksCompat.playAnimation(event, entity);
         if (playState != null) {
             return playState;
         }
 
-        // 拔刀剑兼容，拔刀剑的使用不受 swing 限制
+        // SlashBlade compatibility; SlashBlade usage is not restricted by swing
         if (!entity.isSleeping()
             && SlashBladeCompat.isSlashBladeItem(entity.getItemInHand(InteractionHand.MAIN_HAND))) {
-            // 起手阻止后续原挥剑动画
+            // Block subsequent vanilla swing animation at start
             if (event.getCodedController().isAnimFinished()) {
-                // 重置动画
+                // Reset animation
                 event.getCodedController().indicateReload();
             }
             String animationName = SlashBladeCompat.getAnimationName(event);
@@ -47,11 +47,11 @@ public class SwingPredicate implements IAnimationPredicate<CustomHumanoidEntity<
             }
         }
 
-        // 其他情况
+        // Other cases
         if (entity.swinging && !entity.isSleeping()) {
             if (entity.swingTime == 0
                 && event.getAnimatableEntity().getStateTracker().setEntityTickState(EntityTickStates.SWING)) {
-                // swing 开始时重置动画
+                // Reset animation when swing starts
                 event.getCodedController().indicateReload();
             }
             ConditionManager conditionManager = event.getAnimatableEntity().getConditionManager();

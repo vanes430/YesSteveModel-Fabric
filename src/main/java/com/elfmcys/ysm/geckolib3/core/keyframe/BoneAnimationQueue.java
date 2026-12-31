@@ -70,7 +70,7 @@ public class BoneAnimationQueue {
     }
 
     /**
-     * 该骨骼上是否有动画
+     * Whether this bone has any animation
      */
     public boolean isActive() {
         return active;
@@ -90,14 +90,14 @@ public class BoneAnimationQueue {
     }
 
     /**
-     * 权重不小于 0
+     * Weight must be >= 0
      */
     public float getBlendWeight() {
         return blendWeight;
     }
 
     public void setBlendWeight(float blendWeight) {
-        this.blendWeight = blendWeight > 0 ? blendWeight : 0; // bb 里就是这样的
+        this.blendWeight = blendWeight > 0 ? blendWeight : 0; // matches Blockbench behavior
     }
 
     public void resetQueues() {

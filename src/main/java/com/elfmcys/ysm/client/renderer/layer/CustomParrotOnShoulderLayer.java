@@ -19,6 +19,6 @@ public class CustomParrotOnShoulderLayer extends GeoLayerRenderer<CustomPlayerEn
     @Override
     public void render(PoseStack poseStack, SubmitNodeCollector collector, CustomPlayerEntity animatable,
         GeoRenderData renderData, int packedLight, int overlay) {
-        // TODO: 肩膀鹦鹉骨骼定位渲染尚未在新版实现
+        // TODO: shoulder parrot bone-attached rendering not yet implemented in new version
     }
 }

@@ -15,9 +15,9 @@ import java.util.List;
 import com.elfmcys.ysm.capability.fabric.EntityCapabilityHolder;
 
 /**
- * 为了兼容 Android 平台运行 Java 版 MC
+ * For compatibility with running Java Edition MC on Android
  * <p>
- * 设计此类用于一些 Android 特有的兼容性处理
+ * Designed for Android-specific compatibility handling
  */
 public class AndroidCompat {
     public static boolean isAndroid() {

@@ -2,14 +2,14 @@ package com.elfmcys.ysm.mclib.utils;
 
 public class Interpolations {
     /**
-     * 线性插值
+     * Linear interpolation
      */
     public static float lerp(float a, float b, float position) {
         return a + (b - a) * position;
     }
 
     /**
-     * 用于插值 yaw 的特殊插值方法
+     * Special interpolation method for yaw
      */
     public static float lerpYaw(float a, float b, float position) {
         a = MathHelper.wrapDegrees(a);
@@ -18,7 +18,7 @@ public class Interpolations {
     }
 
     /**
-     * 在 y1 和 y2 之间使用 Hermite 三次插值
+     * Hermite cubic interpolation between y1 and y2
      */
     public static double cubicHermite(double y0, double y1, double y2, double y3, double x) {
         double a = -0.5 * y0 + 1.5 * y1 - 1.5 * y2 + 0.5 * y3;
@@ -28,7 +28,7 @@ public class Interpolations {
     }
 
     /**
-     * Yaw 的 Hermite 三次插值
+     * Hermite cubic interpolation for yaw
      */
     public static double cubicHermiteYaw(float y0, float y1, float y2, float y3, float position) {
         y0 = MathHelper.wrapDegrees(y0);
@@ -42,7 +42,7 @@ public class Interpolations {
     }
 
     /**
-     * Yaw 的 Hermite 三次插值
+     * Hermite cubic interpolation for yaw
      */
     public static double cubicHermiteYaw(double y0, double y1, double y2, double y3, double position) {
         y0 = MathHelper.wrapDegrees(y0);
@@ -56,7 +56,7 @@ public class Interpolations {
     }
 
     /**
-     * y1 和 y2 之间的三次插值
+     * Cubic interpolation between y1 and y2
      */
     public static float cubic(float y0, float y1, float y2, float y3, float x) {
         float a = y3 - y2 - y0 + y1;
@@ -66,7 +66,7 @@ public class Interpolations {
     }
 
     /**
-     * Yaw 的三次插值
+     * Cubic interpolation for yaw
      */
     public static float cubicYaw(float y0, float y1, float y2, float y3, float position) {
         y0 = MathHelper.wrapDegrees(y0);
@@ -133,7 +133,7 @@ public class Interpolations {
         return 1;
     }
 
-    /* --- double 版本的函数 --- */
+    /* --- double overloads --- */
 
     public static double lerp(double a, double b, double position) {
         return a + (b - a) * position;

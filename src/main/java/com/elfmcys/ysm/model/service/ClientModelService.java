@@ -90,8 +90,8 @@ import com.elfmcys.ysm.config.ClientConfig;
  * own release obligations; disconnect does not close the process system.
  *
  * <p>
- * Seam: implements [client startup](docs/architecture/runtime/overview.md#启动与进入世界) and [client
- * shutdown](docs/architecture/runtime/overview.md#结束与替换). Resource results follow the [client-resource
+ * Seam: implements [client startup](docs/architecture/runtime/overview.md#startup-and-world-join) and [client
+ * shutdown](docs/architecture/runtime/overview.md#shutdown-and-replacement). Resource results follow the [client-resource
  * contract](docs/architecture/model-management/client-resources/overview.md#seam-contract) and do not imply entity
  * installation.
  */

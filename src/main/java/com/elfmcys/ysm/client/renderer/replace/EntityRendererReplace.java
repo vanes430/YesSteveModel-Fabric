@@ -30,8 +30,8 @@ public class EntityRendererReplace {
         if (entity instanceof LivingEntity livingEntity) {
             yaw = getLivingEntityYaw(livingEntity, partialTick);
         }
-        // 26.1.2：矿车轨道朝向已在提取阶段计算（MinecartRenderState.yRot），
-        // 由 EntityRenderDispatcherMixin 直接取用
+        // 26.1.2: minecart rail orientation is already computed during extract (MinecartRenderState.yRot),
+        // read directly by EntityRenderDispatcherMixin
         return yaw;
     }
 

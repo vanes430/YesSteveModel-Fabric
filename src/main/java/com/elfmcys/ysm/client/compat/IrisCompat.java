@@ -13,39 +13,39 @@ import java.lang.invoke.MethodType;
 import java.util.Optional;
 
 /**
- * Iris 兼容层。
+ * Iris compatibility layer.
  *
  * <p>
- * 开启光影后，实体类 RenderType 的顶点格式会被换成 Iris 的扩展格式 （{@code IrisVertexFormats.ENTITY}）：在普通 ENTITY 顶点之后追加 entity_id / mid_tex_uv
- * / tangent 三段数据，顶点字节数因此变长。 原生渲染器必须知道用哪种布局去解释这段缓冲。
+ * When shaders are enabled, entity RenderType vertex formats are swapped to Iris's extended format ({@code IrisVertexFormats.ENTITY}): appending entity_id / mid_tex_uv
+ * / tangent after normal ENTITY vertices, increasing vertex byte size. The native renderer must know which layout to use when interpreting this buffer.
  *
  * <p>
- * 若识别不出格式，{@code NativeRenderer.setupVertexConsumer} 只能退回 {@code FALLBACK} 布局，表现为开光影后模型渲染异常——这正是本类存在的意义。
+ * If the format is not recognized, {@code NativeRenderer.setupVertexConsumer} falls back to {@code FALLBACK}, causing broken model rendering under shaders — which is why this class exists.
  *
  * <p>
- * Iris 是可选依赖，全部走反射，不给构建引入编译期依赖；未安装时 {@link #isInstalled()} 为 false，所有调用点退化到无光影时的行为。
+ * Iris is an optional dependency accessed purely via reflection to avoid compile-time dependencies; when absent, {@link #isInstalled()} returns false and all call sites degrade to non-shader behavior.
  */
 public class IrisCompat {
     private static final String MOD_ID = "iris";
 
     /**
-     * Iris 的 mod 包名。1.7.0 之前是 coderbot 的包名，之后迁到 irisshaders
+     * Iris mod package names. Used coderbot before 1.7.0, then migrated to irisshaders.
      */
     private static final String MODERN_PACKAGE = "net.irisshaders.iris.";
     private static final String LEGACY_PACKAGE = "net.coderbot.iris.";
 
     /**
-     * 顶点格式同一性比较的基准：IrisVertexFormats.ENTITY
+     * Reference vertex format for identity comparison: IrisVertexFormats.ENTITY
      */
     private static VertexFormat irisEntityFormat;
 
     /**
-     * IrisApi 实例上的 isRenderingShadowPass()
+     * isRenderingShadowPass() on the IrisApi instance
      */
     private static MethodHandle shadowPassGetter;
 
     /**
-     * CapturedRenderingState.INSTANCE 上的三个 getCurrentRendered*()
+     * The three getCurrentRendered*() methods on CapturedRenderingState.INSTANCE
      */
     private static MethodHandle renderedEntityGetter;
     private static MethodHandle renderedBlockEntityGetter;
@@ -54,7 +54,7 @@ public class IrisCompat {
     private static boolean INSTALLED = false;
 
     /**
-     * 不识别的顶点大小只报告一次，避免每帧刷屏
+     * Report unrecognized vertex sizes only once to avoid per-frame log spam
      */
     private static boolean reportedUnknownSize = false;
 
@@ -88,7 +88,7 @@ public class IrisCompat {
                     + "shader entity ids will be reported as 0");
             }
 
-            // 提前调用一次，签名不匹配的话在这里就暴露，而不是等到渲染线程上
+            // Invoke once early so signature mismatches fail here rather than on the render thread
             shadowPassGetter.invoke();
             getEntityId();
 
@@ -107,10 +107,10 @@ public class IrisCompat {
     }
 
     /**
-     * 把运行时顶点格式映射到原生层支持的布局。
+     * Map the runtime vertex format to a layout supported by the native layer.
      *
      * <p>
-     * Iris 在不同版本里给 ENTITY 追加的数据不同，字节数随之不同，所以按顶点大小分派 （与旧版 YSM 一致）：56 是 entity_id + mid_tex_uv + tangent，55 / 54 是更早的布局。
+     * Iris appends different data to ENTITY across versions, changing byte size, so dispatch by vertex size (matching legacy YSM): 56 is entity_id + mid_tex_uv + tangent; 55 / 54 are older layouts.
      */
     public static Optional<VertexFormatType> determineVertexFormatType(VertexFormat vertexFormat) {
         if (!INSTALLED || vertexFormat != irisEntityFormat) {
@@ -148,7 +148,7 @@ public class IrisCompat {
     }
 
     /**
-     * Iris 的 entity_id 顶点属性由三个 16 位值拼成（实体、方块实体、物品）， 低 6 字节有效；原生层按同样的顺序写入顶点。
+     * Iris's entity_id vertex attribute packs three 16-bit values (entity, block entity, item) in the low 6 bytes; the native layer writes vertices in the same order.
      */
     public static long getEntityId() {
         if (!INSTALLED || renderedEntityGetter == null) {
@@ -166,7 +166,7 @@ public class IrisCompat {
     }
 
     /**
-     * 解析顶点格式基准。拿不到返回 null
+     * Resolve the reference vertex format. Returns null if unavailable.
      */
     private static VertexFormat resolveEntityFormat() throws Throwable {
         var formatsClass = resolveClass("vertices.IrisVertexFormats");
@@ -177,7 +177,7 @@ public class IrisCompat {
     }
 
     /**
-     * 解析 CapturedRenderingState.INSTANCE 及其三个取值方法
+     * Resolve CapturedRenderingState.INSTANCE and its three getter methods
      */
     private static boolean resolveCapturedRenderingState(MethodHandles.Lookup lookup) {
         try {
@@ -201,14 +201,14 @@ public class IrisCompat {
     }
 
     /**
-     * 依次尝试新版与旧版包名，都找不到返回 null（Iris 未安装或版本不匹配）
+     * Try new and old package names in order; returns null if neither is found (Iris absent or version mismatch)
      */
     private static Class<?> resolveClass(String suffix) {
         for (var prefix : new String[] {MODERN_PACKAGE, LEGACY_PACKAGE}) {
             try {
                 return Class.forName(prefix + suffix);
             } catch (Throwable ignored) {
-                // 换下一个包名继续试
+                // Try the next package name
             }
         }
         return null;

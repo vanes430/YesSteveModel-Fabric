@@ -21,7 +21,7 @@ import java.util.Objects;
  * output. Independent calls do not share a parser owner.
  *
  * <p>
- * Seam: implements [raw conversion](docs/architecture/asset-pipeline/overview.md#冻结输入与单向转换). A scan or written
+ * Seam: implements [raw conversion](docs/architecture/asset-pipeline/overview.md#frozen-inputs-and-one-way-conversion). A scan or written
  * container is not a resource Ready result.
  */
 public final class ModelParser {

@@ -8,7 +8,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import org.jetbrains.annotations.Nullable;
 
-/** Fabric 侧数据包处理上下文，对齐原 Forge YsmNetContext 的使用面。 */
+/** Fabric-side packet handling context matching original Forge YsmNetContext API. */
 public final class YsmNetContext {
     private final @Nullable MinecraftServer server;
     private final @Nullable ServerPlayer sender;

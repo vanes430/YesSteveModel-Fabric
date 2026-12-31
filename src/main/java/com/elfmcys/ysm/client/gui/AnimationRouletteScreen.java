@@ -62,7 +62,7 @@ public class AnimationRouletteScreen extends Screen {
     private static final String SPEC_RETURN = "#return";
 
     /**
-     * 配置文本的国际化 key 模板
+     * Localization key template for config text
      */
     private static final String CONFIG_TITLE = "properties.extra_animation_buttons.%s.config_forms.%s.title";
     private static final String CONFIG_DESC = "properties.extra_animation_buttons.%s.config_forms.%s.description";
@@ -71,11 +71,11 @@ public class AnimationRouletteScreen extends Screen {
     private static final int MAX_ROULETTE_COUNT = 8;
 
     /**
-     * 用来缓存当前页面的打开情况，用于在每次打开时，都能记住上一次的页数
+     * Caches current page state so the last opened page is remembered each time
      */
     private static final LinkedList<Pair<String, Integer>> CACHE = Lists.newLinkedList();
     /**
-     * 缓存当前打开轮盘时的 model id，用于重置轮盘数据
+     * Caches the model id when the wheel is opened, used for resetting wheel data
      */
     private static String MODEL_ID = "";
 
@@ -87,15 +87,15 @@ public class AnimationRouletteScreen extends Screen {
     private Pair<String, Integer> current;
 
     /**
-     * 当前配置页面滚动的 Y 值
+     * Current Y scroll offset of the config page
      */
     private int configScrollY = 0;
     /**
-     * 当前配置页面最大可以滚动的数值
+     * Maximum scrollable offset of the config page
      */
     private int maxScrollY = 0;
     /**
-     * 上下滚动配置的按钮
+     * Buttons to scroll config up and down
      */
     @Nullable
     private FlatColorButton scrollConfigUpBtn;
@@ -122,7 +122,7 @@ public class AnimationRouletteScreen extends Screen {
         this.classifyMap = classifyMap;
         this.buttonMap = buttonMap;
 
-        // 缓存的读取
+        // Read cache
         this.current = CACHE.peekLast();
         if (this.current != null && this.classifyMap.containsKey(current.getLeft())) {
             this.extraAnimations = this.classifyMap.get(current.getLeft()).extraAnimation();
@@ -144,12 +144,12 @@ public class AnimationRouletteScreen extends Screen {
         this.classifyMap = model.info().getExtraAnimationClassifications();
         this.buttonMap = model.info().getExtraAnimationButtons();
 
-        // 如果 ID 和缓存的不一致，重置轮盘缓存
+        // Reset wheel cache if ID differs from cached ID
         if (!MODEL_ID.equals(modelId)) {
             CACHE.clear();
             MODEL_ID = modelId;
         }
-        // 缓存的读取
+        // Read cache
         if (CACHE.isEmpty()) {
             CACHE.add(MutablePair.of(StringUtils.EMPTY, 0));
         }
@@ -184,7 +184,7 @@ public class AnimationRouletteScreen extends Screen {
         }
 
         if (this.animatableEntity.getEntity() instanceof Player) {
-            // 如果是玩家，那么添加锁定按钮
+            // If entity is a player, add the lock button
             this.addRenderableWidget(new FlatColorButton(this.x - 20, this.y - 10, 40, 20, Component.empty(),
                 b -> PlayerMoveEvent.switchLock()) {
                 @Override
@@ -198,20 +198,20 @@ public class AnimationRouletteScreen extends Screen {
             });
         }
 
-        // 翻页按钮
+        // Page turn buttons
         this.addRenderableWidget(
             new FlatColorButton(this.x + 125, this.y - 102, 30, 30, Component.literal("<"), b -> this.pageUp()));
         this.addRenderableWidget(
             new FlatColorButton(this.x + 240, this.y - 102, 30, 30, Component.literal(">"), b -> this.pageDown()));
 
-        // 添加返回按钮
+        // Add back button
         Component name = Component.translatable("gui.yes_steve_model.model.return");
         this.addRenderableWidget(
             new FlatColorButton(this.x + 125, this.y - 70, 145, 22, name, b -> this.clickReturn()));
 
-        // 配置按钮
+        // Config button
         if (configButtons != null) {
-            // 配置上下滚动按钮
+            // Config up/down scroll buttons
             this.scrollConfigUpBtn =
                 new FlatColorButton(this.x + 242, this.y - 46, 28, 60, Component.literal("↑"), b -> {
                     this.configScrollUp(50);
@@ -275,8 +275,8 @@ public class AnimationRouletteScreen extends Screen {
             selectedIndex = 0;
         }
 
-        // 动态改变单选框每行个数
-        // 遍历获取最长的行的长度
+        // Dynamically adjust radio buttons per row
+        // Iterate to find the longest line length
         int lineMaxWidth = 0;
         int labelsIndex = 0;
         for (var label : labels) {
@@ -302,7 +302,7 @@ public class AnimationRouletteScreen extends Screen {
         ratioBox.setTooltip(description);
         this.addRenderableOnly(ratioBox);
 
-        // 遍历添加每个 label
+        // Iterate and add each label
         var buttons = new java.util.ArrayList<FlatCheckbox>();
         Runnable refresh = () -> {
             int selected = Math.round(animatableEntity.readConfigFloat(expressionGeneration, route));
@@ -343,17 +343,17 @@ public class AnimationRouletteScreen extends Screen {
 
             this.addRenderableWidget(checkbox);
 
-            // 每满 countPerLine 个时，换行
+            // Wrap to a new line every countPerLine items
             if (i % countPerLine == (countPerLine - 1)) {
                 tempYOffset += 14;
             }
         }
 
-        // 最后记得换行
+        // Wrap the final line
         yOffset[0] = yOffset[0] + maxHeight + 3;
         index[0] = index[0] + 1;
 
-        // 最终和 110 的差就是最大滚动高度
+        // Difference from 110 is the maximum scroll height
         this.maxScrollY = Math.max(0, yOffset[0] - 110);
     }
 
@@ -392,7 +392,7 @@ public class AnimationRouletteScreen extends Screen {
                 YesSteveModel.LOGGER.error(exception);
             }
         }) {
-            // 给单选框加上背景
+            // Add background to radio buttons
             @Override
             protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY,
                 float partialTicks) {
@@ -426,7 +426,7 @@ public class AnimationRouletteScreen extends Screen {
         this.drawRouletteText(graphics);
         this.drawPageText(graphics);
 
-        // 普通按钮正常渲染
+        // Render normal button as usual
         for (Renderable renderable : children().stream().filter(Renderable.class::isInstance)
             .map(Renderable.class::cast).toList()) {
             if (!(renderable instanceof IConfigFormsButton)) {
@@ -436,10 +436,10 @@ public class AnimationRouletteScreen extends Screen {
 
         RenderUtil.pushScissor(graphics, 0, this.y - 46, this.width, this.y + 110);
         if (mouseY < (this.y - 46) || (this.y + 110) < mouseY) {
-            // 鼠标不在滚动区域内，直接把 mouseY 设置为 -1000，防止按钮 hover
+            // Mouse is outside scroll area; set mouseY to -1000 to prevent button hover
             mouseY = -1000;
         } else {
-            // 轮盘按钮考虑偏移然后渲染
+            // Render wheel button accounting for offset
             mouseY += this.configScrollY;
         }
         graphics.pose().pushMatrix();
@@ -480,7 +480,7 @@ public class AnimationRouletteScreen extends Screen {
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         double scroll = scrollY;
         if (scroll < 0) {
-            // 如果在屏幕的左半边是滚动轮盘，右半边是滚动配置
+            // Scroll wheel on left half of screen, scroll config on right half
             if (mouseX < this.x + 110) {
                 this.pageDown();
             } else {
@@ -489,7 +489,7 @@ public class AnimationRouletteScreen extends Screen {
             return true;
         }
         if (scroll > 0) {
-            // 如果在屏幕的左半边是滚动轮盘，右半边是滚动配置
+            // Scroll wheel on left half of screen, scroll config on right half
             if (mouseX < this.x + 110) {
                 this.pageUp();
             } else {
@@ -525,24 +525,24 @@ public class AnimationRouletteScreen extends Screen {
         double mouseY = event.y();
         int button = event.button();
         if (-1 < selectId && selectId < extraAnimations.size()) {
-            // 点击普通界面
+            // Click on normal screen
             Minecraft.getInstance().getSoundManager()
                 .play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
             String selectKey = extraAnimations.get(selectId).key();
             if (SPEC_RETURN.equals(selectKey)) {
-                // 如果是 #return，那么就是自定义的返回按钮
+                // If #return, this is the custom back button
                 this.clickReturn();
             } else if (selectKey.startsWith(SPEC_PREFIX)) {
-                // 如果 key 以 # 开头，那么说明选择的是子页面
+                // If key starts with #, a subpage was selected
                 this.clickClassify(selectKey);
             } else {
-                // 否则执行默认行为
+                // Otherwise perform default behavior
                 this.clickDefault(selectKey);
             }
         } else if (-1 < hoverConfigId && hoverConfigId < extraAnimations.size()) {
-            // 点击配置按钮
+            // Click config button
             this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
-            // 以防万一，再检查一次
+            // Double-check just in case
             String selectValue = extraAnimations.get(hoverConfigId).value_();
             if (selectValue.startsWith(SPEC_PREFIX)) {
                 selectValue = selectValue.substring(SPEC_PREFIX.length());
@@ -554,7 +554,7 @@ public class AnimationRouletteScreen extends Screen {
 
         for (GuiEventListener listener : this.children()) {
             double mouseYOffset = mouseY;
-            // 配置按钮需要考虑滚动偏移
+            // Config button must account for scroll offset
             if (listener instanceof IConfigFormsButton) {
                 mouseYOffset = mouseY + this.configScrollY;
             }
@@ -598,7 +598,7 @@ public class AnimationRouletteScreen extends Screen {
         this.minecraft.setScreen(null);
     }
 
-    /** 本地立即播放（仅本地玩家实体），服务端同步到达后一致 */
+    /** Play immediately locally (local player entity only); matches once server sync arrives */
     private void playLocally(String animationName) {
         if (this.animatableEntity instanceof com.elfmcys.ysm.client.entity.CustomPlayerEntity playerEntity
             && playerEntity.getEntity() == this.minecraft.player) {
@@ -607,7 +607,7 @@ public class AnimationRouletteScreen extends Screen {
     }
 
     private void clickClassify(String selectKey) {
-        // 最多让你套 5 层
+        // Allow at most 5 nesting levels
         if (CACHE.size() > 5) {
             LocalPlayer player = this.minecraft.player;
             if (player != null) {
@@ -661,7 +661,7 @@ public class AnimationRouletteScreen extends Screen {
             boolean isClassify = animation.key().startsWith(SPEC_PREFIX);
             boolean hasConfig = animationValue.startsWith(SPEC_PREFIX);
 
-            // 如果含有配置
+            // If it has config
             if (hasConfig) {
                 String configValue = animationValue.substring(SPEC_PREFIX.length());
                 if (buttonMap.containsKey(configValue)) {
@@ -677,7 +677,7 @@ public class AnimationRouletteScreen extends Screen {
                 }
             }
 
-            // 绘制文本
+            // Draw text
             if (StringUtils.isNoneBlank(animationValue)) {
                 String key = LanguageManager.getI18n(this.model,
                     "properties.extra_animation.%s".formatted(animation.key()), animationValue);
@@ -689,8 +689,8 @@ public class AnimationRouletteScreen extends Screen {
                 MutableComponent name = Component.literal(key);
                 graphics.centeredText(font, name, xPos, yPos - 8, 0xFFF3EFE0);
             }
-            // 只有第 0 页显示按键绑定
-            // 如果当前是分类菜单，也不显示按键绑定
+            // Only show keybindings on page 0
+            // Do not show keybindings in category menus either
             if (current.getRight() == 0 && CACHE.size() == 1) {
                 this.drawKeyMappingName(graphics, index, xPos, yPos);
             }
@@ -720,10 +720,10 @@ public class AnimationRouletteScreen extends Screen {
         }
         var split = font.split(name, maxLength);
         int yoffset = yPos - split.size() * lineHeight + 2;
-        // 只有第一页的轮盘能够绑定键位，其他的不行
-        // 分类菜单也应该不显示按键
+        // Only the first wheel page can bind keys
+        // Category menus should not show keybindings either
         if (current.getRight() != 0 || CACHE.size() > 1) {
-            // 应该下移两行
+            // Shift down by two rows
             yoffset = yoffset + lineHeight;
         }
         for (FormattedCharSequence sequence : split) {
@@ -733,7 +733,7 @@ public class AnimationRouletteScreen extends Screen {
     }
 
     private void drawRouletteBg(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-        // extraAnimations 可能为空
+        // extraAnimations may be null
         if (this.extraAnimations.isEmpty()) {
             return;
         }
@@ -775,7 +775,7 @@ public class AnimationRouletteScreen extends Screen {
             this.hoverConfigId = -1;
         }
 
-        // 26.1.2：立即模式的 Tesselator 已被移除，改为提交自定义 GUI 元素（参考官方 2.6.5）
+        // 26.1.2: immediate-mode Tesselator was removed; submit custom GUI elements instead (per official 2.6.5)
         ScreenRectangle scissor = RenderUtil.peekScissor(graphics);
         ScreenRectangle bounds = new ScreenRectangle(this.x, this.y, this.width, this.height);
         RenderUtil.submitGuiElement(graphics, new GuiElementRenderState() {

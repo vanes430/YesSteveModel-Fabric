@@ -35,7 +35,7 @@ import java.util.function.BooleanSupplier;
  * through other references. Playback, target and transfer have separate ends.
  *
  * <p>
- * <b>Seam:</b> [exact sequential audio reads](docs/architecture/model-management/audio/overview.md#接纳与读取).
+ * <b>Seam:</b> [exact sequential audio reads](docs/architecture/model-management/audio/overview.md#admission-and-reads).
  */
 public final class VerifiedChunkAccess implements AutoCloseable {
     private final ModelFileIdentity representation;

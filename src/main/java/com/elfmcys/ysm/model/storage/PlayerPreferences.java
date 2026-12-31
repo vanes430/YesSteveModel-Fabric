@@ -35,7 +35,7 @@ import org.jetbrains.annotations.Nullable;
  * operations retain the payload's stable, read-only name/value arrays. Callers must copy before mutation.
  *
  * <p>
- * Seam: implements [player preferences](docs/architecture/model-management/storage/preferences.md#偏好读写与首次继承).
+ * Seam: implements [player preferences](docs/architecture/model-management/storage/preferences.md#preference-read-write-and-first-inheritance).
  */
 public final class PlayerPreferences {
     private final DatabaseWork work;

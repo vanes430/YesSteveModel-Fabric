@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * 通过 fabric.mod.json 的 fabric:injected_interfaces 注入到 Entity 上， 让既有调用点 EntityCapabilityHolder.get(entity, CAP) 保持不变。
+ * Injected into Entity via fabric:injected_interfaces in fabric.mod.json so existing EntityCapabilityHolder.get(entity, CAP) call sites remain unchanged.
  */
 public interface EntityCapabilityHolder {
     @SuppressWarnings("unchecked")

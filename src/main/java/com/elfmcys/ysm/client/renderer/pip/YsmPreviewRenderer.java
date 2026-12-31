@@ -17,7 +17,7 @@ import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 
 /**
- * YSM GUI 预览的 PiP 渲染器，负责把 {@link YsmPreviewRenderState} 渲染到离屏纹理。渲染顺序与官方 2.6.5 保持一致： 地面方块 → 床（方块实体）→ 原版坐骑实体 → YSM 自定义模型。
+ * PiP renderer for YSM GUI previews, rendering {@link YsmPreviewRenderState} to an offscreen texture. Render order matches official 2.6.5: ground block -> bed (block entity) -> vanilla mount entity -> YSM custom model.
  */
 public class YsmPreviewRenderer extends PictureInPictureRenderer<YsmPreviewRenderState> {
     private static final BlockDisplayContext BLOCK_DISPLAY_CONTEXT = BlockDisplayContext.create();
@@ -74,7 +74,7 @@ public class YsmPreviewRenderer extends PictureInPictureRenderer<YsmPreviewRende
             } finally {
                 poseStack.popPose();
             }
-            // 实体的原生渲染发生在 renderAllFeatures 里，上下文标记必须覆盖到这里
+            // Native entity rendering happens in renderAllFeatures; context flag must cover up to here
             featureDispatcher.renderAllFeatures();
             this.bufferSource.endBatch();
         } finally {

@@ -86,7 +86,7 @@ public final class CatalogModelTooltipFormatter {
         if (!input.authors().isEmpty()) {
             var authors = input.authors().stream()
                 .map(author -> author.role() == null ? author.name() : author.role() + ": " + author.name()).toList();
-            lines.add(detail(translator, "authors", String.join("丨", authors)));
+            lines.add(detail(translator, "authors", String.join(" | ", authors)));
         }
         if (!input.license().isBlank())
             lines.add(detail(translator, "license", input.license()));

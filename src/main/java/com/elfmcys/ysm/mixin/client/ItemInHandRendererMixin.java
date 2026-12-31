@@ -12,14 +12,14 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * 第一人称手臂接管。
+ * First-person arm takeover.
  *
  * <p>
- * 在 {@code renderHandsWithItems} 开头渲染自定义手臂模型。挂钩点选这里而不是 {@code renderArmWithItem}，因为后者每帧会被两只手各调用一次，而手臂模型
- * 本身就包含左右两条手臂，渲染两次会重叠。
+ * Render custom arm model at start of {@code renderHandsWithItems} rather than {@code renderArmWithItem}, because the latter runs once per hand and the arm model
+ * already contains both left and right arms.
  *
  * <p>
- * 渲染成功后把原版手臂 {@code renderPlayerArm} 拦掉；只拦手臂而不拦 {@code renderArmWithItem}，是为了保留原版对物品的变换与绘制。
+ * Cancel vanilla {@code renderPlayerArm} on success; keep {@code renderArmWithItem} so vanilla item transforms and drawing remain.
  */
 @Mixin(ItemInHandRenderer.class)
 public abstract class ItemInHandRendererMixin {

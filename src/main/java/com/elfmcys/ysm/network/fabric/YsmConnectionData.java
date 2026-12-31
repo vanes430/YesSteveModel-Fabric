@@ -7,7 +7,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 由 ConnectionAttributeMixin 实现，替代 26.1.2 中移除的 Connection.channel().attr()
+ * Implemented by ConnectionAttributeMixin, replacing Connection.channel().attr() removed in 26.1.2
  */
 public interface YsmConnectionData {
     ConcurrentHashMap<String, Object> ysm$attributes();

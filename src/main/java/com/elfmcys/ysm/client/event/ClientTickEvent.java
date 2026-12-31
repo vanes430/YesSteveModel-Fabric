@@ -15,7 +15,7 @@ public class ClientTickEvent {
     private static int refreshRate = 60;
 
     public static void register() {
-        // 原 Forge 逻辑在 Phase.START 时执行
+        // Original Forge logic ran during Phase.START
         ClientTickEvents.START_CLIENT_TICK.register(client -> onClientTick());
     }
 

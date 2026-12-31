@@ -17,7 +17,7 @@ public class CommandUtil {
         return Component.literal(MESSAGE_HEADER).append(message);
     }
 
-    // 是否为单人模式，或联机模式下的房主
+    // Whether singleplayer or host in multiplayer
     public static boolean isLocalPlayer(Entity player) {
         if (player == null || FabricLoader.getInstance().getEnvironmentType() != net.fabricmc.api.EnvType.CLIENT) {
             return false;

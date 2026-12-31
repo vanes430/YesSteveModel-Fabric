@@ -41,7 +41,7 @@ import org.joml.Vector4f;
  *
  * <p>
  * Seam: implements immutable geometry ownership in the [shared geometry
- * handoff](docs/architecture/native-runtime/jni-and-memory.md#共享-geometry).
+ * handoff](docs/architecture/native-runtime/jni-and-memory.md#shared-geometry).
  */
 public final class NativeBakedModel extends NativeObject {
     private boolean shared;

@@ -7,7 +7,7 @@ import static java.lang.annotation.ElementType.*;
 import static java.lang.annotation.RetentionPolicy.CLASS;
 
 /**
- * 指示该方法在 MC 渲染线程调用
+ * Indicates that this method is called on the MC render thread
  */
 @Retention(value = CLASS)
 @Target(value = {METHOD, TYPE})

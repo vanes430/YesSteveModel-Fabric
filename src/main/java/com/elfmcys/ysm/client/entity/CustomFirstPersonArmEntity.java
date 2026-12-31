@@ -150,12 +150,12 @@ public class CustomFirstPersonArmEntity extends AnimatableEntity<LocalPlayer> {
     }
 
     /**
-     * 第一人称只保留主手：手臂模型（models/arm.json）里左右两条手臂是分开的骨骼 （LeftArm/RightArm 各自带前臂与手），相机几乎贴在两条手臂之间，
-     * 两条都画会在屏幕上叠成一团柱子；官方第一人称实际只能看到主手那一条。 这里在每帧动画应用之后把副手整条链隐藏掉——codeAnimation 正是动画之后的钩子， 与 PlayerAnimatableCapability
-     * 隐藏第一人称头部用的是同一个位置。
+     * Keep only the main hand in first-person: in models/arm.json, left and right arms are separate bones (LeftArm/RightArm each with forearm and hand) with the camera nearly between them,
+     * drawing both would overlap into pillars on screen; official first-person only shows the main hand. Hide the entire offhand chain after animation is applied each frame — codeAnimation is the post-animation hook, same spot used by PlayerAnimatableCapability
+     * for hiding the first-person head.
      *
      * <p>
-     * 骨骼名优先精确匹配 LeftArm/RightArm；自定义模型命名不统一时 退化为大小写不敏感的包含匹配（"leftarm"/"rightarm"），都找不到才放弃隐藏。
+     * Prefer exact bone name match for LeftArm/RightArm; fall back to case-insensitive substring match ("leftarm"/"rightarm") if naming varies; skip hiding only if neither matches.
      */
     @Override
     protected void codeAnimation(AnimationEvent<? extends AnimatableEntity<LocalPlayer>> animationEvent,

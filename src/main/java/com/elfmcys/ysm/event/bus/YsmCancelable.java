@@ -6,7 +6,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * 标记事件可被取谛（对齐 Forge 的 @YsmCancelable）
+ * Marks an event as cancelable (aligns with Forge @YsmCancelable)
  */
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.TYPE)

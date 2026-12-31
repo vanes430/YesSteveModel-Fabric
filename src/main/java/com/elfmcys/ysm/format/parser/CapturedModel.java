@@ -16,7 +16,7 @@ import java.util.Objects;
  * Ownership: callers close the record after all compilation and borrowed-buffer use ends.
  *
  * <p>
- * Seam: carries the [capture-to-conversion guarantee](docs/architecture/asset-pipeline/overview.md#冻结输入与单向转换)
+ * Seam: carries the [capture-to-conversion guarantee](docs/architecture/asset-pipeline/overview.md#frozen-inputs-and-one-way-conversion)
  * established by {@link ModelParser#capture}.
  */
 public record CapturedModel(ModelId modelId, CaptureData data, List<RawModelDiagnostic> diagnostics,

@@ -43,7 +43,7 @@ import java.util.function.Consumer;
  * do not establish the caller's session or management-effect authority.
  *
  * <p>
- * <b>Seam:</b> [preview persistence and effects](docs/architecture/model-management/storage/overview.md#独立图片与提交资格).
+ * <b>Seam:</b> [preview persistence and effects](docs/architecture/model-management/storage/overview.md#independent-image-and-commit-eligibility).
  */
 public final class PreviewStore implements PreviewStorage {
     public static final int MAX_STORED_BYTES = 16 * 1024 * 1024;

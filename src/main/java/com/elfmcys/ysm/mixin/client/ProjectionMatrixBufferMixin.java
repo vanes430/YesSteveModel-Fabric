@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * 投影矩阵上传 GPU 时把 CPU 副本附带在返回的 slice 上（参考官方实现）。 这样关卡透视、PiP 正交等所有投影切换都能被原生渲染器拿到正确矩阵。
+ * Attach CPU copy of projection matrix to returned slice on upload so both world perspective and PiP ortho reach native renderer.
  */
 @Mixin(ProjectionMatrixBuffer.class)
 public abstract class ProjectionMatrixBufferMixin {

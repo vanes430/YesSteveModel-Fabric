@@ -31,7 +31,7 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
  *
  * <p>
  * Seam: implements root registration and local protection in [shared
- * storage](docs/architecture/model-management/storage/overview.md#共享存储与清理).
+ * storage](docs/architecture/model-management/storage/overview.md#shared-storage-and-cleanup).
  */
 public final class CacheRootCoordinator implements AutoCloseable {
     private static final Map<Path, Root> ROOTS = new HashMap<>();

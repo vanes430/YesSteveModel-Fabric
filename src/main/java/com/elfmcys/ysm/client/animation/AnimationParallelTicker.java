@@ -32,7 +32,7 @@ import java.lang.ref.WeakReference;
  *
  * <p>
  * Seam: implements the ordinary invocation portion of [execution authority and task
- * handoff](docs/architecture/animation/entity-lifecycle.md#执行权与任务交接).
+ * handoff](docs/architecture/animation/entity-lifecycle.md#execution-authority-and-task-handoff).
  */
 public class AnimationParallelTicker {
     private static final ReferenceArrayList<WeakReference<AnimatableEntity<?>>> ANIMATABLE_LIST =

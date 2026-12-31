@@ -30,7 +30,7 @@ public class SimpleWatchCommand {
     private static final String CONTROLLER_NAME = "controller";
 
     /**
-     * 简化版本 ysmclient watch var <exp> 等效于 ysmclient molang watch add post <exp_name> <exp>
+     * Shorthand: ysmclient watch var <exp> is equivalent to ysmclient molang watch add post <exp_name> <exp>
      */
     public static LiteralArgumentBuilder<FabricClientCommandSource> get() {
         LiteralArgumentBuilder<FabricClientCommandSource> watch = ClientCommands.literal(WATCH_NAME);
@@ -61,7 +61,7 @@ public class SimpleWatchCommand {
         mc.execute(
             () -> EntityCapabilityHolder.get(mc.player, PlayerAnimatableCapabilityProvider.CAP).ifPresent(cap -> {
                 DebugAnimationScreen.getDebugInfo().add(DebugInfo.Phase.POST_ANIMATION, exp, exp);
-                // 强制打开调试界面
+                // Force-open the debug screen
                 if (!DebugAnimationScreen.isEnabled()) {
                     DebugAnimationScreen.enableForLocalPlayer();
                 }
@@ -89,7 +89,7 @@ public class SimpleWatchCommand {
         }
         Minecraft mc = Minecraft.getInstance();
         String controllerName = StringArgumentType.getString(ctx, CONTROLLER_NAME);
-        // 强制打开调试界面
+        // Force-open the debug screen
         DebugAnimationScreen.addDebugController(controllerName);
         if (!DebugAnimationScreen.isEnabled()) {
             DebugAnimationScreen.enableForLocalPlayer();

@@ -23,7 +23,7 @@ import java.util.concurrent.CancellationException;
  * demand cancels only untransferred interests; the resource owner terminates its own work and unadopted results.
  *
  * <p>
- * <b>Seam:</b> [independent demand reception](docs/architecture/model-management/demand/overview.md#用途准备与独立接收).
+ * <b>Seam:</b> [independent demand reception](docs/architecture/model-management/demand/overview.md#purpose-preparation-and-independent-reception).
  */
 public final class ModelResourceDemand implements AutoCloseable {
     public enum Mode {

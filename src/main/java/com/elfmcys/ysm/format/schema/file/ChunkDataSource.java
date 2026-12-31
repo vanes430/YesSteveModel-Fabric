@@ -32,7 +32,7 @@ import java.util.function.BooleanSupplier;
  * implementations must not expose unverified bytes through a verified read.
  *
  * <p>
- * Seam: implements [per-chunk validation](docs/architecture/asset-pipeline/overview.md#分层验证与发布) after metadata
+ * Seam: implements [per-chunk validation](docs/architecture/asset-pipeline/overview.md#layered-validation-and-publication) after metadata
  * admission.
  */
 public interface ChunkDataSource {

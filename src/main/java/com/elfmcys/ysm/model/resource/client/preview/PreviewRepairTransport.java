@@ -18,7 +18,7 @@ import java.util.concurrent.CompletableFuture;
  * result retires its transport work on the same connection.
  *
  * <p>
- * Seam: [Management preview repair](docs/architecture/network/overview.md#显式管理补图).
+ * Seam: [Management preview repair](docs/architecture/network/overview.md#explicit-management-preview-repair).
  */
 public interface PreviewRepairTransport {
     CompletableFuture<List<MissingItem>> queryMissingPreviews();

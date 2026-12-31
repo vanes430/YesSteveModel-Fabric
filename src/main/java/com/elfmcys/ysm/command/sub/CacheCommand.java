@@ -49,7 +49,7 @@ public final class CacheCommand {
      * Ownership: retirement releases observations; admitted persistence still belongs to storage.
      *
      * <p>
-     * Seam: reports [maintenance results](docs/architecture/model-management/storage/overview.md#共享存储与清理).
+     * Seam: reports [maintenance results](docs/architecture/model-management/storage/overview.md#shared-storage-and-cleanup).
      */
     public static final class Feedback implements AutoCloseable {
         private final ModelStorageInfra storage;

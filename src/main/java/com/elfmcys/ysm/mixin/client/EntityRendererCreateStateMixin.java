@@ -10,8 +10,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * 26.1.2 的界面纸娃娃（背包、模型选择界面左侧预览）走的是 {@code renderer.createRenderState(entity, partialTick)}，绕过了
- * EntityRenderDispatcher.extractEntity，因此替换渲染的 mixin 查不到实体， 纸娃娃会退回原版渲染（等于什么都不显示）。这里在创建阶段补上链接。
+ * In 26.1.2, GUI paperdolls use {@code renderer.createRenderState(entity, partialTick)}, bypassing
+ * EntityRenderDispatcher.extractEntity; link the entity during creation so the mixin can find it.
  */
 @Mixin(EntityRenderer.class)
 public class EntityRendererCreateStateMixin {

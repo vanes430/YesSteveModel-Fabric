@@ -24,7 +24,7 @@ import java.util.function.LongSupplier;
  * independent candidate until the existing frame join.
  *
  * <p>
- * Seam: implements [entity installation demand](docs/architecture/animation/entity-lifecycle.md#模型使用与完整安装).
+ * Seam: implements [entity installation demand](docs/architecture/animation/entity-lifecycle.md#model-usage-and-full-installation).
  */
 public final class EntityModelDemand implements AutoCloseable {
     private final WeakReference<Installation> endpoint;

@@ -44,35 +44,35 @@ import java.util.*;
  * immediate pose consumption.
  *
  * <p>
- * Seam: implements [playback state](docs/architecture/animation/controllers-and-playback.md#播放状态) and depends on
- * [resolution and playback lifetimes](docs/architecture/animation/controllers-and-playback.md#解析缓存与播放寿命).
+ * Seam: implements [playback state](docs/architecture/animation/controllers-and-playback.md#playback-state) and depends on
+ * [resolution and playback lifetimes](docs/architecture/animation/controllers-and-playback.md#resolution-cache-and-playback-lifetime).
  */
 public class AnimationPlayer {
     /**
-     * 模型所有骨骼
+     * All bones in the model
      */
     private final Int2ReferenceOpenHashMap<BoneAnimationQueue> boneAnimQueues = new Int2ReferenceOpenHashMap<>();
     /**
-     * 当前有动画的骨骼
+     * Currently animated bones
      */
     private final ReferenceArrayList<BoneAnimationQueue> activeBoneAnimQueues = new ReferenceArrayList<>();
     /**
-     * 与动画播放相关的 molang 上下文
+     * Molang context associated with animation playback
      */
     private final AnimationExecutionState animationContext = new AnimationExecutionState();
     /**
-     * 实体对象
+     * Entity object
      */
     private final AnimatableEntity<?> animatableEntity;
     private final ControllerAnimationCache animationCache;
     /**
-     * 是否对缩放帧禁用起始过渡
+     * Whether to disable beginning transition for scale keyframes
      */
     private boolean disableBeginningTransitionScale;
     /**
-     * 尾过渡动画长度
+     * End transition animation length
      * <p>
-     * 一定不能小于 1
+     * Must not be less than 1
      */
     private final float endingTransitionLength = AnimationData.DEFAULT_ENDING_TRANSITION_LENGTH;
 
@@ -93,10 +93,10 @@ public class AnimationPlayer {
     private boolean currentAnimFinished = true;
 
     /**
-     * 实例化动画播放器，每个播放器同一时间只能播放一个动画
+     * Instantiate an animation player; each player can play only one animation at a time
      *
-     * @param animatableEntity 实体
-     * @param transitionLengthTicks 动画过渡时间（tick）
+     * @param animatableEntity entity
+     * @param transitionLengthTicks animation transition duration (ticks)
      */
     AnimationPlayer(AnimatableEntity<?> animatableEntity, float transitionLengthTicks,
         ControllerAnimationCache animationCache) {
@@ -104,11 +104,11 @@ public class AnimationPlayer {
     }
 
     /**
-     * 实例化动画播放器，每个播放器同一时间只能播放一个动画
+     * Instantiate an animation player; each player can play only one animation at a time
      *
-     * @param animatableEntity 实体
-     * @param transitionLengthTicks 动画过渡时间（tick）
-     * @param disableBeginningTransitionScale 是否对缩放帧禁用起始过渡
+     * @param animatableEntity entity
+     * @param transitionLengthTicks animation transition duration (ticks)
+     * @param disableBeginningTransitionScale whether to disable beginning transition for scale keyframes
      */
     AnimationPlayer(AnimatableEntity<?> animatableEntity, float transitionLengthTicks,
         boolean disableBeginningTransitionScale, ControllerAnimationCache animationCache) {
@@ -120,7 +120,7 @@ public class AnimationPlayer {
     }
 
     /**
-     * 切换模型，重置所有状态
+     * Switch model and reset all state
      */
     public void updateModel(List<BoneTopLevelSnapshot> boneList) {
         clear();
@@ -193,14 +193,14 @@ public class AnimationPlayer {
         try {
             var animTicks = getAnimTicks(renderTicks);
 
-            // 尾过渡结束后回到待机状态
+            // Return to idle after end transition finishes
             if (this.state == AnimationState.ENDING_TRANSITION && animTicks >= endingTransitionLength) {
                 resetToIdle("transition-ended");
             }
 
-            /*  PLAY_ONCE 结束后转入尾过渡状态
-             *  为了最后一个指令帧得以执行，以及基岩版控制器下一个状态的过渡动画能够正确衔接，需要延迟一帧停止动画，
-             *  所以这块判断要放在上一块的后面
+            /*  Enter end transition after PLAY_ONCE finishes
+             *  Delay stopping by one frame so the final instruction keyframe runs and the next Bedrock controller transition blends properly,
+             *  so this check must come after the block above
              */
             if (this.state == AnimationState.RUNNING && currentLoopType == LoopType.PLAY_ONCE
                 && animTicks >= currentAnim.animationLength) {
@@ -210,7 +210,7 @@ public class AnimationPlayer {
             }
 
             if (this.state == AnimationState.IDLE) {
-                // 没有动画正在播放时，尝试切换下一个动画
+                // When no animation is playing, try switching to the next animation
                 if (!loadNextAnim(evaluation)) {
                     return;
                 }
@@ -221,7 +221,7 @@ public class AnimationPlayer {
                 if (this.beginningTransition.length() > 0) {
                     this.state = AnimationState.BEGINNING_TRANSITION;
                 } else {
-                    // 如果过渡长度为 0，直接开始播放
+                    // If transition length is 0, start playing immediately
                     this.state = AnimationState.RUNNING;
                 }
                 tracePlayback(Event.PLAY, currentAnim.name, state.name());
@@ -231,25 +231,25 @@ public class AnimationPlayer {
 
             if (this.state == AnimationState.BEGINNING_TRANSITION) {
                 if (animTicks < this.beginningTransition.length()) {
-                    // 更新起始过渡动画
+                    // Update beginning transition animation
                     animationContext.setAnimTime(0);
                     runBeginningTransition(evaluation, animTicks);
                     return;
                 } else {
-                    // 如果当前时间超过了过渡时长，则正式开始播放
+                    // Once elapsed time exceeds transition length, start playing
                     animTicks = animTicks - this.beginningTransition.length();
                     this.animTickOffset = renderTicks - animTicks;
                     this.state = AnimationState.RUNNING;
                 }
             }
 
-            // 播放中
+            // Playing
             if (this.state == AnimationState.RUNNING) {
                 if (animTicks > this.currentAnim.animationLength) {
                     this.currentAnimFinished = true;
 
                     if (currentLoopType == LoopType.LOOP) {
-                        // 对于循环动画，本轮播放结束后重置 tick offset，开始下一轮循环
+                        // For looping animations, reset tick offset after each cycle to start the next loop
                         if (currentAnim.animationLength > 0) {
                             animTicks = animTicks % currentAnim.animationLength;
                         } else {
@@ -258,17 +258,17 @@ public class AnimationPlayer {
                         resetEventKeyframes(evaluation, allowEmitting);
                         animTickOffset = renderTicks - animTicks;
                     } else if (currentLoopType == LoopType.HOLD_ON_LAST_FRAME) {
-                        // 对于停在最后一帧的动画，播放完成后 anim ticks 锁定在最后一帧的时间
+                        // For hold-on-last-frame animations, lock anim ticks at the final frame after completion
                         animTicks = currentAnim.animationLength;
                     } else {
-                        // PLAY_ONCE 类型在上面就已经处理过了
+                        // PLAY_ONCE was already handled above
                     }
                 }
 
                 animationContext.setAnimTime(animTicks / 20f);
-                // 更新事件关键帧（指令、音效、粒子等）
+                // Update event keyframes (instructions, sounds, particles, etc.)
                 executeEventKeyframes(evaluation, animTicks, allowEmitting);
-                // 更新动画
+                // Update animation
                 runAnimation(evaluation, animTicks);
                 return;
             }
@@ -279,7 +279,7 @@ public class AnimationPlayer {
                 }
 
                 animationContext.setAnimTime(endingTransitionSrcTick / 20f);
-                // 更新结尾过渡动画
+                // Update end transition animation
                 runEndingTransition(evaluation, animTicks);
             }
         } finally {
@@ -313,7 +313,7 @@ public class AnimationPlayer {
     }
 
     /**
-     * 保存当前姿态作为起始点，准备开始尾过渡； 必须在 resetBoneAnimationQueues 之前调用
+     * Save current pose as start point before beginning end transition; must be called before resetBoneAnimationQueues
      */
     private void setupEndingTransition(float renderTicks, Event outcome, String reason) {
         if (state == AnimationState.RUNNING || state == AnimationState.BEGINNING_TRANSITION) {
@@ -360,7 +360,7 @@ public class AnimationPlayer {
             boneAnimationQueue.setBlendWeight(blendWeight);
             BoneSnapshot transitionOffset = boneAnimationQueue.transitionOffset();
 
-            // 添加即将出现的动画的初始位置，以便模型转换到新动画的初始状态
+            // Add initial pose of upcoming animation so the model transitions into it
             if (boneAnimationQueue.rotationKeyFrames != null) {
                 boneAnimationQueue.rotation = getBeginningTransitionPointAtTick(boneAnimationQueue.rotationKeyFrames,
                     transitionTicks, percentProgress, transitionOffset.rotation);
@@ -382,7 +382,7 @@ public class AnimationPlayer {
     }
 
     private void runAnimation(EntityExpressionRuntime.Evaluation evaluation, float animTicks) {
-        // 循环遍历当前动画中的每个骨骼动画并处理值
+        // Iterate each bone animation in the current animation and process values
         var blendWeight = currentAnim.blendWeight != null ? evaluation.evaluate(currentAnim.blendWeight) : 1;
         for (BoneAnimationQueue boneAnimationQueue : activeBoneAnimQueues) {
             boneAnimationQueue.setBlendWeight(blendWeight);
@@ -433,7 +433,7 @@ public class AnimationPlayer {
     }
 
     /**
-     * 返回当前关键帧进度点
+     * Return current keyframe progress point
      */
     private KeyFramePoint getKeyFramePointAtTick(SegmentCursor<BoneKeyFrame> frames, float tick) {
         var frame = frames.search(tick);
@@ -441,7 +441,7 @@ public class AnimationPlayer {
     }
 
     /**
-     * 返回起始过渡点； 由于自定义过渡曲线的原因， 过渡进度需要单独传，而不能用 tick / length
+     * Return beginning transition point; progress must be passed separately due to custom transition curves rather than tick / length
      */
     private BeginningTransitionPoint getBeginningTransitionPointAtTick(SegmentCursor<BoneKeyFrame> frames, float tick,
         float transitionPercentProgress, Vector3f offsetPoint) {
@@ -451,7 +451,7 @@ public class AnimationPlayer {
     }
 
     /**
-     * 返回结尾过渡点
+     * Return end transition point
      */
     private EndingTransitionPoint getEndingTransitionPointAtTick(float tick, Vector3f offsetPoint,
         boolean disableEndingTransition) {
@@ -459,7 +459,7 @@ public class AnimationPlayer {
     }
 
     /**
-     * 尝试加载下个动画
+     * Try loading the next animation
      */
     private boolean loadNextAnim(EntityExpressionRuntime.Evaluation evaluation) {
         var next = this.nextAnim;
@@ -487,7 +487,7 @@ public class AnimationPlayer {
     }
 
     /**
-     * 停止播放动画并进入 IDLE 状态，注意下次 setAnimation 不可播放相同的动画。
+     * Stop animation and enter IDLE state; note the next setAnimation cannot play the same animation.
      */
     private void resetToIdle(String reason) {
         if (this.state != AnimationState.IDLE) {
@@ -513,7 +513,7 @@ public class AnimationPlayer {
     }
 
     /**
-     * 当前动画，仅在 IDLE 状态下为 null
+     * Current animation; null only in IDLE state
      */
     @Nullable
     public Animation getCurrentAnim() {
@@ -521,32 +521,32 @@ public class AnimationPlayer {
     }
 
     /**
-     * 当前动画播放器状态
+     * Current animation player state
      */
     public AnimationState getState() {
         return this.state;
     }
 
     /**
-     * 当前模型所有骨骼动画队列
+     * Bone animation queues for all bones in the current model
      */
     public Int2ReferenceOpenHashMap<BoneAnimationQueue> getAllBoneAnimQueues() {
         return this.boneAnimQueues;
     }
 
     /**
-     * 当前模型有动画的骨骼动画队列
+     * Bone animation queues for animated bones in the current model
      */
     public ReferenceArrayList<BoneAnimationQueue> getActiveBoneAnimQueues() {
         return this.activeBoneAnimQueues;
     }
 
     /**
-     * 检查当前时间下，是否已完成动画的播放。
+     * Check whether animation playback has completed at the current time.
      * <p>
-     * 循环动画第一次结束后，停在最后一帧的动画停止是，都会为 true。
+     * True after a looping animation finishes its first cycle or a hold-on-last-frame animation stops.
      * <p>
-     * Transition 状态下恒为 false，Idle 状态下恒为 true。
+     * Always false in Transition state, always true in Idle state.
      */
     public boolean currentAnimFinished() {
         return currentAnimFinished;
@@ -569,7 +569,7 @@ public class AnimationPlayer {
     }
 
     /**
-     * 停止所有正在播放的音频。
+     * Stop all currently playing audio.
      */
     public void stopPlayingSounds() {
         if (this.soundKeyFrameExecutor != null) {
@@ -578,7 +578,7 @@ public class AnimationPlayer {
     }
 
     /**
-     * 重置至初始状态
+     * Reset to initial state
      */
     public void reset() {
         this.lastSetAnim = null;
@@ -589,7 +589,7 @@ public class AnimationPlayer {
     }
 
     /**
-     * 清空所有状态
+     * Clear all state
      */
     public void clear() {
         // Committed playback belongs to its sound owner after this controller ends.
@@ -602,7 +602,7 @@ public class AnimationPlayer {
     }
 
     /**
-     * 指示下次 setAnimation 可传入相同的动画以实现重载
+     * Allow the next setAnimation to pass the same animation to reload it
      */
     public void indicateReload() {
         this.lastSetAnim = null;
@@ -620,7 +620,7 @@ public class AnimationPlayer {
     }
 
     /**
-     * 以当前点为起始点进入尾过渡状态，随后停止播放
+     * Enter end transition from the current point, then stop playback
      */
     public void stop(float renderTicks) {
         setupEndingTransition(renderTicks, Event.STOP, "explicit");

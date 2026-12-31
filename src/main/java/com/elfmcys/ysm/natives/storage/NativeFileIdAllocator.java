@@ -22,7 +22,7 @@ import java.util.function.Function;
  * cancellation uses its independent token. Results are snapshots and do not retain the native owner.
  *
  * <p>
- * Seam: implements [typed cache persistence](docs/architecture/model-management/storage/overview.md#数据库执行).
+ * Seam: implements [typed cache persistence](docs/architecture/model-management/storage/overview.md#database-execution).
  */
 public final class NativeFileIdAllocator extends NativeBusinessObject {
     private static final Function<State, NativeFileIdAllocator> FACTORY = NativeFileIdAllocator::new;

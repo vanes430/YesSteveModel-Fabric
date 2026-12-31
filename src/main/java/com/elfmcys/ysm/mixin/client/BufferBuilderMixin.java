@@ -12,8 +12,8 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 
 /**
- * 26.1.2 的 BufferBuilder 改为裸指针写入：ByteBufferBuilder.reserve 返回 内存地址并推进 writeOffset，BufferBuilder.vertexPointer 指向当前顶点。
- * 原生渲染路径直接向 reserve 出的区域 memcpy，再用 advance 提交顶点数。
+ * In 26.1.2, BufferBuilder uses raw pointer writes: ByteBufferBuilder.reserve returns a memory address and advances writeOffset; BufferBuilder.vertexPointer points to the current vertex.
+ * Native render path memcpys directly into reserved memory and commits vertex count via advance.
  */
 @Mixin(BufferBuilder.class)
 public abstract class BufferBuilderMixin implements VertexBufferAccessor {

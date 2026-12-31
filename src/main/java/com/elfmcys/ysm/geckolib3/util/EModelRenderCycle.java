@@ -5,6 +5,6 @@ package com.elfmcys.ysm.geckolib3.util;
  *         GitHub: <a href="https://github.com/DerToaster98">https://github.com/DerToaster98</a>
  */
 public enum EModelRenderCycle implements IRenderCycle {
-    // 供用户特殊使用
+    // For special user use
     INITIAL, REPEATED, SPECIAL
 }

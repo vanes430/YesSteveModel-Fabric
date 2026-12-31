@@ -20,7 +20,7 @@ public class CustomProjectileRenderer extends GeoProjectilesRenderer<Projectile,
     }
 
     /**
-     * 由 EntityRenderDispatcherMixin 在 submit 阶段调用。
+     * Called by EntityRenderDispatcherMixin during the submit stage.
      */
     public void submitProjectile(Projectile entity, float yaw, float partialTick, PoseStack poseStack,
         SubmitNodeCollector collector, CameraRenderState cameraState, int packedLight) {

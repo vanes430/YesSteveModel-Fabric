@@ -39,7 +39,7 @@ public final class CommandRegistry {
         .register(Identifier.fromNamespaceAndPath(YesSteveModel.MOD_ID, "animations"), (source, builder) -> {
             if (source.getSource() instanceof SharedSuggestionProvider) {
                 if (FabricLoader.getInstance().getEnvironmentType() == EnvType.SERVER) {
-                    // Fixme: 应该为服务器后台也添加提示功能
+                    // Fixme: should also add notification support for dedicated server console
                     return Suggestions.empty();
                 } else {
                     var main = ClientModelService.instance().defaultRenderTarget().playerResources().animations();

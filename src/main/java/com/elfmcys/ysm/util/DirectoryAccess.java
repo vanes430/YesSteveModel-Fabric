@@ -23,7 +23,7 @@ import java.util.List;
  * stable during that operation.
  *
  * <p>
- * Seam: implements [directory observations](docs/architecture/model-management/storage/overview.md#固定区域与目录观察).
+ * Seam: implements [directory observations](docs/architecture/model-management/storage/overview.md#fixed-area-and-directory-observation).
  */
 public sealed interface DirectoryAccess {
     Path label();

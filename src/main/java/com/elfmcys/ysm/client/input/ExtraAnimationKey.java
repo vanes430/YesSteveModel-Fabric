@@ -59,7 +59,7 @@ public class ExtraAnimationKey {
                     if (animations.size() > index) {
                         String keyName = animations.get(index).key();
                         if ("#return".equals(keyName)) {
-                            // #return 为停止播放轮盘动画
+                            // #return stops playing the wheel animation
                             ClientModelActions.stopSelfAnimation(source);
                         } else if (keyName.startsWith("#")
                             && info.getExtraAnimationClassifications().containsKey(keyName.substring(1))) {

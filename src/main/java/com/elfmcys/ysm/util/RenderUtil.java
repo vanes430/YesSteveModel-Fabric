@@ -69,7 +69,7 @@ public final class RenderUtil {
     private static boolean renderingLevel = false;
 
     /**
-     * GUI 预览用的床方块实体缓存（床是方块实体渲染，无法用方块模型渲染）
+     * Bed block entity cache for GUI previews (beds render as block entities, not block models)
      */
     @Nullable
     private static BedBlockEntity previewBed = null;
@@ -181,7 +181,7 @@ public final class RenderUtil {
     }
 
     /**
-     * 提交自定义 GUI 元素（如轮盘扇形），参考官方 2.6.5 的实现。
+     * Submit custom GUI elements (e.g. wheel sectors), matching official 2.6.5.
      */
     public static void submitGuiElement(GuiGraphicsExtractor graphics, GuiElementRenderState state) {
         ((GuiGraphicsExtractorAccessor)graphics).ysm$guiRenderState().addGuiElement(state);
@@ -191,7 +191,7 @@ public final class RenderUtil {
     private static final java.util.Deque<ScreenRectangle> SCISSOR_STACK = new java.util.ArrayDeque<>();
 
     /**
-     * 26.1.2 的 GuiGraphicsExtractor.scissorStack 字段类型是包私有内部类， mixin accessor 无法以 Object 取值，因此自行跟踪我们设置的裁剪区域。
+     * In 26.1.2, GuiGraphicsExtractor.scissorStack is a package-private inner class inaccessible to mixin accessors as Object; track our own scissor region instead.
      */
     public static void pushScissor(GuiGraphicsExtractor graphics, int x0, int y0, int x1, int y1) {
         graphics.enableScissor(x0, y0, x1, y1);
@@ -212,14 +212,14 @@ public final class RenderUtil {
     }
 
     /**
-     * 模型/动画预览界面（PlayerTextureScreen）的实体渲染。
+     * Entity rendering for the model/animation preview screen (PlayerTextureScreen).
      * <p>
-     * 26.1.2 移植：立即渲染改为提交 {@link YsmPreviewRenderState}， 真正的渲染延迟到 PiP 渲染器中执行，实体字段的修改也在那时进行。
+     * 26.1.2 port: immediate rendering replaced by submitting {@link YsmPreviewRenderState}; actual rendering and entity field overrides happen later in the PiP renderer.
      *
-     * @param area 预览区域（GUI 坐标）
-     * @param scale 缩放（每方块像素数）
-     * @param offsetX 用户拖拽的平移（GUI 像素）
-     * @param offsetY 用户拖拽的平移（GUI 像素）
+     * @param area preview area (GUI coordinates)
+     * @param scale scale (pixels per block)
+     * @param offsetX user drag X offset (GUI pixels)
+     * @param offsetY user drag Y offset (GUI pixels)
      */
     public static <T extends LivingEntity, TAnimatable extends AnimatableEntity<T> & IPreviewEntity> void
         renderTextureScreenEntity(GuiGraphicsExtractor graphics, ScreenRectangle area, float scale, float pitch,
@@ -282,7 +282,7 @@ public final class RenderUtil {
         }
 
         PoseStack pose = new PoseStack();
-        // PiP 默认把实体原点放在纹理底部中央，向上平移半个区域高度使其居中
+        // PiP defaults entity origin to bottom center of texture; shift up by half the area height to center it
         pose.translate(offsetX / scale, offsetY / scale - area.height() / (2F * scale), 0);
         pose.mulPose(Axis.ZP.rotationDegrees(180));
         pose.mulPose(

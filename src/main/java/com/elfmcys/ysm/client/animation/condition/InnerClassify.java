@@ -20,7 +20,7 @@ public class InnerClassify {
 
     public static String getClassify(ItemStack itemInHand) {
         Item item = itemInHand.getItem();
-        // 优先判断拔刀剑
+        // Check SlashBlade first
         if (SlashBladeCompat.isSlashBladeItem(itemInHand)) {
             return "slashblade";
         }
@@ -51,7 +51,7 @@ public class InnerClassify {
         if (item instanceof FishingRodItem || itemInHand.is(ModItemTags.FISHING_RODS)) {
             return "fishing_rod";
         }
-        // 对，就这个名字
+        // Yes, that is literally the name
         if (item instanceof TridentItem || itemInHand.is(ModItemTags.TRIDENTS)) {
             return "spear";
         }

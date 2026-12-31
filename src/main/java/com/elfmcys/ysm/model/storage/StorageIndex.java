@@ -24,7 +24,7 @@ import java.util.function.Function;
  * Ownership: the cache retains this capability, and DatabaseWork closes its lazy resource after draining work.
  *
  * <p>
- * Seam: consumes [database execution](docs/architecture/model-management/storage/overview.md#数据库执行).
+ * Seam: consumes [database execution](docs/architecture/model-management/storage/overview.md#database-execution).
  */
 public final class StorageIndex<R extends NativeArtifactIndex> {
     private final AtomicSharedCache cache;

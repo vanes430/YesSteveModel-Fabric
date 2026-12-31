@@ -6,7 +6,7 @@ import net.minecraft.network.chat.Component;
 import com.elfmcys.ysm.config.spec.YsmConfigSpec;
 
 /**
- * 26.1.2 移植：Checkbox 构造器不再公开，且 onPress 签名变化， 改为通过 Builder + onValueChange 回调的工厂方法。
+ * 26.1.2 port: Checkbox constructor is no longer public and onPress signature changed; use Builder + onValueChange factory method instead.
  */
 public final class ConfigCheckBox {
     public static Checkbox create(int x, int y, String key, YsmConfigSpec.BooleanValue configSpec) {

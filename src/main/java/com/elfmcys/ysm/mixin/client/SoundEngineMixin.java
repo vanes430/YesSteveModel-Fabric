@@ -14,8 +14,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * 不用 sponge 原生 @Redirect：javac 会把单元素 at 编译成数组形态， mixinextras 的 FactoryRedirectWrapperMixinTransformer 扫描 @Redirect 时
- * 对数组形态直接 ClassCastException，故改用 mixinextras 的 @WrapOperation。
+ * Avoid native @Redirect: javac compiles single-element at into an array, which triggers
+ * ClassCastException in mixinextras FactoryRedirectWrapperMixinTransformer; use @WrapOperation instead.
  */
 @Mixin(SoundEngine.class)
 public abstract class SoundEngineMixin {

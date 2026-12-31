@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * 由 KeyboardHandlerMixin / MouseHandlerMixin 触发的原始输入事件分发器， 用来替代 Forge 的 InputEvent.Key / InputEvent.MouseButton 总线事件。
+ * Raw input event dispatcher triggered by KeyboardHandlerMixin / MouseHandlerMixin, replacing Forge InputEvent.Key / InputEvent.MouseButton bus events.
  */
 public final class YsmInputDispatcher {
     public static final KeyMapping.Category CATEGORY =
@@ -59,8 +59,8 @@ public final class YsmInputDispatcher {
     }
 
     /**
-     * 26.1.2 的 KeyboardHandler.keyPress 在处理过程中才读取 mc.screen， 按键处理器里同步 setScreen 会让刚打开的界面收到同一个按键事件 （PlayerModelScreen
-     * 会因此立刻把自己关掉，表现为 Alt+Y 只能打开一次）， 所以界面开关统一延迟到下一 tick 执行。
+     * In 26.1.2, KeyboardHandler.keyPress reads mc.screen mid-handling; calling setScreen synchronously inside a key handler makes the newly opened screen receive the same key event (PlayerModelScreen
+     * would immediately close itself, making Alt+Y only open once), so screen toggles are deferred to the next tick.
      */
     public static void openScreen(@Nullable Screen screen) {
         var minecraft = Minecraft.getInstance();

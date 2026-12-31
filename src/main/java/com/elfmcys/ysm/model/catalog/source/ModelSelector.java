@@ -13,7 +13,7 @@ import java.util.Optional;
  *
  * <p>
  * Seam: establishes common target resolution for [command
- * selection](docs/architecture/model-management/sessions/overview.md#新使用与选择资格).
+ * selection](docs/architecture/model-management/sessions/overview.md#new-usage-and-selection-eligibility).
  */
 public final class ModelSelector {
     private ModelSelector() {}

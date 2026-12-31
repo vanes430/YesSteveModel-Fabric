@@ -35,7 +35,7 @@ import org.jetbrains.annotations.Nullable;
  * changes.
  *
  * <p>
- * <b>Seam:</b> [session authority commit](docs/architecture/model-management/sessions/overview.md#权威提交与通知).
+ * <b>Seam:</b> [session authority commit](docs/architecture/model-management/sessions/overview.md#authority-commit-and-notification).
  */
 public final class ServerModelSession {
     private final Supplier<CatalogSnapshot> offeredCatalog;
@@ -308,7 +308,7 @@ public final class ServerModelSession {
      * failure and does not set the committed flag.
      *
      * <p>
-     * <b>Seam:</b> [request effect lifetime](docs/architecture/model-management/sessions/overview.md#成员观察与管理提交).
+     * <b>Seam:</b> [request effect lifetime](docs/architecture/model-management/sessions/overview.md#member-observation-and-admin-commit).
      */
     public final class Effect implements AtomicSharedCache.CommitGate {
         private final ModelFileIdentity identity;

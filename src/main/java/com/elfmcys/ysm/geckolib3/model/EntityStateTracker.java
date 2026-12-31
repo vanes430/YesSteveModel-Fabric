@@ -49,7 +49,7 @@ public class EntityStateTracker<T extends Entity> {
     }
 
     /**
-     * 在每个 entityTick 开始时都会清空的状态， 在同一个 entityTick 内的所有 renderTick 可共享这些状态
+     * State cleared at the start of each entityTick and shared across all renderTicks within that entityTick
      */
     public boolean setEntityTickState(int name) {
         return entityTickStates.add(name);

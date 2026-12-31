@@ -3,7 +3,7 @@ package com.elfmcys.ysm.natives.render;
 import org.joml.Matrix4f;
 
 /**
- * 由 GameRendererProjectionMixin 在每帧 renderLevel 时更新的 CPU 侧投影矩阵
+ * CPU-side projection matrix updated each frame in renderLevel by GameRendererProjectionMixin
  */
 public final class ProjectionMatrixHolder {
     private static final Matrix4f PROJECTION = new Matrix4f();

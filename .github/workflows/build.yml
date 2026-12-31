@@ -1,0 +1,78 @@
+name: Build & Release
+
+on:
+  push:
+    branches:
+      - "v/26.1.2"
+  pull_request:
+    branches:
+      - "v/26.1.2"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Compute next dev version from previous release
+        id: version
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $latestTag = gh release list --limit 1 --json tagName -q '.[0].tagName' 2>$null
+          $nextBuild = 1
+          if ($latestTag -match 'dev\.(\d+)') {
+            $nextBuild = [int]$matches[1] + 1
+          }
+          $modVersion = "3.0-dev.$nextBuild-fabric+mc26.1.2"
+          $tag = "v$modVersion"
+          echo "build_number=$nextBuild" >> $env:GITHUB_OUTPUT
+          echo "mod_version=$modVersion" >> $env:GITHUB_OUTPUT
+          echo "tag=$tag" >> $env:GITHUB_OUTPUT
+          (Get-Content gradle.properties) -replace '^mod_version=.*', "mod_version=$modVersion" | Set-Content gradle.properties
+          Write-Host "Using mod_version=$modVersion (tag=$tag)"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build shadowJar
+        run: .\gradlew.bat shadowJar -x test --no-daemon
+
+      - name: Upload JAR artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ysm-${{ steps.version.outputs.mod_version }}
+          path: |
+            build/libs/*.jar
+            !build/libs/*-declaration-processor.jar
+
+      - name: Create GitHub Release
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ steps.version.outputs.tag }}"
+          $jar = Get-ChildItem build/libs/*.jar | Where-Object { $_.Name -notmatch 'declaration-processor' } | Select-Object -First 1
+          if (-not $jar) {
+            throw "No built JAR found in build/libs/"
+          }
+          gh release create $tag $jar.FullName `
+            --title "Yes Steve Model $tag" `
+            --notes "Automated build for Minecraft 26.1.2 (Fabric) — version ``${{ steps.version.outputs.mod_version }}``." `
+            --prerelease

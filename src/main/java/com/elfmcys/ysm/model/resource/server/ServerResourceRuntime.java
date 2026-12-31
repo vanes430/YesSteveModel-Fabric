@@ -54,7 +54,7 @@ import java.util.function.LongSupplier;
  *
  * <p>
  * <b>Seam:</b> [server byte retention and old
- * requests](docs/architecture/model-management/server-resources/overview.md#图片失效与旧请求).
+ * requests](docs/architecture/model-management/server-resources/overview.md#image-invalidation-and-stale-requests).
  */
 public final class ServerResourceRuntime implements AutoCloseable {
     static final long IDLE_NANOS = Duration.ofSeconds(30).toNanos();
@@ -442,7 +442,7 @@ public final class ServerResourceRuntime implements AutoCloseable {
      * Packet owners obtain an independent Ready use with retain before the acquisition owner closes its use.
      *
      * <p>
-     * Seam: implements [byte acquisition](docs/architecture/model-management/server-resources/overview.md#发送字节取得与交付).
+     * Seam: implements [byte acquisition](docs/architecture/model-management/server-resources/overview.md#send-byte-acquisition-and-delivery).
      */
     public static final class BytesLease implements AutoCloseable {
         private final ServerResourceRuntime runtime;

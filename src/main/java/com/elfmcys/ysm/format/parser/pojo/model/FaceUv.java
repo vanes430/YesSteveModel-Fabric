@@ -8,7 +8,7 @@ public class FaceUv {
     @SerializedName("uv_size")
     public float[] uvSize;
     /*
-    // 暂未实现
+    // Not implemented yet
     @SerializedName("uv_rotation")
     public Integer uvRotation;
 

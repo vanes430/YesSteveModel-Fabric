@@ -25,18 +25,18 @@ public class FishingHookRendererReplace {
         SubmitNodeCollector collector, CameraRenderState cameraState, int packedLight) {
         return EntityCapabilityHolder.get(entity, ProjectileAnimatableCapabilityProvider.CAP).map(cap -> {
             if (cap.isAssigned() && cap.hasInstalledModel()) {
-                // 鱼漂会上下乱串，这里强制归0
+                // Bobber jitters vertically; force to 0 here
                 entity.setXRot(0);
                 entity.xRotO = 0;
 
-                // 渲染鱼漂
+                // Render bobber
                 RegisterEntityRenderersEvent.getProjectRenderer().render(cap, yaw, partialTick, poseStack, collector,
                     packedLight, cameraState);
 
-                // 渲染鱼线
+                // Render fishing line
                 Player player = entity.getPlayerOwner();
                 if (player != null) {
-                    // 26.1.2：lineStrip 渲染类型已移除，改用线条列表（每段两个顶点）
+                    // 26.1.2: lineStrip render type was removed; use line list (two vertices per segment)
                     collector.submitCustomGeometry(poseStack, RenderTypes.lines(),
                         (pose, consumer) -> renderFishingLine(entity, partialTick, consumer, pose, player));
                 }
@@ -49,14 +49,14 @@ public class FishingHookRendererReplace {
     @SuppressWarnings("all")
     private static void renderFishingLine(FishingHook hook, float partialTicks, VertexConsumer buffer,
         PoseStack.Pose last, Player player) {
-        // 确定钓竿持握方向
+        // Determine fishing rod hand orientation
         int handDirection = player.getMainArm() == HumanoidArm.RIGHT ? 1 : -1;
         ItemStack mainHandItem = player.getMainHandItem();
         if (!(mainHandItem.getItem() instanceof FishingRodItem)) {
             handDirection = -handDirection;
         }
 
-        // 计算玩家动画相关参数
+        // Compute player animation parameters
         float attackAnimProgress = player.getAttackAnim(partialTicks);
         float swingAnim = Mth.sin(Mth.sqrt(attackAnimProgress) * Mth.PI);
         float bodyRot = Mth.lerp(partialTicks, player.yBodyRotO, player.yBodyRot) * (Mth.PI / 180F);
@@ -65,14 +65,14 @@ public class FishingHookRendererReplace {
         double handOffset = handDirection * 0.35;
         double armDistance = 0.8;
 
-        // 计算玩家钓竿位置
+        // Compute player fishing rod position
         double playerX, playerY, playerZ;
         float eyeHeightOffset;
 
         EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
         Options options = dispatcher.options;
         if ((options != null && options.getCameraType().isFirstPerson()) && player == Minecraft.getInstance().player) {
-            // 第一人称视角计算
+            // First-person camera calculation
             double fovScale = 960.0 / options.fov().get();
             Vec3 cameraPlanePoint =
                 dispatcher.camera.getNearPlane(partialTicks).getPointOnPlane((float)handDirection * 0.525F, -0.1F);
@@ -85,7 +85,7 @@ public class FishingHookRendererReplace {
             playerZ = Mth.lerp(partialTicks, player.zo, player.getZ()) + cameraPlanePoint.z;
             eyeHeightOffset = player.getEyeHeight();
         } else {
-            // 第三人称视角计算
+            // Third-person camera calculation
             playerX =
                 Mth.lerp(partialTicks, player.xo, player.getX()) - bodyRotCos * handOffset - bodyRotSin * armDistance;
             playerY = player.yo + player.getEyeHeight() + (player.getY() - player.yo) * partialTicks - 0.45;
@@ -94,27 +94,27 @@ public class FishingHookRendererReplace {
             eyeHeightOffset = player.isCrouching() ? -0.1875F : 0.0F;
         }
 
-        // 计算鱼钩位置
+        // Compute hook position
         double hookX = Mth.lerp(partialTicks, hook.xo, hook.getX());
         double hookY = Mth.lerp(partialTicks, hook.yo, hook.getY()) + 0.25;
         double hookZ = Mth.lerp(partialTicks, hook.zo, hook.getZ());
 
-        // 计算钓线向量
+        // Compute fishing line vector
         float x = (float)(playerX - hookX);
         float y = (float)(playerY - hookY) + eyeHeightOffset;
         float z = (float)(playerZ - hookZ);
 
-        // 获取钓线颜色
+        // Get fishing line color
         float[] color = getLineColor(hook);
 
-        // 渲染钓线（线条列表：每段首尾两个顶点）
+        // Render fishing line (line list: start and end vertex per segment)
         for (int i = 0; i < 16; ++i) {
             stringVertex(x, y, z, buffer, last, fraction(i), fraction(i + 1), color[0], color[1], color[2]);
             stringVertex(x, y, z, buffer, last, fraction(i + 1), fraction(Math.min(i + 2, 16)), color[0], color[1],
                 color[2]);
         }
 
-        // Iris 兼容性处理
+        // Iris compatibility handling
         if (IrisCompat.isInstalled()) {
             buffer.addVertex(0.0F, 0.0F, 0.0F).setColor(0, 0, 0, 255).setNormal(0.0F, 0.0F, 0.0F);
         }

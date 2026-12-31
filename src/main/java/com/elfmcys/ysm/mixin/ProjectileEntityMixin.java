@@ -17,7 +17,7 @@ public class ProjectileEntityMixin {
         if (!YesSteveModel.isAvailable()) {
             return;
         }
-        // 仅在服务端执行
+        // Server-side only
         Projectile projectile = (Projectile)(Object)this;
         if (projectile == null || projectile.level() == null || projectile.level().isClientSide()) {
             return;

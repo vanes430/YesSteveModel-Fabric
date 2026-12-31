@@ -14,7 +14,7 @@ final class ManifestWriter {
 
     private ManifestWriter() {}
 
-    // 这里没有 GSON
+    // No GSON available here
     static void write(Filer filer, ExtensionPlan plan, PreparedSpec spec) throws IOException {
         var resource = filer.createResource(StandardLocation.CLASS_OUTPUT, "", plan.manifestPath());
         try (var output =

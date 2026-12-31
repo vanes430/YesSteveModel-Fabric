@@ -39,7 +39,7 @@ import org.apache.commons.lang3.SerializationException;
  * that stored content is corrupt.
  *
  * <p>
- * Seam: implements the container layer of [validation](docs/architecture/asset-pipeline/overview.md#分层验证与发布).
+ * Seam: implements the container layer of [validation](docs/architecture/asset-pipeline/overview.md#layered-validation-and-publication).
  */
 public final class AssetContainerReader {
     private AssetContainerReader() {}

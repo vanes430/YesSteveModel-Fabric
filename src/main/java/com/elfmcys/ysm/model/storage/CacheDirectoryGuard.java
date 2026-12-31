@@ -11,7 +11,7 @@ import java.nio.file.Path;
  * Pins the actual CACHE root and keeps immutable directory observations for later file operations.
  *
  * <p>
- * Seam: [directory observations](docs/architecture/model-management/storage/overview.md#固定区域与目录观察).
+ * Seam: [directory observations](docs/architecture/model-management/storage/overview.md#fixed-area-and-directory-observation).
  */
 public final class CacheDirectoryGuard {
     private final ObservedDirectory rootObservation;

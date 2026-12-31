@@ -2,7 +2,7 @@ package com.elfmcys.ysm.geckolib3.geo.render.built;
 
 import java.util.Objects;
 
-// 不要用枚举
+// Do not use an enum
 public class GeoLocator {
     private final GeoLocatorType type;
     private final String name;

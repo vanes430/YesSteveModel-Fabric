@@ -133,8 +133,8 @@ public final class CustomGuiPlayerEntity extends CustomPlayerEntity implements I
 
     @Override
     public boolean determineImmutableContext(RenderContext context) {
-        // 预览实体必须每帧重新提取骨骼状态：卡片预览在渲染前会临时改写实体的朝向
-        // （yBodyRot/yRot 等），若走"不可变"缓存，取到的会是旧朝向，表现为模型永远背对镜头
+        // Preview entities must re-extract bone state every frame: card previews temporarily overwrite entity orientation before rendering
+        // (yBodyRot/yRot, etc.); using an immutable cache would return the old facing, leaving the model always facing away from camera
         return false;
     }
 

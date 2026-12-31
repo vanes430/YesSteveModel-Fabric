@@ -30,7 +30,7 @@ import java.lang.ref.Reference;
  *
  * <p>
  * Seam: implements success-before-submit in the [host output
- * contract](docs/architecture/rendering/overview.md#顶点输出与宿主接管).
+ * contract](docs/architecture/rendering/overview.md#vertex-output-and-host-takeover).
  */
 public class NativeRenderer {
     private static final int SUCCESS = 1;
@@ -143,12 +143,12 @@ public class NativeRenderer {
     @Aligned(64)
     public static NativeBuffer getMatBuffer(PoseStack.Pose pose) {
         var buffer = MatBufferHolder.BUFFER;
-        // JOML 按 buffer 的字节序写入；n 侧按原生小端读取，必须切到 nativeOrder
+        // JOML writes in buffer byte order; native side reads little-endian, so switch to nativeOrder
         var buf = buffer.nio().order(java.nio.ByteOrder.nativeOrder());
 
         var view = RenderSystem.getModelViewMatrix();
-        // 当前投影矩阵附带在 RenderSystem 的 slice 上（关卡透视/PiP 正交均覆盖）；
-        // 拿不到时退回 renderLevel 捕获的矩阵
+        // Current projection matrix is attached to RenderSystem's slice (covers world perspective and PiP ortho);
+        // fall back to matrix captured in renderLevel if unavailable
         var proj = ProjectionMatrixHolder.get();
         var projSlice = RenderSystem.getProjectionMatrixBuffer();
         if (projSlice != null && ((Object)projSlice) instanceof ProjectionMatrixCarrier carrier

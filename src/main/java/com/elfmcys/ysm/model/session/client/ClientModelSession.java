@@ -40,7 +40,7 @@ import java.util.Set;
  * returned immutable snapshots remain values after replacement or close.
  *
  * <p>
- * <b>Seam:</b> [remote publication and activation](docs/architecture/model-management/sessions/overview.md#目录权威与内容激活).
+ * <b>Seam:</b> [remote publication and activation](docs/architecture/model-management/sessions/overview.md#directory-authority-and-content-activation).
  */
 public final class ClientModelSession {
     private final Supplier<CatalogSnapshot> localCatalog;

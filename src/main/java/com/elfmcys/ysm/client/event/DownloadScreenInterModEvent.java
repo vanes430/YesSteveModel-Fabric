@@ -16,7 +16,7 @@ import java.util.function.Supplier;
 @Environment(EnvType.CLIENT)
 public class DownloadScreenInterModEvent {
     /**
-     * Fabric 没有 IMC，改为入口点：其他模组可以注册 "ysm:download_screen" 入口点（Supplier&lt;Screen&gt;）来自定义下载界面。
+     * Fabric has no IMC, so use an entrypoint instead: other mods can register the "ysm:download_screen" entrypoint (Supplier&lt;Screen&gt;) to customize the download screen.
      */
     private static final String DOWNLOAD_SCREEN_ENTRYPOINT = "ysm:download_screen";
     private static @Nullable Screen DOWNLOAD_SCREEN;

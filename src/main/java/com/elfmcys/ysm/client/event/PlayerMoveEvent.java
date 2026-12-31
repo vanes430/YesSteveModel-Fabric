@@ -34,7 +34,7 @@ public class PlayerMoveEvent {
     }
 
     /**
-     * 改用客户端 Tick 监听按键状态，避免与其他模组（如 Touch Controller） 冲突时漏判按键。
+     * Poll key state on client tick instead to avoid missed keypresses when conflicting with other mods (e.g. Touch Controller).
      */
     public static void onClientTick() {
         if (!YesSteveModel.isAvailable()) {

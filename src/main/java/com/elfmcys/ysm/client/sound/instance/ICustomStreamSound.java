@@ -7,7 +7,7 @@ import net.minecraft.client.sounds.SoundBufferLibrary;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * 26.1.2 的 SoundInstance 不再有 getStream，改由 SoundEngineMixin 识别此接口并转发
+ * In 26.1.2, SoundInstance no longer has getStream; SoundEngineMixin recognizes this interface and forwards it
  */
 public interface ICustomStreamSound {
     CompletableFuture<AudioStream> getStream(SoundBufferLibrary soundBuffers, Sound sound, boolean looping);

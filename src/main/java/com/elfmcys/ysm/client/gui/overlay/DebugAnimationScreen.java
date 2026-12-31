@@ -185,7 +185,7 @@ public class DebugAnimationScreen {
             renderCustomText(graphics, y, name, result, screenWidth, screenHeight);
         });
 
-        // 渲染状态机信息
+        // Render state machine info
         if (!target.hasInstalledModel())
             return;
         DEBUG_CONTROLLERS.forEach(name -> {

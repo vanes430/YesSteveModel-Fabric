@@ -53,7 +53,7 @@ import org.jetbrains.annotations.Nullable;
  * reference rules are reported as IOException; no partial view is published.
  *
  * <p>
- * Seam: implements [model metadata validation](docs/architecture/asset-pipeline/overview.md#分层验证与发布).
+ * Seam: implements [model metadata validation](docs/architecture/asset-pipeline/overview.md#layered-validation-and-publication).
  */
 public class ModelFileView {
     private final boolean supported;

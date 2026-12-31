@@ -70,14 +70,14 @@ public class ClientRootCommand {
                 if (target == null)
                     return Suggestions.empty();
                 Set<String> vars = Sets.newHashSet();
-                // v.roaming 变量
+                // v.roaming variables
                 if (cap.getExpressionRuntime().roamingState().isPresent()) {
                     for (var member : RoamingMember.values()) {
                         vars.add(String.format("v.roaming.%s", member.memberName()));
                     }
                 }
 
-                // 其他上下文变量
+                // Other context variables
                 for (var symbol : cap.getExpressionRuntime().metadata()
                     .map(com.elfmcys.ysm.model.resource.client.AnimationStore.Metadata::publishedSymbols)
                     .orElse(java.util.List.of())) {
@@ -87,7 +87,7 @@ public class ClientRootCommand {
                     }
                 }
 
-                // 自定义函数
+                // Custom functions
                 for (var name : target.animationStore().functions().keySet()) {
                     vars.add(String.format("fn.%s", name));
                 }

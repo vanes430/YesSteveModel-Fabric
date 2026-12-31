@@ -3,7 +3,7 @@ package com.elfmcys.ysm.event;
 import net.minecraft.world.entity.LivingEntity;
 
 /**
- * 盾牌格挡冷却查询，状态由 LivingEntityShieldMixin 维护
+ * Shield block cooldown query; state maintained by LivingEntityShieldMixin
  */
 public final class LivingShieldBlockEvent {
     private LivingShieldBlockEvent() {}

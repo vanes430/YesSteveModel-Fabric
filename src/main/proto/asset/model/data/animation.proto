@@ -30,7 +30,7 @@ message BoneKeyFrame {
   float start_tick = 1;
   EasingType easing_type = 2;
   repeated ExpressionValue pre = 3;
-  repeated ExpressionValue post = 4;  // pre == post 时该值为空
+  repeated ExpressionValue post = 4;  // Empty when pre == post
 }
 
 message BoneAnimation {

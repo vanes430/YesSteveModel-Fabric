@@ -11,7 +11,7 @@ import java.util.List;
  *
  * <p>
  * Seam: decodes command boundaries for [command
- * selection](docs/architecture/model-management/sessions/overview.md#新使用与选择资格).
+ * selection](docs/architecture/model-management/sessions/overview.md#new-usage-and-selection-eligibility).
  */
 public final class ModelSelectorArgument implements ArgumentType<String> {
     public static ModelSelectorArgument selector() {

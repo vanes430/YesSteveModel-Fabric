@@ -20,7 +20,7 @@ public abstract class AbstractArrowEntityMixin implements IArrowExtraInfo {
     @Unique
     private String shootItemId = StringUtils.EMPTY;
 
-    // 26.1.2: inGround 字段改为实体同步数据，原生存取走 protected isInGround()
+    // 26.1.2: inGround is now synced entity data; vanilla access uses protected isInGround()
     @Shadow
     protected abstract boolean isInGround();
 
@@ -50,7 +50,7 @@ public abstract class AbstractArrowEntityMixin implements IArrowExtraInfo {
         if (!YesSteveModel.isAvailable()) {
             return;
         }
-        // 设置 owner 时，缓存一下射击时主手物品 ID，用于 molang
+        // When owner is set, cache main-hand item ID at shot time for Molang
         if (owner instanceof LivingEntity livingEntity) {
             Identifier key = BuiltInRegistries.ITEM.getKey(livingEntity.getMainHandItem().getItem());
             if (key != null) {

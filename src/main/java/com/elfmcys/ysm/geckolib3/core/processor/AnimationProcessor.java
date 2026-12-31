@@ -58,7 +58,7 @@ public class AnimationProcessor<TEntity extends Entity> {
     private final ReferenceArrayList<BoneTopLevelSnapshot> modelBones = new ReferenceArrayList<>();
     private Object2ReferenceMap<String, List<EventProgram>> eventHandlers = Object2ReferenceMaps.emptyMap();
     private final Int2ReferenceOpenHashMap<BoneTopLevelSnapshot> modelBonesMap = new Int2ReferenceOpenHashMap<>();
-    private final ArrayDeque<BoneTopLevelSnapshot> activeModelBones = new ArrayDeque<>(); // 即使更新开销大也比链表更优
+    private final ArrayDeque<BoneTopLevelSnapshot> activeModelBones = new ArrayDeque<>(); // Better than linked list even with update cost
     private final AnimationVec3 blendedPoint = new AnimationVec3();
     private final Vector3f sampledPoint = new Vector3f();
 
@@ -102,14 +102,14 @@ public class AnimationProcessor<TEntity extends Entity> {
         AnimationData manager = this.animatable.getAnimationData();
         for (IAnimationController<AnimatableEntity<TEntity>> controller : manager.getAnimationControllers()) {
             if (shouldTick) {
-                // 将当前控制器设置为动画测试事件
-                // 处理动画并向点队列添加新值
+                // Set current controller on animation test event
+                // Process animations and enqueue new values
                 controller.process(event, evaluation, allowEmitting);
             }
-            // 解决一个历史遗留问题而保留的动画混合
+            // Animation blending retained for legacy compatibility
             @Deprecated
             boolean blendRotation = controller.blendRotation();
-            // 遍历每个骨骼，并对属性进行插值计算
+            // Iterate each bone and interpolate its properties
             controller.visitBoneAnimationQueues(boneAnimation -> {
                 BoneTopLevelSnapshot snapshot = boneAnimation.getSnapshot();
                 if (!snapshot.hasAnimation) {
@@ -126,7 +126,7 @@ public class AnimationProcessor<TEntity extends Entity> {
                     }
                     snapshot.lastRotationUpdateTime = renderTicks;
                     if (blendRotation) {
-                        // 此处假设旧版 blendRotation 只有高并行动画在用，并且该类型动画永不结束，所以尾过渡进度永远为 0。实际上也理应如此
+                        // Assumes legacy blendRotation is only used by high-priority parallel animations that never end, so end transition progress is always 0
                         pointData.add(blendedPoint);
                         snapshot.rotation.set(pointData);
                     } else {
@@ -155,13 +155,13 @@ public class AnimationProcessor<TEntity extends Entity> {
             });
         }
 
-        // 追踪哪些骨骼应用了动画，并最终将没有动画的骨骼过渡到默认值
+        // Track animated bones and transition unanimated ones back to defaults
         var activeBoneIterator = activeModelBones.iterator();
         while (activeBoneIterator.hasNext()) {
             var snapshot = activeBoneIterator.next();
             var active = false;
 
-            // 处理旋转尾过渡
+            // Handle rotation end transition
             if (snapshot.isCurrentlyRunningRotationAnimation) {
                 active = true;
                 snapshot.isCurrentlyRunningRotationAnimation = false;
@@ -180,7 +180,7 @@ public class AnimationProcessor<TEntity extends Entity> {
                 }
             }
 
-            // 处理位移尾过渡
+            // Handle position end transition
             if (snapshot.isCurrentlyRunningPositionAnimation) {
                 active = true;
                 snapshot.isCurrentlyRunningPositionAnimation = false;
@@ -198,7 +198,7 @@ public class AnimationProcessor<TEntity extends Entity> {
                 }
             }
 
-            // 处理缩放尾过渡，终点为 1,1,1
+            // Handle scale end transition targeting 1,1,1
             if (snapshot.isCurrentlyRunningScaleAnimation) {
                 active = true;
                 snapshot.isCurrentlyRunningScaleAnimation = false;

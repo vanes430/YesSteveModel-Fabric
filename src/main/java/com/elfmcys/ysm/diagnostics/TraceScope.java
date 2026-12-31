@@ -15,7 +15,7 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>
  * Seam: implements diagnostic ownership and retirement in the [runtime
- * lifecycle](docs/architecture/runtime/overview.md#跟踪归属与结算).
+ * lifecycle](docs/architecture/runtime/overview.md#tracking-ownership-and-settlement).
  */
 public final class TraceScope {
     public enum AnimationRange {

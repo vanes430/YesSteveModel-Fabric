@@ -63,7 +63,7 @@ public class ParticleSpawner {
         }
         ParticleEngine particleEngine = Minecraft.getInstance().particleEngine;
         if (count == 0) {
-            // 单个粒子准确在指定位置生成
+            // Spawn a single particle exactly at the specified position
             Vec3 offset = new Vec3(pos.x(), pos.y(), pos.z());
             if (!absPos) {
                 if (entity instanceof Player player) {
@@ -89,7 +89,7 @@ public class ParticleSpawner {
                 }
             });
         } else {
-            // 多个粒子就需要加点随机了
+            // Add randomness when spawning multiple particles
             for (int i = 0; i < count; ++i) {
                 createParticle(entity, pos, delta, particleSpeed, particleLifeTime, particleEngine, particleOptions,
                     absPos, random);

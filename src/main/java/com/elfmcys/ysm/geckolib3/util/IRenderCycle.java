@@ -7,9 +7,9 @@ package com.elfmcys.ysm.geckolib3.util;
 
 public interface IRenderCycle {
     /**
-     * IRenderCycle 名称
+     * IRenderCycle name
      *
-     * @return 名称
+     * @return name
      */
     String name();
 }

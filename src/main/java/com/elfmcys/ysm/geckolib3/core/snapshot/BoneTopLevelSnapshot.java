@@ -4,12 +4,12 @@ import com.elfmcys.ysm.geckolib3.model.AnimatedGeoBone;
 import org.joml.Vector3f;
 
 /**
- * 同一个 AnimationProcessor 内每个 IBone 的 BoneTopLevelSnapshot 是唯一的
+ * Each IBone has a unique BoneTopLevelSnapshot within an AnimationProcessor
  */
 public class BoneTopLevelSnapshot extends BoneSnapshot {
     public final AnimatedGeoBone bone;
 
-    // 历史遗留问题，CodedAnimationController 的并行动画控制器需要缓存旋转参数
+    // Legacy issue: parallel CodedAnimationController needs to cache rotation parameters
     @Deprecated
     public final Vector3f cachedPointData = new Vector3f();
 

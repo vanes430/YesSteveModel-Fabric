@@ -11,7 +11,7 @@ import java.util.List;
  * after failure; closing a client service does not reset this process collector.
  *
  * <p>
- * Seam: owns the publication gate for [declaration admission](docs/architecture/integration/overview.md#扩展接纳与声明发布).
+ * Seam: owns the publication gate for [declaration admission](docs/architecture/integration/overview.md#extension-admission-and-declaration-publication).
  */
 public final class MolangDeclarationBootstrap {
     private static final MolangExtensions.Collector COLLECTOR = new MolangExtensions.Collector();

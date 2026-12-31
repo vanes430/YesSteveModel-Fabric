@@ -33,7 +33,7 @@ import us.hebi.quickbuf.ProtoMessage;
  * request and must not become legal absence or a successful send.
  *
  * <p>
- * <b>Seam:</b> [range production failure](docs/architecture/network/overview.md#失败归属).
+ * <b>Seam:</b> [range production failure](docs/architecture/network/overview.md#failure-attribution).
  */
 final class RangePacket implements CancellablePacket {
     static final int FRAGMENT_BYTES = 24 * 1024;

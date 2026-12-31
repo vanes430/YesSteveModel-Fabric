@@ -24,7 +24,7 @@ import java.util.function.Supplier;
  * can enter its internal window. These rules do not synchronize live host inputs.
  *
  * <p>
- * Seam: establishes [execution authority and task handoff](docs/architecture/animation/entity-lifecycle.md#执行权与任务交接).
+ * Seam: establishes [execution authority and task handoff](docs/architecture/animation/entity-lifecycle.md#execution-authority-and-task-handoff).
  */
 final class EntityExecutionLifecycle {
     /**

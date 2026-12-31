@@ -37,8 +37,8 @@ import com.elfmcys.ysm.model.session.client.state.ActivationSnapshot;
  * Ownership: an accepted attempt owns the supplied lease until a holder takes ownership or the attempt closes it.
  *
  * <p>
- * Seam: implements [complete installation and replacement](docs/architecture/animation/entity-lifecycle.md#模型使用与完整安装)
- * and [installation publication](docs/architecture/animation/entity-lifecycle.md#安装发布结果).
+ * Seam: implements [complete installation and replacement](docs/architecture/animation/entity-lifecycle.md#model-usage-and-full-installation)
+ * and [installation publication](docs/architecture/animation/entity-lifecycle.md#installation-publication-result).
  */
 final class EntityModelBinding implements AutoCloseable {
     private static final TraceCounter INSTALL_ALLOCATION_FAILURE =

@@ -53,7 +53,7 @@ public class VehiclePredicate implements IAnimationPredicate<CustomHumanoidEntit
             }
         }
 
-        // 兼容旧版本的几个动画
+        // Compatibility for a few legacy animations
         if (vehicle instanceof Pig) {
             return playAnimation(event, "ride_pig", LoopType.LOOP);
         }
@@ -65,7 +65,7 @@ public class VehiclePredicate implements IAnimationPredicate<CustomHumanoidEntit
             return playAnimation(event, "boat", LoopType.LOOP);
         }
 
-        // carry on 兼容
+        // Carry On compatibility
         boolean playerIsOnPrincess = entity instanceof Player player && CarryOnCompat.isCarryOnPrincess(player);
         if (playerIsOnPrincess) {
             return playAnimation(event, "carryon:princess", LoopType.LOOP);

@@ -3,7 +3,7 @@ package com.elfmcys.ysm.client.compat.immersivemelodies;
 import net.minecraft.world.entity.LivingEntity;
 
 /**
- * Immersive Melodies 在 Fabric 26.1.2 上不存在，保留空实现以维持调用点结构。
+ * Immersive Melodies does not exist on Fabric 26.1.2; keep no-op implementation to preserve call-site structure.
  */
 public class ImmersiveMelodiesCompat {
     public static void init() {}

@@ -7,7 +7,7 @@ import java.util.Objects;
  *
  * <p>
  * Seam: implements delivery failure in [storage
- * execution](docs/architecture/model-management/storage/overview.md#数据库执行).
+ * execution](docs/architecture/model-management/storage/overview.md#database-execution).
  */
 public final class StorageDeliveryException extends RuntimeException {
     public enum CommitState {

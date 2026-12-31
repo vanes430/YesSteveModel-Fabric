@@ -11,14 +11,14 @@ public class InputCheckUtil {
         GLFW.GLFW_MOD_SHIFT | GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_ALT | GLFW.GLFW_MOD_SUPER;
 
     /**
-     * 仅匹配键位，不检查修饰键。
+     * Match key only; ignore modifiers.
      */
     public static boolean keyIsMatch(YsmKeyEvent event, KeyMapping keyMapping) {
         return keyMapping.matches(new KeyEvent(event.key(), event.scanCode(), event.modifiers()));
     }
 
     /**
-     * 匹配键位，且要求 Alt 修饰键状态与期望一致（Forge KeyModifier 的替代品）。
+     * Match key and require Alt modifier state to match (replacement for Forge KeyModifier).
      */
     public static boolean keyIsMatch(YsmKeyEvent event, KeyMapping keyMapping, boolean needAlt) {
         if (!keyMapping.matches(new KeyEvent(event.key(), event.scanCode(), event.modifiers()))) {
@@ -30,19 +30,19 @@ public class InputCheckUtil {
 
     public static boolean isInGame() {
         Minecraft mc = Minecraft.getInstance();
-        // 不能是加载界面
+        // Cannot be a loading screen
         if (mc.getOverlay() != null) {
             return false;
         }
-        // 不能打开任何 GUI
+        // No GUI may be open
         if (mc.screen != null) {
             return false;
         }
-        // 当前窗口捕获鼠标操作
+        // Window must capture mouse input
         if (!mc.mouseHandler.isMouseGrabbed()) {
             return false;
         }
-        // 选择了当前窗口
+        // Window must be focused
         return mc.isWindowActive();
     }
 }

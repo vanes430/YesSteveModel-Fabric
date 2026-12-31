@@ -2,7 +2,7 @@ package com.elfmcys.ysm.mclib.utils;
 
 public class MathHelper {
     /**
-     * 将角度减小到 -180 到 +180 之间的角度，并进行 360 度检查
+     * Wrap angle into [-180, +180] with 360-degree check
      */
     public static float wrapDegrees(float value) {
         value = value % 360.0F;
@@ -16,7 +16,7 @@ public class MathHelper {
     }
 
     /**
-     * 将角度减小到 -180 到 +180 之间的角度，并进行 360 度检查
+     * Wrap angle into [-180, +180] with 360-degree check
      */
     public static double wrapDegrees(double value) {
         value = value % 360.0D;
@@ -30,7 +30,7 @@ public class MathHelper {
     }
 
     /**
-     * 调整角度，使其值在 [-180, 180]
+     * Normalize angle into [-180, 180]
      */
     public static int wrapDegrees(int angle) {
         angle = angle % 360;

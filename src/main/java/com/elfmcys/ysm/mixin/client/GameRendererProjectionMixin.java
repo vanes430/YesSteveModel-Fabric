@@ -11,8 +11,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * 26.1.2 的投影矩阵只在 GPU 侧。renderLevel 里通过 ProjectionMatrixBuffer.getBuffer(Matrix4f) 上传透视投影， 包一层拿到 CPU 副本给原生渲染器（避免脆弱的 LVT
- * 捕获）。
+ * In 26.1.2, projection matrix lives GPU-side only. Capture a CPU copy when ProjectionMatrixBuffer.getBuffer(Matrix4f) uploads it in renderLevel (avoiding fragile LVT
+ * captures).
  */
 @Mixin(GameRenderer.class)
 public abstract class GameRendererProjectionMixin {

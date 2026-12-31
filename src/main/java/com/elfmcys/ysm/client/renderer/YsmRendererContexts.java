@@ -5,8 +5,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 
 /**
- * 26.1.2 中 EntityRendererProvider.Context 的全部组成部分都由 EntityRenderDispatcher 持有，这里通过访问器 mixin 取回并组装， 避免维护第二份
- * EquipmentAssetManager 之类的资源。
+ * In 26.1.2, all parts of EntityRendererProvider.Context are held by EntityRenderDispatcher; retrieve and assemble them via an accessor mixin to avoid maintaining a second copy of
+ * resources like EquipmentAssetManager.
  */
 public final class YsmRendererContexts {
     private static EntityRendererProvider.Context context;

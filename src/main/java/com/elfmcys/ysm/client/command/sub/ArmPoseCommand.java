@@ -13,10 +13,10 @@ import net.minecraft.network.chat.Component;
 import java.util.List;
 
 /**
- * 第一人称手臂摆放的实时调参命令。
+ * Live tuning command for first-person arm placement.
  *
  * <p>
- * 用法：{@code /ysmclient armpose} 查看当前值；{@code /ysmclient armpose <轴> <值>} 设置单个轴。 例如
+ * Usage: {@code /ysmclient armpose} to view current values; {@code /ysmclient armpose <axis> <value>} to set a single axis. Example:
  * {@code /ysmclient armpose y -1.2}、{@code /ysmclient armpose pitch 15}。
  */
 public class ArmPoseCommand {
@@ -33,16 +33,16 @@ public class ArmPoseCommand {
     }
 
     private static int print(CommandContext<FabricClientCommandSource> ctx) {
-        return report(ctx, "当前手臂摆放：" + ArmPoseState.describe());
+        return report(ctx, "Current arm pose: " + ArmPoseState.describe());
     }
 
     private static int set(CommandContext<FabricClientCommandSource> ctx) {
         var axis = StringArgumentType.getString(ctx, "axis");
         float value = FloatArgumentType.getFloat(ctx, "value");
         if (!ArmPoseState.set(axis, value)) {
-            return report(ctx, "未知的轴：" + axis + "，可用：" + String.join(" / ", AXES));
+            return report(ctx, "Unknown axis: " + axis + ", available: " + String.join(" / ", AXES));
         }
-        return report(ctx, axis + " = " + value + "，当前：" + ArmPoseState.describe());
+        return report(ctx, axis + " = " + value + ", current: " + ArmPoseState.describe());
     }
 
     private static int report(CommandContext<FabricClientCommandSource> ctx, String message) {

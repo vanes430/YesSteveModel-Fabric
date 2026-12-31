@@ -22,8 +22,8 @@ import java.util.function.Function;
  * after this page ends.
  *
  * <p>
- * Seam: implements [page result handoff](docs/architecture/client-presentation/overview.md#页面需求与展示消费) and [page
- * retirement](docs/architecture/client-presentation/overview.md#生命周期与失败).
+ * Seam: implements [page result handoff](docs/architecture/client-presentation/overview.md#page-demand-and-presentation-consumption) and [page
+ * retirement](docs/architecture/client-presentation/overview.md#lifecycle-and-failure).
  */
 public final class PageImages implements AutoCloseable {
     private final ClientAssetBatch firstBatch;

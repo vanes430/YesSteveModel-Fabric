@@ -25,7 +25,7 @@ import java.util.Set;
  * ownership transfer. The caller excludes close while a compilation or borrow is active.
  *
  * <p>
- * Seam: supports [frozen input reuse](docs/architecture/asset-pipeline/overview.md#冻结输入与单向转换); an uncaptured file is
+ * Seam: supports [frozen input reuse](docs/architecture/asset-pipeline/overview.md#frozen-inputs-and-one-way-conversion); an uncaptured file is
  * not fetched from the original source after freezing.
  */
 public interface CaptureData extends AutoCloseable {

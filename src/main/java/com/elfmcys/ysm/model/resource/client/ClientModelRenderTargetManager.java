@@ -453,7 +453,7 @@ public final class ClientModelRenderTargetManager implements AutoCloseable {
      * not depend on the originating target lease staying open.
      *
      * <p>
-     * <b>Seam:</b> [playback admission](docs/architecture/model-management/audio/overview.md#接纳与读取).
+     * <b>Seam:</b> [playback admission](docs/architecture/model-management/audio/overview.md#admission-and-reads).
      *
      * @param source the non-null verified media source with its retained first chunk
      * @return an owned sequential capability bound to this representation and the captured fetcher

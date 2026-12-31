@@ -20,7 +20,7 @@ public class CustomVehicleRenderer extends GeoEntityRenderer<Entity, CustomVehic
     }
 
     /**
-     * 由 EntityRenderDispatcherMixin 在 submit 阶段调用。
+     * Called by EntityRenderDispatcherMixin during the submit stage.
      */
     public void submitVehicle(Entity entity, float yaw, float partialTick, PoseStack poseStack,
         SubmitNodeCollector collector, CameraRenderState cameraState, int packedLight) {

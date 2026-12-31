@@ -6,7 +6,7 @@ public final class FileSizeUtils {
     private static final String[] UNITS = new String[] {"B", "kB", "MB", "GB", "TB"};
 
     /**
-     * 来自 https://stackoverflow.com/a/5599842
+     * From https://stackoverflow.com/a/5599842
      */
     public static String size(long size) {
         if (size <= 0) {

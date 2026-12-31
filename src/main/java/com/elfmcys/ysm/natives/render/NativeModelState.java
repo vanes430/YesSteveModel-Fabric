@@ -31,7 +31,7 @@ import java.util.function.Function;
  * the baked backing in native state.
  *
  * <p>
- * Seam: implements the [frame publication and borrow contract](docs/architecture/rendering/overview.md#帧状态发布与借用).
+ * Seam: implements the [frame publication and borrow contract](docs/architecture/rendering/overview.md#frame-state-publication-and-borrowing).
  */
 public final class NativeModelState extends NativeObject {
     private static final int BONE_INFO_INT_COUNT = 8;

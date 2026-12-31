@@ -1,7 +1,7 @@
 package com.elfmcys.ysm.client.input;
 
 /**
- * Fabric 没有 Forge 的 InputEvent.MouseButton，这里用等价的轻量记录承载原始鼠标事件。
+ * Fabric has no Forge InputEvent.MouseButton; use an equivalent lightweight record for raw mouse events.
  */
 public record YsmMouseEvent(int button, int action, int modifiers) {
     public int getButton() {

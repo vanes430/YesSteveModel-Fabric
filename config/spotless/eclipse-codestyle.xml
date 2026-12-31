@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <profiles version="12">
     <profile kind="CodeFormatterProfile" name="P3C-CodeStyle" version="13">
-        <!--可变参数的... Idea没有对应的配置项，强制insert-->
+        <!--IDEA has no corresponding setting for varargs ..., force insert-->
         <setting id="org.eclipse.jdt.core.formatter.insert_space_after_ellipsis" value="insert"/>
-        <!--枚举值之间 Idea没有对应的配置项，强制insert-->
+        <!--IDEA has no corresponding setting between enum values, force insert-->
         <setting id="org.eclipse.jdt.core.formatter.insert_space_after_comma_in_enum_declarations" value="insert"/>
 
         <!--org.eclipse.jdt.core.formatter.insert_space_before_comma_in_method_invocation_arguments=Java:SPACE_BEFORE_COMMA-->
         <!--org.eclipse.jdt.core.formatter.insert_space_before_comma_in_method_declaration_parameters=Java:SPACE_BEFORE_COMMA
-        由于IDEA只有一个SPACE_BEFORE_COMMA选项，所以统一设置 insert_space_before_comma 为 do not insert
+        Since IDEA only has a single SPACE_BEFORE_COMMA option, uniformly set insert_space_before_comma to do not insert
         -->
         <setting id="org.eclipse.jdt.core.formatter.insert_space_before_comma_in_method_declaration_parameters"
                  value="do not insert"/>
@@ -49,7 +49,7 @@
 
         <!--org.eclipse.jdt.core.formatter.insert_space_after_comma_in_type_arguments=Java:SPACE_AFTER_COMMA_IN_TYPE_ARGUMENTS-->
         <setting id="org.eclipse.jdt.core.formatter.insert_space_after_comma_in_type_arguments" value="insert"/>
-        <!--IDEA只有一个配置项SPACE_AFTER_COMMA，insert_space_after_comma*统一设置成insert-->
+        <!--IDEA only has a single SPACE_AFTER_COMMA option, uniformly set insert_space_after_comma* to insert-->
         <setting id="org.eclipse.jdt.core.formatter.insert_space_after_comma_in_constructor_declaration_parameters"
                  value="insert"/>
         <setting id="org.eclipse.jdt.core.formatter.insert_space_after_comma_in_for_increments" value="insert"/>
@@ -92,16 +92,16 @@
         <setting id="org.eclipse.jdt.core.formatter.insert_space_after_colon_in_for" value="insert"/>
         <setting id="org.eclipse.jdt.core.formatter.insert_space_after_colon_in_labeled_statement" value="insert"/>
 
-        <!--IDEA不支持配置，默认do not insert-->
+        <!--Not configurable in IDEA, default to do not insert-->
         <setting id="org.eclipse.jdt.core.formatter.insert_space_before_colon_in_default" value="do not insert"/>
         <setting id="org.eclipse.jdt.core.formatter.insert_space_before_colon_in_labeled_statement"
                  value="do not insert"/>
         <setting id="org.eclipse.jdt.core.formatter.insert_space_before_colon_in_case" value="do not insert"/>
-        <!--这个在Eclipse也没有找到配置的地方-->
+        <!--Could not find a configuration option for this in Eclipse either-->
         <setting id="org.eclipse.jdt.core.formatter.insert_space_after_colon_in_case" value="do not insert"/>
 
         <!--org.eclipse.jdt.core.formatter.insert_space_before_semicolon=Java:SPACE_BEFORE_SEMICOLON
-        程序导入的时候强制将SPACE_BEFORE_SEMICOLON设置为false
+        Force SPACE_BEFORE_SEMICOLON to false when importing
         -->
         <setting id="org.eclipse.jdt.core.formatter.insert_space_before_semicolon_in_try_resources"
                  value="do not insert"/>
@@ -112,7 +112,7 @@
         <setting id="org.eclipse.jdt.core.formatter.insert_space_after_semicolon_in_for" value="insert"/>
         <setting id="org.eclipse.jdt.core.formatter.insert_space_after_semicolon_in_try_resources" value="insert"/>
 
-        <!--IDEA不支持配置,do not insert-->
+        <!--Not configurable in IDEA, do not insert-->
         <setting id="org.eclipse.jdt.core.formatter.insert_space_between_empty_parens_in_enum_constant"
                  value="do not insert"/>
         <setting
@@ -121,7 +121,7 @@
         <setting id="org.eclipse.jdt.core.formatter.insert_space_between_empty_parens_in_constructor_declaration"
                  value="do not insert"/>
 
-        <!--IDEA不支持，使用默认-->
+        <!--Not supported by IDEA, use default-->
         <setting id="org.eclipse.jdt.core.formatter.insert_space_after_postfix_operator" value="do not insert"/>
         <setting id="org.eclipse.jdt.core.formatter.insert_space_before_postfix_operator" value="do not insert"/>
 
@@ -129,7 +129,7 @@
         <setting id="org.eclipse.jdt.core.formatter.insert_space_after_binary_operator" value="insert"/>
         <setting id="org.eclipse.jdt.core.formatter.insert_space_before_binary_operator" value="insert"/>
 
-        <!--IDEA不支持配置，使用如下值，两者对应-->
+        <!--Not configurable in IDEA, use the following values which correspond to each other-->
         <setting
                 id="org.eclipse.jdt.core.formatter.insert_space_after_opening_angle_bracket_in_parameterized_type_reference"
                 value="do not insert"/>
@@ -164,7 +164,7 @@
         <!--org.eclipse.jdt.core.formatter.insert_space_after_closing_brace_in_block=Java:<Programmatic>-->
         <setting id="org.eclipse.jdt.core.formatter.insert_space_after_closing_brace_in_block" value="insert"/>
 
-        <!--IDEA使用了对应的配置：Java:SPACE_WITHIN_ARRAY_INITIALIZER_BRACES，但感觉不太好，IDEA默认不插入，Eclipse也使用不插入-->
+        <!--IDEA uses Java:SPACE_WITHIN_ARRAY_INITIALIZER_BRACES, which does not look great; IDEA defaults to not inserting, so Eclipse also does not insert-->
         <setting id="org.eclipse.jdt.core.formatter.insert_space_before_closing_brace_in_array_initializer"
                  value="do not insert"/>
 
@@ -300,7 +300,7 @@
                  value="do not insert"/>
 
 
-        <!--下面两个对应IDEA中的一个配置Java:SPACE_AROUND_ASSIGNMENT_OPERATORS，使用insert-->
+        <!--The following two correspond to IDEA's Java:SPACE_AROUND_ASSIGNMENT_OPERATORS, use insert-->
         <setting id="org.eclipse.jdt.core.formatter.insert_space_after_assignment_operator" value="insert"/>
         <setting id="org.eclipse.jdt.core.formatter.insert_space_before_assignment_operator" value="insert"/>
 
@@ -312,7 +312,7 @@
         <!--org.eclipse.jdt.core.formatter.insert_space_before_opening_paren_in_try=Java:SPACE_BEFORE_TRY_PARENTHESES-->
         <setting id="org.eclipse.jdt.core.formatter.insert_space_before_opening_paren_in_try" value="insert"/>
 
-        <!--下面两个对应IDEA中的一个配置Java:SPACE_AROUND_UNARY_OPERATOR，使用do not insert-->
+        <!--The following two correspond to IDEA's Java:SPACE_AROUND_UNARY_OPERATOR, use do not insert-->
         <setting id="org.eclipse.jdt.core.formatter.insert_space_before_unary_operator" value="do not insert"/>
         <setting id="org.eclipse.jdt.core.formatter.insert_space_after_unary_operator" value="do not insert"/>
 
@@ -337,7 +337,7 @@
         <!--org.eclipse.jdt.core.formatter.insert_space_before_opening_paren_in_switch=Java:SPACE_BEFORE_SWITCH_PARENTHESES-->
         <setting id="org.eclipse.jdt.core.formatter.insert_space_before_opening_paren_in_switch" value="insert"/>
 
-        <!--下面两个对应IDEA中的一个配置Java:SPACE_AROUND_LAMBDA_ARROW，使用insert-->
+        <!--The following two correspond to IDEA's Java:SPACE_AROUND_LAMBDA_ARROW, use insert-->
         <setting id="org.eclipse.jdt.core.formatter.insert_space_before_lambda_arrow" value="insert"/>
         <setting id="org.eclipse.jdt.core.formatter.insert_space_after_lambda_arrow" value="insert"/>
         <!--SPACE_WITHIN_EMPTY_ARRAY_INITIALIZER_BRACES-->
@@ -353,7 +353,7 @@
         <setting id="org.eclipse.jdt.core.formatter.insert_new_line_in_empty_enum_declaration" value="do not insert"/>
         <!--Idea -> Wrapping And Braces -> Simple method in one line -->
         <setting id="org.eclipse.jdt.core.formatter.insert_new_line_in_empty_method_body" value="do not insert"/>
-        <!--因为Idea不支持配置，所以设置为 Idea默认值-->
+        <!--Not configurable in IDEA, so use IDEA's default value-->
 
         <setting id="org.eclipse.jdt.core.formatter.insert_new_line_after_annotation_on_package" value="do not insert"/>
         <setting id="org.eclipse.jdt.core.formatter.insert_new_line_after_annotation_on_parameter"
@@ -363,7 +363,7 @@
         <setting id="org.eclipse.jdt.core.formatter.insert_new_line_in_empty_enum_constant" value="do not insert"/>
         <setting id="org.eclipse.jdt.core.formatter.insert_new_line_after_type_annotation" value="do not insert"/>
         <setting id="org.eclipse.jdt.core.formatter.insert_new_line_after_label" value="insert"/>
-        <!--Idea可以通过Wrap Always实现 TODO-->
+        <!--Can be achieved in IDEA via Wrap Always TODO-->
         <setting id="org.eclipse.jdt.core.formatter.insert_new_line_after_annotation_on_field" value="insert"/>
         <setting id="org.eclipse.jdt.core.formatter.insert_new_line_after_annotation_on_method" value="insert"/>
         <setting id="org.eclipse.jdt.core.formatter.insert_new_line_after_annotation_on_local_variable" value="insert"/>
@@ -397,7 +397,7 @@
         <setting id="org.eclipse.jdt.core.formatter.comment.format_javadoc_comments" value="true"/>
         <!--org.eclipse.jdt.core.formatter.comment.clear_blank_lines_in_javadoc_comment=<Programmatic>-->
         <setting id="org.eclipse.jdt.core.formatter.comment.clear_blank_lines_in_javadoc_comment" value="false"/>
-        <!--IDEA无对应设置，所以关闭对block comment的格式化 -->
+        <!--No corresponding setting in IDEA, so disable formatting for block comments-->
         <setting id="org.eclipse.jdt.core.formatter.comment.format_block_comments" value="false"/>
         <setting id="org.eclipse.jdt.core.formatter.comment.clear_blank_lines_in_block_comment" value="false"/>
         <setting id="org.eclipse.jdt.core.formatter.comment.new_lines_at_block_boundaries" value="true"/>
@@ -411,7 +411,7 @@
         <!--org.eclipse.jdt.core.formatter.enabling_tag=FORMATTER_ON_TAG-->
         <setting id="org.eclipse.jdt.core.formatter.enabling_tag" value="@formatter:on"/>
 
-        <!--下面的没有IDEA对应项，在代码里面对IDEA中使用默认值即可,LINE_COMMENT_AT_FIRST_COLUMN BLOCK_COMMENT_AT_FIRST_COLUMN设置为false-->
+        <!--No corresponding IDEA options below; use defaults in IDEA, set LINE_COMMENT_AT_FIRST_COLUMN and BLOCK_COMMENT_AT_FIRST_COLUMN to false-->
         <setting id="org.eclipse.jdt.core.formatter.never_indent_block_comments_on_first_column" value="false"/>
         <setting id="org.eclipse.jdt.core.formatter.comment.insert_new_line_before_root_tags" value="insert"/>
         <setting id="org.eclipse.jdt.core.formatter.comment.indent_root_tags" value="true"/>
@@ -429,7 +429,7 @@
         <setting id="org.eclipse.jdt.core.formatter.comment.format_html" value="true"/>
 
         <setting id="org.eclipse.jdt.core.formatter.join_lines_in_comments" value="true"/>
-        <!--和IDEA保持一致，注释换行-->
+        <!--Keep consistent with IDEA, wrap comments-->
         <setting id="org.eclipse.jdt.core.formatter.comment.indent_parameter_description" value="true"/>
         <setting id="org.eclipse.jdt.core.formatter.comment.insert_new_line_for_parameter" value="do not insert"/>
 
@@ -455,7 +455,7 @@
         <!--org.eclipse.jdt.core.formatter.blank_lines_before_package=Java:BLANK_LINES_BEFORE_PACKAGE-->
         <setting id="org.eclipse.jdt.core.formatter.blank_lines_before_package" value="0"/>
 
-        <!--下面IDEA没有对应设置，使用对应值即可-->
+        <!--No corresponding IDEA setting below, use the corresponding values-->
         <setting id="org.eclipse.jdt.core.formatter.align_fields_grouping_blank_lines" value="2147483647"/>
         <setting id="org.eclipse.jdt.core.formatter.blank_lines_before_new_chunk" value="1"/>
         <setting id="org.eclipse.jdt.core.formatter.blank_lines_before_member_type" value="1"/>
@@ -479,7 +479,7 @@
         <setting id="org.eclipse.jdt.core.formatter.tabulation.char" value="space"/>
 
 
-        <!--下面IDEA没有对应设置，使用对应值即可-->
+        <!--No corresponding IDEA setting below, use the corresponding values-->
         <setting id="org.eclipse.jdt.core.formatter.indent_statements_compare_to_block" value="true"/>
         <setting id="org.eclipse.jdt.core.formatter.indent_body_declarations_compare_to_annotation_declaration_header"
                  value="true"/>
@@ -507,7 +507,7 @@
         <setting id="org.eclipse.jdt.core.formatter.alignment_for_conditional_expression" value="16"/>
         <setting id="org.eclipse.jdt.core.formatter.alignment_for_expressions_in_array_initializer" value="16"/>
 
-        <!--下面没有对应的IDEA设置，Eclipse先使用对应值-->
+        <!--No corresponding IDEA setting below, Eclipse uses these values for now-->
         <setting id="org.eclipse.jdt.core.formatter.alignment_for_enum_constants" value="16"/>
         <setting id="org.eclipse.jdt.core.formatter.alignment_for_arguments_in_enum_constant" value="16"/>
         <setting id="org.eclipse.jdt.core.formatter.alignment_for_parameterized_type_references" value="16"/>
@@ -531,7 +531,7 @@
         <setting id="org.eclipse.jdt.core.formatter.alignment_for_multiple_fields" value="16"/>
         <setting id="org.eclipse.jdt.core.formatter.alignment_for_expressions_in_for_loop_header" value="16"/>
 
-        <!--IDEA默认配置在同一行，Eclipse使用对应值即可-->
+        <!--IDEA keeps on the same line by default, Eclipse uses the corresponding values-->
         <setting id="org.eclipse.jdt.core.formatter.parentheses_positions_in_for_statment" value="common_lines"/>
         <setting id="org.eclipse.jdt.core.formatter.parentheses_positions_in_method_invocation" value="common_lines"/>
         <setting id="org.eclipse.jdt.core.formatter.parentheses_positions_in_switch_statement" value="common_lines"/>
@@ -547,10 +547,10 @@
         <!--Java:BINARY_OPERATION_SIGN_ON_NEXT_LINE-->
         <setting id="org.eclipse.jdt.core.formatter.wrap_before_binary_operator" value="true"/>
 
-        <!--ASSIGNMENT_WRAP 需要设置为 WRAP_AS_NEEDED  WRAP_AS_NEEDED . Add in jdt.core-3.12，it's not work in previous version -->
+        <!--ASSIGNMENT_WRAP needs to be set to WRAP_AS_NEEDED. Added in jdt.core-3.12, does not work in previous versions-->
         <setting id="org.eclipse.jdt.core.formatter.wrap_before_assignment_operator" value="false"/>
 
-        <!--IDEA无配置项，Eclipse使用对应值即可-->
+        <!--No IDEA option, Eclipse uses the corresponding values-->
         <setting id="org.eclipse.jdt.core.formatter.wrap_before_or_operator_multicatch" value="true"/>
         <setting id="org.eclipse.jdt.core.formatter.wrap_before_conditional_operator" value="true"/>
         <setting id="org.eclipse.jdt.core.formatter.wrap_outer_expressions_when_nested" value="true"/>
@@ -569,7 +569,7 @@
         <setting id="org.eclipse.jdt.core.formatter.number_of_empty_lines_to_preserve" value="1"/>
         <setting id="org.eclipse.jdt.core.formatter.join_wrapped_lines" value="true"/>
 
-        <!--统一为end_of_lint，IDEA默认一致-->
+        <!--Unified to end_of_line, consistent with IDEA default-->
         <setting id="org.eclipse.jdt.core.formatter.brace_position_for_method_declaration" value="end_of_line"/>
         <setting id="org.eclipse.jdt.core.formatter.brace_position_for_anonymous_type_declaration" value="end_of_line"/>
         <setting id="org.eclipse.jdt.core.formatter.brace_position_for_block" value="end_of_line"/>
@@ -593,7 +593,7 @@
         <!--Java:KEEP_SIMPLE_BLOCKS_IN_ONE_LINE-->
         <setting id="org.eclipse.jdt.core.formatter.keep_imple_if_on_one_line" value="false"/>
 
-        <!--Java:CLASS_BRACE_STYLE，统一使用end_of_line TODO-->
+        <!--Java:CLASS_BRACE_STYLE, uniformly use end_of_line TODO-->
         <setting id="org.eclipse.jdt.core.formatter.brace_position_for_enum_constant" value="end_of_line"/>
         <setting id="org.eclipse.jdt.core.formatter.brace_position_for_type_declaration" value="end_of_line"/>
 

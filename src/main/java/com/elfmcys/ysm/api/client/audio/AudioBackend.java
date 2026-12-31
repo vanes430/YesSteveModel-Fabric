@@ -27,7 +27,7 @@ public interface AudioBackend {
      * leaves capability closure with the caller; the backend must first end its work and close any chunks it received.
      *
      * <p>
-     * <b>Seam:</b> [audio backend acceptance](docs/architecture/model-management/audio/overview.md#后端接管与播放终态).
+     * <b>Seam:</b> [audio backend acceptance](docs/architecture/model-management/audio/overview.md#backend-takeover-and-playback-terminal-state).
      *
      * @param request the non-null exact media, private chunk capability and initial control snapshot
      * @return a non-null Accepted with one playback owner, or Rejected with a reason

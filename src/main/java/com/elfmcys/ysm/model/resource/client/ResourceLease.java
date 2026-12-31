@@ -17,7 +17,7 @@ import com.elfmcys.ysm.util.Closeable;
  *
  * <p>
  * <b>Seam:</b> [lease ownership and
- * release](docs/architecture/model-management/client-resources/overview.md#引用撤销与物理关闭).
+ * release](docs/architecture/model-management/client-resources/overview.md#reference-revocation-and-physical-close).
  */
 public interface ResourceLease extends Closeable {
     /** Returns an independent, already absent use without starting work. */

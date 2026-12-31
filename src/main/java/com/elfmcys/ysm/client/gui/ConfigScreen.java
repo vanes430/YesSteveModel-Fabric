@@ -56,7 +56,7 @@ public class ConfigScreen extends ModelScreen {
     }
 
     /**
-     * 26.1.2 移植：ForgeSlider 在 Fabric 上不存在，改为继承原版 AbstractSliderButton
+     * 26.1.2 port: ForgeSlider does not exist on Fabric; extend vanilla AbstractSliderButton instead
      */
     private static class VolumeSlider extends AbstractSliderButton {
         VolumeSlider(int x, int y, int width, int height) {

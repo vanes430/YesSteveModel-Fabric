@@ -21,7 +21,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Fabric 侧轻量配置框架，API 形态对齐 ForgeConfigSpec 以最小化调用点改动。 存储为 JSON 文件（config 目录下），注释仅保留在代码中。
+ * Lightweight Fabric-side config framework mirroring ForgeConfigSpec API to minimize call-site changes. Stored as JSON under config/; comments stay in code only.
  */
 public final class YsmConfigSpec {
     private static final Logger LOGGER = LogManager.getLogger("ysm/config");

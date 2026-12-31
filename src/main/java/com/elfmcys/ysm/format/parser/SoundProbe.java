@@ -7,7 +7,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
 /**
- * Ogg 容器音频的元数据探针：只读头部（格式、声道、采样率）和文件尾 （最后一个 OggS 页的 granulepos 得出总采样数），不做完整解码。
+ * Metadata probe for Ogg audio containers: reads only header (format, channels, sample rate) and tail (last OggS page granulepos for total samples) without full decoding.
  */
 public final class SoundProbe {
     private static final byte[] VORBIS_MAGIC = {0x01, 'v', 'o', 'r', 'b', 'i', 's'};
@@ -52,7 +52,7 @@ public final class SoundProbe {
     }
 
     /**
-     * 最后一个 Ogg 页的 granulepos（总 PCM 采样数，opus 为 48kHz 单位）。 从文件尾往前找最后一个 "OggS" 捕获标记。
+     * granulepos of the last Ogg page (total PCM samples, 48kHz units for Opus). Scans backward from EOF for the last "OggS" capture marker.
      */
     private static long lastGranulePos(ByteBuffer data, int size) throws IOException {
         int from = Math.max(0, size - TAIL_BYTES);

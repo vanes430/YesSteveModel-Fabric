@@ -66,7 +66,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * workers; the service that owns the executors must drain them during shutdown.
  *
  * <p>
- * Seam: implements [preview operation ownership](docs/architecture/asset-pipeline/overview.md#预览取得与生成).
+ * Seam: implements [preview operation ownership](docs/architecture/asset-pipeline/overview.md#preview-acquisition-and-generation).
  */
 public final class ClientPreviewGenerator implements Closeable {
     private static final int DEFAULT_MAX_ACTIVE = 16;

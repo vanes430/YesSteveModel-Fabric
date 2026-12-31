@@ -73,7 +73,7 @@ import com.elfmcys.ysm.model.storage.CacheReadFailure;
  * operation; a source admitted earlier can still fail during a later read.
  *
  * <p>
- * <b>Seam:</b> [exact remote storage](docs/architecture/model-management/storage/overview.md#精确缓存与持久工作).
+ * <b>Seam:</b> [exact remote storage](docs/architecture/model-management/storage/overview.md#exact-cache-and-persistent-work).
  */
 public final class RemoteModelStore implements AutoCloseable, RemoteMetadataStore {
     private static final TraceCounter SOUND_CACHE_FAILURE =

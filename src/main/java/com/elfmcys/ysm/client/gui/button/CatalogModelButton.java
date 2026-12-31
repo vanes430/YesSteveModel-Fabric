@@ -177,7 +177,7 @@ public final class CatalogModelButton extends Button implements AutoCloseable, C
     @Override
     public void close() {
         state.close();
-        // 卡片独占实体：关闭时释放（ticker 移除 + 资源清理）
+        // Card-exclusive entity: release on close (remove ticker + clean up resources)
         entity.retire();
     }
 

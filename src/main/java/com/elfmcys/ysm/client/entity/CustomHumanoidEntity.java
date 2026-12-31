@@ -28,7 +28,7 @@ import org.joml.Vector2f;
 import java.util.Objects;
 
 /**
- * 使用玩家模型的实体
+ * Entity that uses a player model
  */
 public abstract class CustomHumanoidEntity<T extends LivingEntity> extends AnimatableEntity<T> {
 
@@ -37,12 +37,12 @@ public abstract class CustomHumanoidEntity<T extends LivingEntity> extends Anima
     private boolean fireInitEvent = false;
 
     /**
-     * 用于禁用 YSM 模型，因为有玩家想强制显示原版玩家模型
+     * Used to disable the YSM model when a player wants to force the vanilla player model
      */
     private boolean disabled = false;
 
     /**
-     * 专为 tacz 枪械事件使用的，用来将枪械动画重置
+     * Used specifically for TaCZ firearm events to reset gun animations
      */
     private boolean tacGunAnimationNeedReload = false;
 
@@ -59,7 +59,7 @@ public abstract class CustomHumanoidEntity<T extends LivingEntity> extends Anima
         var model = getLoadedGeoModel();
         if (model != null) {
             prepareHeadHistory(model);
-            // 更新头部旋转
+            // Update head rotation
             var heads = model.locatorGroup(PlayerLocator.get().head);
             var headRotBak = headRotBackup;
             for (var i = 0; i < heads.size(); i++) {

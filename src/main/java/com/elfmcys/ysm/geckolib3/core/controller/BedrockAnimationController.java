@@ -37,7 +37,7 @@ public class BedrockAnimationController<T extends AnimatableEntity<?>> implement
     private final String name;
     private final float initTransitionLengthTicks;
     /**
-     * 与动画控制器相关的 molang 上下文
+     * Molang context associated with the animation controller
      */
     private final ControllerExecutionState ctx;
 
@@ -66,13 +66,13 @@ public class BedrockAnimationController<T extends AnimatableEntity<?>> implement
     private final IntOpenHashSet skipPathSet = new IntOpenHashSet(4);
 
     /**
-     * 实例化基岩版动画控制器 <br>
-     * 你可以为一个实体附加多个动画控制器 <br>
-     * 比如一个控制器控制实体大小，另一个控制移动，攻击等等
+     * Instantiate a Bedrock animation controller <br>
+     * You can attach multiple animation controllers to an entity <br>
+     * e.g. one controller for entity scale, another for movement, attack, etc.
      *
-     * @param animatableEntity 实体
-     * @param name 动画控制器名称
-     * @param transitionLengthTicks 默认动画过渡时间（tick）
+     * @param animatableEntity entity
+     * @param name animation controller name
+     * @param transitionLengthTicks default animation transition duration (ticks)
      */
     public BedrockAnimationController(T animatableEntity, String name, float transitionLengthTicks) {
         this.animatableEntity = animatableEntity;
@@ -94,7 +94,7 @@ public class BedrockAnimationController<T extends AnimatableEntity<?>> implement
 
         var renderTicks = event.renderTicks;
 
-        // 转换到空状态时连续跳转
+        // Keep advancing when transitioning through empty states
         skipPathSet.clear();
         var update = false;
         while (true) {
@@ -130,7 +130,7 @@ public class BedrockAnimationController<T extends AnimatableEntity<?>> implement
             return;
         }
 
-        // 更新动画
+        // Update animation
         for (var i = 0; i < this.activeAnimationPlayerSize; i++) {
             var holder = this.animationPlayers.get(i);
             holder.conditionHolder().evaluateApplyCondition(evaluation);
@@ -230,7 +230,7 @@ public class BedrockAnimationController<T extends AnimatableEntity<?>> implement
 
     private boolean updateState(EntityExpressionRuntime.Evaluation evaluation, boolean firstInBatch) {
         if (this.state == null) {
-            // 初始化默认状态
+            // Initialize default state
             var stateName = this.data.initialState();
             var initialState = this.data.states().get(stateName);
             if (initialState == null) {
@@ -241,7 +241,7 @@ public class BedrockAnimationController<T extends AnimatableEntity<?>> implement
             transition(initialState, evaluation, firstInBatch);
             return true;
         } else {
-            // 更新当前状态
+            // Update current state
             int appliedController = 0;
             ctx.setAnyAnimationFinished(false);
             ctx.setAllAnimationsFinished(true);
@@ -315,17 +315,17 @@ public class BedrockAnimationController<T extends AnimatableEntity<?>> implement
         var animationSize = newState == null || newState.isBuiltin() || newState.subEntryName() != null ? 0
             : newState.animations().size();
 
-        // 扩容动画播放器列表
+        // Grow animation player list
         for (var i = this.animationPlayers.size(); i < animationSize; i++) {
             this.animationPlayers.add(
                 new AnimationPlayerHolder(this.animatableEntity, this.initTransitionLengthTicks, this.animationCache));
         }
-        // 停用多余的动画播放器
+        // Disable excess animation players
         for (var i = animationSize; i < this.activeAnimationPlayerSize; i++) {
             var player = this.animationPlayers.get(i).animationPlayer;
             player.reset();
         }
-        // 初始化动画播放器
+        // Initialize animation player
         this.activeAnimationPlayerSize = animationSize;
         for (var i = 0; i < animationSize; i++) {
             var holder = this.animationPlayers.get(i);
@@ -447,7 +447,7 @@ public class BedrockAnimationController<T extends AnimatableEntity<?>> implement
     }
 
     /**
-     * 在对过渡动画进行混合时假设所有活跃的动画播放器具有相同的过渡时间和起始点，并且同时开始过渡， 实际上也理应如此。
+     * Assumes all active animation players share the same transition duration and start point when blending transitions.
      */
     private static class BlendBoneAnimationQueue implements IBoneAnimationQueue {
         private final BoneTopLevelSnapshot snapshot;
@@ -502,7 +502,7 @@ public class BedrockAnimationController<T extends AnimatableEntity<?>> implement
             Vector3f sample) {
             target.reset(0f);
 
-            // 这一坨不要轻易改
+            // Do not modify this block lightly
             boolean active = false;
             boolean first = true;
             boolean isBeginningTransition = false;
@@ -567,7 +567,7 @@ public class BedrockAnimationController<T extends AnimatableEntity<?>> implement
             Vector3f sample) {
             target.reset(0f);
 
-            // 这一坨不要轻易改
+            // Do not modify this block lightly
             boolean active = false;
             boolean first = true;
             boolean isBeginningTransition = false;
@@ -630,7 +630,7 @@ public class BedrockAnimationController<T extends AnimatableEntity<?>> implement
             Vector3f sample) {
             target.reset(1f);
 
-            // 这一坨不要轻易改
+            // Do not modify this block lightly
             boolean active = false;
             boolean first = true;
             boolean isBeginningTransition = false;

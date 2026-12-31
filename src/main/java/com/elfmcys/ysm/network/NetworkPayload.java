@@ -21,7 +21,7 @@ import java.util.Optional;
  * payload. Close drops the raw reference and is idempotent.
  *
  * <p>
- * <b>Seam:</b> [typed inbound ownership](docs/architecture/network/overview.md#接收准入与执行权限).
+ * <b>Seam:</b> [typed inbound ownership](docs/architecture/network/overview.md#receive-admission-and-execution-authority).
  */
 public final class NetworkPayload<T extends ProtoMessage<T>> implements AutoCloseable {
     private final T protobuf;

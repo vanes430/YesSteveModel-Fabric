@@ -11,7 +11,7 @@ import java.util.function.Function;
  *
  * <p>
  * Seam: implements the stable result boundary in [storage
- * execution](docs/architecture/model-management/storage/overview.md#数据库执行).
+ * execution](docs/architecture/model-management/storage/overview.md#database-execution).
  */
 public record StorageResult<T>(Outcome outcome, Failure failure, CommitState commitState, List<T> rows) {
 

@@ -52,9 +52,9 @@ import java.util.function.BooleanSupplier;
  * remain borrowed, and the runtime owns pending projections.
  *
  * <p>
- * Seam: implements [complete preparation and admission](docs/architecture/animation/molang-runtime.md#完整准备与准入),
- * [invocations and effects](docs/architecture/animation/molang-runtime.md#invocation-与效果), and [execution authority and
- * task handoff](docs/architecture/animation/entity-lifecycle.md#执行权与任务交接).
+ * Seam: implements [complete preparation and admission](docs/architecture/animation/molang-runtime.md#full-preparation-and-admission),
+ * [invocations and effects](docs/architecture/animation/molang-runtime.md#invocations-and-effects), and [execution authority and
+ * task handoff](docs/architecture/animation/entity-lifecycle.md#execution-authority-and-task-handoff).
  */
 public final class EntityExpressionRuntime implements AutoCloseable {
     // Shared interpreter callbacks are synchronous and do not receive this invocation's instance or context.
@@ -1030,7 +1030,7 @@ public final class EntityExpressionRuntime implements AutoCloseable {
      * successful result receiver closes the request after attaching or discarding the session.
      *
      * <p>
-     * Seam: refines [transient execution](docs/architecture/animation/molang-runtime.md#短期执行).
+     * Seam: refines [transient execution](docs/architecture/animation/molang-runtime.md#transient-execution).
      */
     public static final class TransientCompilation implements AutoCloseable {
         private TransientExpressionSession.CompilationInputs inputs;

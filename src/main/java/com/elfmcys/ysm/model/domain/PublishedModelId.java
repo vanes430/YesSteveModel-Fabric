@@ -6,7 +6,7 @@ import java.util.Objects;
  * Identifies a published runtime role, independently of its source content.
  *
  * <p>
- * Seam: preserves [publication identity](docs/architecture/model-management/overview.md#身份与来源). The intrinsic value
+ * Seam: preserves [publication identity](docs/architecture/model-management/overview.md#identity-and-origin). The intrinsic value
  * requests the receiving process's required publication; the value alone grants no use.
  */
 public sealed interface PublishedModelId {

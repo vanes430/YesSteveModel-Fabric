@@ -15,7 +15,7 @@ import java.util.function.Function;
  * or removed.
  *
  * <p>
- * Seam: implements [consumer coordination](docs/architecture/model-management/storage/overview.md#数据库执行).
+ * Seam: implements [consumer coordination](docs/architecture/model-management/storage/overview.md#database-execution).
  */
 public final class NativeCoordination extends NativeBusinessObject {
     private static final Function<State, NativeCoordination> FACTORY = NativeCoordination::new;

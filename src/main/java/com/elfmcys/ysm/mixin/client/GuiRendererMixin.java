@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.util.Map;
 
 /**
- * NeoForge 版通过 RegisterPictureInPictureRenderersEvent 注册自定义 PiP 渲染器， Fabric 没有对应事件，直接在 GuiRenderer 构造完成后向注册表 Map 中追加。
+ * NeoForge registers custom PiP renderers via RegisterPictureInPictureRenderersEvent; on Fabric, append directly to the registry Map after GuiRenderer construction.
  */
 @Mixin(GuiRenderer.class)
 public abstract class GuiRendererMixin {
@@ -30,8 +30,8 @@ public abstract class GuiRendererMixin {
 
     @Inject(method = "<init>", at = @At("RETURN"))
     private void ysm$registerPreviewRenderer(CallbackInfo ci) {
-        // 每种用途一个渲染器实例：原版 PiP 渲染器只有一张离屏纹理，
-        // 同帧同类多状态会互相覆盖，必须分道注册
+        // One renderer instance per purpose: vanilla PiP renderer holds only one offscreen texture,
+        // same-type states in one frame would overwrite each other
         for (var type : YsmPreviewRenderState.laneTypes()) {
             this.pictureInPictureRenderers.put(type, new YsmPreviewRenderer(this.bufferSource));
         }

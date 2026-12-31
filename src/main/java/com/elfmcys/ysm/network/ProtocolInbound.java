@@ -26,7 +26,7 @@ import java.util.UUID;
  * handler failure closes the payload; normal return transfers closure duty.
  *
  * <p>
- * <b>Seam:</b> [frame admission versus domain authority](docs/architecture/network/overview.md#接收准入与执行权限).
+ * <b>Seam:</b> [frame admission versus domain authority](docs/architecture/network/overview.md#receive-admission-and-execution-authority).
  */
 final class ProtocolInbound {
     private ProtocolInbound() {}

@@ -19,7 +19,7 @@ public class AnimationUtils {
     }
 
     /**
-     * 获取实体的 Renderer
+     * Get the entity renderer
      */
     public static <T extends Entity> EntityRenderer<T, ?> getRenderer(T entity) {
         EntityRenderDispatcher renderManager = Minecraft.getInstance().getEntityRenderDispatcher();

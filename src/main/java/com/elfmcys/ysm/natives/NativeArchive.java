@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.ArrayList;
 import java.util.OptionalLong;
 
-// 目前支持 zip、7z、旧版 ysm
+// Currently supports zip, 7z, legacy ysm
 public final class NativeArchive extends NativeObject implements VirtualFileSystem {
     private static final Function<State, NativeArchive> ADOPT = NativeArchive::new;
     private StorageTrace.Origin trace;
@@ -106,7 +106,7 @@ public final class NativeArchive extends NativeObject implements VirtualFileSyst
 
     @Override
     public boolean hasFile(String fileName) {
-        // 随便返回个东西
+        // Return a dummy value
         try {
             return nGetFile(get(), fileName, true) != null;
         } finally {

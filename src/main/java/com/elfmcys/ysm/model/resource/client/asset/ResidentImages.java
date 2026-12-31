@@ -27,7 +27,7 @@ import java.util.concurrent.CancellationException;
  *
  * <p>
  * Seam: implements [independent image use and host
- * retention](docs/architecture/client-presentation/overview.md#页面与资源-owner) without owning model-target textures.
+ * retention](docs/architecture/client-presentation/overview.md#page-and-resource-owner) without owning model-target textures.
  */
 public final class ResidentImages {
     private final Map<ImageIdentity, Entry> residents = new HashMap<>();

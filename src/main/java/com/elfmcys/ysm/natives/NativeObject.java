@@ -19,7 +19,7 @@ import java.util.function.Function;
  *
  * <p>
  * Seam: implements opaque-handle lifetime in the [JNI ownership
- * contract](docs/architecture/native-runtime/overview.md#jni-能力与结果交付).
+ * contract](docs/architecture/native-runtime/overview.md#jni-capabilities-and-result-delivery).
  */
 public class NativeObject implements Closeable {
     private final State state;

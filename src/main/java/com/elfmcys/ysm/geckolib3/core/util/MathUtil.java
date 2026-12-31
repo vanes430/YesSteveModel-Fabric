@@ -17,7 +17,7 @@ public class MathUtil {
     public static final Vector3f ONE = new Vector3f(1.0f, 1.0f, 1.0f);
 
     /**
-     * 只能用于最终插值，不可用于中间计算
+     * For final interpolation only; do not use for intermediate calculations
      */
     public static void lerpRotationValues(float percentCompleted, Vector3f begin, Vector3f end, Vector3f initRot,
         Vector3f dst) {
@@ -29,7 +29,7 @@ public class MathUtil {
     }
 
     /**
-     * 当前版本 joml 的这个方法有 bug，此为修复后的版本
+     * Current JOML version has a bug in this method; this is the fixed version
      */
     public static Vector3f getEulerAnglesZYX(Quaternionf q, Vector3f eulerAngles) {
         eulerAngles.x = Math.atan2(q.y * q.z + q.w * q.x, 0.5f - q.x * q.x - q.y * q.y);

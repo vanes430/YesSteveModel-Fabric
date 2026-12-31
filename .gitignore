@@ -20,11 +20,11 @@ build
 
 # native
 /src/main/resources/META-INF/native/*
-# native/ysm.dll 是随仓库分发的原生核心库（Windows x64），必须入库，
-# 否则 clone 后无法构建（shadowJar 与内置模型索引生成都依赖它）。
-# 重建原生模块后，用新产物覆盖该文件并提交。
+# native/ysm.dll is the core native library (Windows x64) distributed with the repository and must be committed,
+# otherwise the project cannot be built after cloning (both shadowJar and built-in model index generation depend on it).
+# After rebuilding the native module, overwrite this file with the new artifact and commit it.
 
-# 构建期生成的资源，由 processResources 依赖的 generateBuiltinModelIndex 任务重建
+# Build-time generated resources, rebuilt by the generateBuiltinModelIndex task which processResources depends on
 /src/generated/
 
 # other

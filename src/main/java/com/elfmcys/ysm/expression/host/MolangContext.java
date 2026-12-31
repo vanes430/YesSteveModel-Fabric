@@ -27,8 +27,8 @@ import org.jetbrains.annotations.Nullable;
  * Ownership: providers must not retain the context, event, views, or frame beyond the current call.
  *
  * <p>
- * Seam: implements [call permissions and budgets](docs/architecture/animation/molang-runtime.md#调用许可与预算) and
- * [invocations and effects](docs/architecture/animation/molang-runtime.md#invocation-与效果).
+ * Seam: implements [call permissions and budgets](docs/architecture/animation/molang-runtime.md#call-permissions-and-budgets) and
+ * [invocations and effects](docs/architecture/animation/molang-runtime.md#invocations-and-effects).
  */
 public final class MolangContext<E extends Entity> implements MolangContextView<E>, ExecutionFrame {
     public enum LogicalPhase {

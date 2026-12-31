@@ -63,7 +63,7 @@ public class PlayerControllerCollection {
             (name, entity) -> new HybridAnimationController(entity, name, 0.1f, new PassengerPredicate()));
         CarryOnCompat.animationPredicate().ifPresent(func -> simple("carry_on", func));
 
-        // 下面不需要自定义动画控制器
+        // No custom animation controller needed below
         simple("cap", (name, entity) -> new CodedAnimationController(entity, name, 0, new CapPredicate()));
         simple("gui_hover", true,
             (name, entity) -> new CodedAnimationController(entity, name, 0, new HoverPredicate()));

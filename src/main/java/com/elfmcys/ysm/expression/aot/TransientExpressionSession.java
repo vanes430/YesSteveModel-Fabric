@@ -40,7 +40,7 @@ import java.util.function.BooleanSupplier;
  * Cancellation requests do not transfer this responsibility.
  *
  * <p>
- * Seam: implements [transient execution](docs/architecture/animation/molang-runtime.md#短期执行).
+ * Seam: implements [transient execution](docs/architecture/animation/molang-runtime.md#transient-execution).
  */
 public final class TransientExpressionSession implements AutoCloseable {
     private static final ExpressionEngineMetrics RESOURCE_METRICS = new ExpressionEngineMetrics();

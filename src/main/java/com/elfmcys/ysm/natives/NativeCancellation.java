@@ -14,7 +14,7 @@ import java.util.function.LongFunction;
  * waiting for independently retained native work.
  *
  * <p>
- * Seam: implements [cooperative cancellation](docs/architecture/native-runtime/overview.md#协作取消).
+ * Seam: implements [cooperative cancellation](docs/architecture/native-runtime/overview.md#cooperative-cancellation).
  */
 public final class NativeCancellation extends NativeObject {
     private boolean closing;

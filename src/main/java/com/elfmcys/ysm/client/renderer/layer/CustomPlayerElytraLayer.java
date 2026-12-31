@@ -26,6 +26,6 @@ public class CustomPlayerElytraLayer extends GeoLayerRenderer<CustomPlayerEntity
         GeoRenderData renderData, int packedLight, int overlay) {
         var player = animatable.getEntity();
         ItemStack stack = EquipmentUtil.getEquippedElytraItem(player);
-        // TODO: 鞘翅骨骼定位渲染尚未在新版实现
+        // TODO: elytra bone-attached rendering not yet implemented in new version
     }
 }

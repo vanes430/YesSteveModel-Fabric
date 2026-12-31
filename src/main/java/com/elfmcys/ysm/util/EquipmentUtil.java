@@ -21,21 +21,21 @@ public class EquipmentUtil {
     }
 
     public static ItemStack getEquippedElytraItem(LivingEntity entity) {
-        // 时装盔甲
+        // Cosmetic armor
         if (entity instanceof Player player && CosmeticArmorCompat.isInstalled()) {
             var stack = CosmeticArmorCompat.getSkinArmorItem(player, EquipmentSlot.CHEST);
             if (stack.isPresent() && stack.get().getItem() == Items.ELYTRA) {
                 return stack.get();
             }
         }
-        // 鞘翅插槽
+        // Elytra slot
         if (ElytraSlotCompat.isInstalled()) {
             var stack = ElytraSlotCompat.getEquippedElytraItem(entity);
             if (stack.getItem() == Items.ELYTRA) {
                 return stack;
             }
         }
-        // 原版鞘翅
+        // Vanilla elytra
         var stack = entity.getItemBySlot(EquipmentSlot.CHEST);
         if (stack.getItem() == Items.ELYTRA) {
             return stack;

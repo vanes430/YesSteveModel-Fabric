@@ -34,7 +34,7 @@ import org.jetbrains.annotations.Nullable;
  * producer; the producer must not close its own worker.
  *
  * <p>
- * <b>Seam:</b> [dispatch ownership frontier](docs/architecture/network/overview.md#传输接管与发送终态).
+ * <b>Seam:</b> [dispatch ownership frontier](docs/architecture/network/overview.md#transport-takeover-and-send-terminal-state).
  */
 public final class ResourceDispatchWorker implements AutoCloseable {
     public static final long RETRY_NANOS = TimeUnit.MILLISECONDS.toNanos(100);

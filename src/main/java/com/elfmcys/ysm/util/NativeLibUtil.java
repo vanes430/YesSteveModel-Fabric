@@ -26,12 +26,12 @@ import java.util.concurrent.CountDownLatch;
 
 public final class NativeLibUtil {
     /**
-     * Native 库在 Mod 包内的路径
+     * Path to native library inside mod JAR
      */
     private static final String LIB_PATH = "/META-INF/native/";
 
     /**
-     * 各平台 jar 内 Native 库文件名
+     * Native library filename per platform inside JAR
      */
     private static final String WINDOWS_LIB_NAME = "ysm.dll";
     private static final String LINUX_LIB_NAME = "libysm.so";
@@ -39,54 +39,54 @@ public final class NativeLibUtil {
     private static final String MACOS_LIB_NAME = "libysm.dylib";
 
     /**
-     * 在开发环境中运行时，Native 库的路径环境变量
+     * Environment variable for native library path during development
      */
     private static final String DEV_LIB_ENV = "YSM_NATIVE_PATH";
 
     /**
-     * X86 64 位架构标识
+     * X86 64-bit architecture identifier
      */
     private static final String AMD64_ARCH_1 = "amd64";
     private static final String AMD64_ARCH_2 = "x86_64";
 
     /**
-     * ARM 64 位架构标识
+     * ARM 64-bit architecture identifier
      */
     private static final String ARM64_ARCH = "aarch64";
     private static final String ARM64_ARCH_2 = "arm64";
 
     /**
-     * Android 环境下的 Java 启动器运行时提供的必须的环境变量
+     * Required environment variable provided by Java launchers on Android
      */
     private static final String MOD_ANDROID_RUNTIME_ENV = "MOD_ANDROID_RUNTIME";
 
     /**
-     * FCL 启动器版本环境变量
+     * FCL launcher version environment variable
      */
     private static final String FCL_VERSION_CODE_ENV = "FCL_VERSION_CODE";
 
     /**
-     * Zalith 2 启动器版本环境变量
+     * Zalith 2 launcher version environment variable
      */
     private static final String ZALITH_VERSION_CODE_ENV = "ZALITH_VERSION_CODE";
 
     /**
-     * Zalith 2 启动器最低支持版本号
+     * Minimum supported Zalith 2 launcher version
      */
     private static final int ZALITH_2_MIN_VERSION = 190000;
 
     /**
-     * 当前环境是否可以加载运行 Native 库
+     * Whether the current environment can load and run the native library
      */
     private static boolean AVAILABLE = false;
 
     /**
-     * 是否运行于手机平台，用于添加特定兼容性内容
+     * Whether running on a mobile platform, used for platform-specific compatibility
      */
     private static boolean MOBILE_PLATFORM = false;
 
     /**
-     * 不支持当前平台的提示信息
+     * Message shown when the current platform is unsupported
      */
     private static Component UNSUPPORTED_MSG;
     private static String UNSUPPORTED_MSG_KEY;
@@ -94,7 +94,7 @@ public final class NativeLibUtil {
     private static String UNSUPPORTED_MSG_STR;
 
     /**
-     * 加载 Native 核心库
+     * Load the core native library
      */
     public static void load() throws IOException {
         String libPath = getDevLibraryPath();
@@ -138,7 +138,7 @@ public final class NativeLibUtil {
     }
 
     /**
-     * 获取开发环境中的库路径
+     * Get the native library path in development environment
      */
     private static String getDevLibraryPath() {
         if (FabricLoader.getInstance().isDevelopmentEnvironment()) {
@@ -149,7 +149,7 @@ public final class NativeLibUtil {
     }
 
     /**
-     * 加载 Native 库文件
+     * Load the native library file
      */
     private static boolean loadLibrary(String libPath) {
         YesSteveModel.LOGGER.info("Loading native lib: {}", libPath);
@@ -199,37 +199,37 @@ public final class NativeLibUtil {
     }
 
     /**
-     * 设置并提取 Native 库到本地文件系统
+     * Configure and extract the native library to the local filesystem
      */
     @Nullable
     private static String setupLib() throws IOException {
         String modVersion = getModVersion();
 
-        // 检测当前平台和架构
+        // Detect current platform and architecture
         PlatformConfig config = detectPlatformConfig(modVersion);
         if (config == null) {
             return null;
         }
 
-        // 读取嵌入的库文件
+        // Read embedded library file
         byte[] libData = readEmbeddedFile(LIB_PATH + config.libFileName);
         if (libData == null) {
             setUnsupportedBuildMsg();
             return null;
         }
 
-        // 准备提取目录
+        // Prepare extraction directory
         Path extractPath = prepareExtractPath(config.targetDir);
         String libPath = extractPath.resolve(config.outputFileName).toAbsolutePath().normalize().toString();
 
-        // 写入库文件
+        // Write library file
         writeLibData(libPath, libData);
 
         return libPath;
     }
 
     /**
-     * 检测平台配置
+     * Detect platform configuration
      */
     @Nullable
     private static PlatformConfig detectPlatformConfig(String modVersion) {
@@ -249,7 +249,7 @@ public final class NativeLibUtil {
     }
 
     /**
-     * 检测 Windows 平台配置
+     * Detect Windows platform configuration
      */
     @Nullable
     private static PlatformConfig detectWindowsConfig(String modVersion, boolean isX64) {
@@ -263,7 +263,7 @@ public final class NativeLibUtil {
     }
 
     /**
-     * 检测 Linux 平台配置
+     * Detect Linux platform configuration
      */
     @Nullable
     private static PlatformConfig detectLinuxConfig(String modVersion, boolean isX64, boolean isAArch64) {
@@ -280,7 +280,7 @@ public final class NativeLibUtil {
     }
 
     /**
-     * 检测 GNU/Linux 配置
+     * Detect GNU/Linux configuration
      */
     @Nullable
     private static PlatformConfig detectGnuLinuxConfig(String modVersion, boolean isX64) {
@@ -294,7 +294,7 @@ public final class NativeLibUtil {
     }
 
     /**
-     * 检测 macOS 配置
+     * Detect macOS configuration
      */
     @Nullable
     static PlatformConfig detectMacOsConfig(String modVersion, boolean isAArch64) {
@@ -308,7 +308,7 @@ public final class NativeLibUtil {
     }
 
     /**
-     * 检测 Android 配置
+     * Detect Android configuration
      */
     @Nullable
     private static PlatformConfig detectAndroidConfig(boolean isAArch64) {
@@ -329,7 +329,7 @@ public final class NativeLibUtil {
     }
 
     /**
-     * 准备提取目录
+     * Prepare extraction directory
      */
     private static Path prepareExtractPath(Path preferredPath) {
         try {
@@ -350,14 +350,14 @@ public final class NativeLibUtil {
     }
 
     /**
-     * 检查是否为 x86-64 架构
+     * Check whether architecture is x86-64
      */
     private static boolean isX64Architecture() {
         return SystemUtils.OS_ARCH.equals(AMD64_ARCH_1) || SystemUtils.OS_ARCH.equals(AMD64_ARCH_2);
     }
 
     /**
-     * 检查是否为 ARM64 架构
+     * Check whether architecture is ARM64
      */
     private static boolean isAArch64Architecture() {
         return isAArch64Architecture(SystemUtils.OS_ARCH);
@@ -368,7 +368,7 @@ public final class NativeLibUtil {
     }
 
     /**
-     * 写入库文件数据（考虑多实例并发）
+     * Write library file data (handling concurrent multi-instance access)
      */
     private static void writeLibData(String libPath, byte[] libData) throws IOException {
         File libFile = new File(libPath);
@@ -376,7 +376,7 @@ public final class NativeLibUtil {
         if (libFile.exists()) {
             byte[] existingLibData = FileUtils.readFileToByteArray(libFile);
             if (Arrays.equals(libData, existingLibData)) {
-                // 文件已存在且内容相同，无需重写
+                // File already exists with identical content; skip rewrite
                 return;
             }
         }
@@ -385,7 +385,7 @@ public final class NativeLibUtil {
     }
 
     /**
-     * 从 JAR 中读取嵌入的文件
+     * Read an embedded file from the JAR
      */
     private static byte @Nullable [] readEmbeddedFile(String filePath) throws IOException {
         URL url = YesSteveModel.class.getResource(filePath);
@@ -399,17 +399,17 @@ public final class NativeLibUtil {
     }
 
     /**
-     * 检测 Linux 系统的 C 库类型
+     * Detect the C library type on Linux
      */
     public static LibcType detectLibc() {
         try {
             NativeLibrary lib = NativeLibrary.getInstance(Platform.C_LIBRARY_NAME);
             if (lib != null) {
-                // 检测 Android Bionic
+                // Detect Android Bionic
                 if (hasFunction(lib, "android_set_abort_message")) {
                     return LibcType.BIONIC;
                 }
-                // 检测 GNU libc
+                // Detect GNU libc
                 if (hasFunction(lib, "gnu_get_libc_version")) {
                     return LibcType.GNU;
                 }
@@ -421,7 +421,7 @@ public final class NativeLibUtil {
     }
 
     /**
-     * 检查库中是否存在指定函数
+     * Check whether the specified function exists in the library
      */
     private static boolean hasFunction(NativeLibrary lib, String functionName) {
         try {
@@ -457,7 +457,7 @@ public final class NativeLibUtil {
     }
 
     private static void setUnsupportedLauncherMsg() {
-        // FCL 版本信息
+        // FCL version info
         String fclVersion = System.getenv(FCL_VERSION_CODE_ENV);
         if (StringUtils.isNotBlank(fclVersion)) {
             UNSUPPORTED_MSG = Component.translatable("error.yes_steve_model.old_launcher", "FCL", "1.2.6.7");
@@ -467,7 +467,7 @@ public final class NativeLibUtil {
             return;
         }
 
-        // Zalith 版本信息
+        // Zalith version info
         String zalithVersion = System.getenv(ZALITH_VERSION_CODE_ENV);
         if (StringUtils.isNotBlank(zalithVersion)) {
             int version = Integer.parseInt(zalithVersion);
@@ -491,33 +491,33 @@ public final class NativeLibUtil {
     }
 
     /**
-     * 平台配置信息
+     * Platform configuration
      *
-     * @param libFileName JAR 内的库文件名
-     * @param outputFileName 输出的库文件名
-     * @param targetDir 目标目录
+     * @param libFileName library filename inside JAR
+     * @param outputFileName output library filename
+     * @param targetDir target directory
      */
     record PlatformConfig(String libFileName, String outputFileName, Path targetDir) {
     }
 
     /**
-     * C 库类型枚举
+     * C library type enum
      */
     public enum LibcType {
         /**
-         * 不支持的类型
+         * Unsupported type
          */
         UNSUPPORTED,
         /**
-         * GNU C Library (glibc) - 标准 Linux 下的 C 标准库实现
+         * GNU C Library (glibc) - standard Linux C library
          */
         GNU,
         /**
-         * MUSL C Library - 轻量级的 C 标准库实现，常用于 Alpine Linux 等轻量级发行版
+         * MUSL C Library - lightweight C library used by distros like Alpine Linux
          */
         MUSL,
         /**
-         * Bionic C Library - Android 系统下的 C 标准库实现
+         * Bionic C Library - Android C library
          */
         BIONIC
     }

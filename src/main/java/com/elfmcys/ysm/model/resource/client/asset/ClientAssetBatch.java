@@ -16,7 +16,7 @@ import com.elfmcys.ysm.model.domain.ModelPackDescriptor;
  * independent retention before closing it. The page owner closes the batch once its display uses end.
  *
  * <p>
- * Seam: implements [page image acquisition](docs/architecture/client-presentation/overview.md#页面需求与展示消费); bytes and CPU
+ * Seam: implements [page image acquisition](docs/architecture/client-presentation/overview.md#page-demand-and-presentation-consumption); bytes and CPU
  * completion do not imply a registered host texture.
  */
 public final class ClientAssetBatch implements AutoCloseable {

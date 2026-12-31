@@ -32,7 +32,7 @@ import java.util.UUID;
  * Ownership: borrows source and preview. Owns the temporary file and removes it on exit.
  *
  * <p>
- * Seam: implements [verified export and atomic replacement](docs/architecture/asset-pipeline/overview.md#导出批次与提交).
+ * Seam: implements [verified export and atomic replacement](docs/architecture/asset-pipeline/overview.md#export-batch-and-commit).
  */
 public final class ModelExporter {
     private ModelExporter() {}

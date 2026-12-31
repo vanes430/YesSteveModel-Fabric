@@ -8,7 +8,7 @@ import static java.lang.annotation.ElementType.METHOD;
 import static java.lang.annotation.RetentionPolicy.CLASS;
 
 /**
- * 指示该方法可能在后台并行调用，值为并行粒度
+ * Indicates that this method may be called in parallel on a background thread; the value is the parallelism granularity
  */
 @Documented
 @Retention(value = CLASS)

@@ -22,7 +22,7 @@ import java.util.function.Consumer;
  *
  * <p>
  * Seam: maintains the source-use window for [validated content
- * reads](docs/architecture/model-management/storage/overview.md#用户来源与精确读取).
+ * reads](docs/architecture/model-management/storage/overview.md#user-sources-and-exact-reads).
  */
 public final class ChannelReadPhase implements AutoCloseable {
     private final SeekableByteChannel channel;

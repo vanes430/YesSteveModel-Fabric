@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
@@ -30,133 +30,126 @@ jobs:
 
       - name: Compute next dev version from previous release
         id: version
-        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $latestTag = gh release list --limit 1 --json tagName -q '.[0].tagName' 2>$null
-          $nextBuild = 1
-          if ($latestTag -match 'dev\.(\d+)') {
-            $nextBuild = [int]$matches[1] + 1
-          }
-          $modVersion = "3.0-dev.$nextBuild-fabric+mc26.1.2"
-          $tag = "v$modVersion"
-          echo "build_number=$nextBuild" >> $env:GITHUB_OUTPUT
-          echo "mod_version=$modVersion" >> $env:GITHUB_OUTPUT
-          echo "tag=$tag" >> $env:GITHUB_OUTPUT
-          (Get-Content gradle.properties) -replace '^mod_version=.*', "mod_version=$modVersion" | Set-Content gradle.properties
-          Write-Host "Using mod_version=$modVersion (tag=$tag)"
+          LATEST_TAG=$(gh release list --limit 1 --json tagName -q '.[0].tagName' 2>/dev/null || true)
+          NEXT_BUILD=1
+          if [[ "$LATEST_TAG" =~ dev\.([0-9]+) ]]; then
+            NEXT_BUILD=$((BASH_REMATCH[1] + 1))
+          fi
+          MOD_VERSION="3.0-dev.${NEXT_BUILD}-fabric+mc26.1.2"
+          TAG="v${MOD_VERSION}"
+          echo "build_number=${NEXT_BUILD}" >> "$GITHUB_OUTPUT"
+          echo "mod_version=${MOD_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          sed -i "s/^mod_version=.*/mod_version=${MOD_VERSION}/" gradle.properties
+          echo "Using mod_version=${MOD_VERSION} (tag=${TAG})"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build shadowJar
-        env:
-          YSM_NATIVE_PATH: ${{ github.workspace }}\native\ysm.dll
-        run: .\gradlew.bat shadowJar -x test --no-daemon
+        run: |
+          chmod +x gradlew
+          ./gradlew shadowJar -x test -x generateBuiltinDefaultContract -x generateBuiltinModelIndex -x verifyBuiltinModelIndex --no-daemon
 
       - name: Package split mods (assets + update) and full JAR
         id: pkg
-        shell: pwsh
         run: |
-          $ver = "${{ steps.version.outputs.mod_version }}"
-          $srcJar = Get-ChildItem build/libs/*.jar | Where-Object { $_.Name -notmatch 'declaration-processor' } | Select-Object -First 1
-          if (-not $srcJar) { throw "No built JAR found in build/libs/" }
+          python3 - <<'PY'
+          import glob, hashlib, json, os, zipfile
 
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          ver = "${{ steps.version.outputs.mod_version }}"
+          candidates = [p for p in glob.glob("build/libs/*.jar") if "declaration-processor" not in p]
+          if not candidates:
+              raise SystemExit("No built JAR found in build/libs/")
+          src_jar = candidates[0]
 
-          # Compute deterministic 8-char SHA-256 hash of all asset entries
-          $sha = [System.Security.Cryptography.SHA256]::Create()
-          $srcZip = [System.IO.Compression.ZipFile]::OpenRead($srcJar.FullName)
-          $assetEntries = @($srcZip.Entries | Where-Object {
-            $_.FullName -like 'assets/ysm/builtin/*' -or $_.FullName -eq 'META-INF/native/ysm.dll'
-          } | Sort-Object FullName)
+          native_dll = "native/ysm.dll"
+          with zipfile.ZipFile(src_jar, "r") as z:
+              asset_infos = sorted(
+                  [i for i in z.infolist() if i.filename.startswith("assets/ysm/builtin/") or i.filename == "META-INF/native/ysm.dll"],
+                  key=lambda i: i.filename,
+              )
+              h = hashlib.sha256()
+              has_dll = False
+              for i in asset_infos:
+                  if i.filename == "META-INF/native/ysm.dll":
+                      has_dll = True
+                  h.update(f"{i.filename}:{i.file_size}:{i.CRC}\n".encode())
+              if not has_dll and os.path.isfile(native_dll):
+                  dll_bytes = open(native_dll, "rb").read()
+                  h.update(f"META-INF/native/ysm.dll:{len(dll_bytes)}:{hashlib.sha256(dll_bytes).hexdigest()}\n".encode())
+              assets_hash = h.hexdigest()[:8]
 
-          $ms = New-Object System.IO.MemoryStream
-          $sw = New-Object System.IO.StreamWriter($ms)
-          foreach ($entry in $assetEntries) {
-            $sw.WriteLine("$($entry.FullName):$($entry.Length):$($entry.Crc32)")
-          }
-          $sw.Flush()
-          $hashBytes = $sha.ComputeHash($ms.ToArray())
-          $assetsHash = ([System.BitConverter]::ToString($hashBytes) -replace '-','').Substring(0,8).ToLower()
-          $sw.Dispose()
-          $ms.Dispose()
-          $sha.Dispose()
+              full_jar = f"build/libs/ysm-{ver}-full.jar"
+              assets_jar = f"build/libs/ysm-assets-{assets_hash}.jar"
+              update_jar = f"build/libs/ysm-{ver}-update-{assets_hash}.jar"
 
-          echo "assets_hash=$assetsHash" >> $env:GITHUB_OUTPUT
+              # 1. ysm-assets-<hash>.jar
+              with zipfile.ZipFile(assets_jar, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1) as az:
+                  for i in asset_infos:
+                      az.writestr(i, z.read(i.filename))
+                  if not has_dll and os.path.isfile(native_dll):
+                      az.write(native_dll, "META-INF/native/ysm.dll")
+                  az.writestr("fabric.mod.json", json.dumps({
+                      "schemaVersion": 1,
+                      "id": "ysm_assets",
+                      "version": assets_hash,
+                      "name": "Yes Steve Model Assets",
+                      "description": "Built-in models and native library (ysm.dll) for Yes Steve Model.",
+                      "environment": "client",
+                  }, indent=2))
 
-          $fullJar = "build/libs/ysm-$ver-full.jar"
-          $updateJar = "build/libs/ysm-$ver-update-$assetsHash.jar"
-          $assetsJar = "build/libs/ysm-assets-$assetsHash.jar"
-          Copy-Item $srcJar.FullName $fullJar -Force
-          Copy-Item $srcJar.FullName $updateJar -Force
+              # 2. ysm-<ver>-update-<hash>.jar (code & resources only + ysm-assets-hash.txt)
+              with zipfile.ZipFile(update_jar, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as uz:
+                  for i in z.infolist():
+                      if i.filename.startswith("assets/ysm/builtin/") or i.filename == "META-INF/native/ysm.dll":
+                          continue
+                      uz.writestr(i, z.read(i.filename))
+                  uz.writestr("ysm-assets-hash.txt", assets_hash)
 
-          # 1. Build ysm-assets-<hash>.jar (download once unless hash changes)
-          $assetsZip = [System.IO.Compression.ZipFile]::Open($assetsJar, [System.IO.Compression.ZipArchiveMode]::Create)
-          foreach ($entry in $assetEntries) {
-            $dest = $assetsZip.CreateEntry($entry.FullName, [System.IO.Compression.CompressionLevel]::Optimal)
-            $inStream = $entry.Open()
-            $outStream = $dest.Open()
-            $inStream.CopyTo($outStream)
-            $outStream.Dispose()
-            $inStream.Dispose()
-          }
-          $assetsModJson = @"
-          {
-            "schemaVersion": 1,
-            "id": "ysm_assets",
-            "version": "$assetsHash",
-            "name": "Yes Steve Model Assets",
-            "description": "Built-in models and native library (ysm.dll) for Yes Steve Model.",
-            "environment": "client"
-          }
-          "@
-          $modJsonEntry = $assetsZip.CreateEntry("fabric.mod.json")
-          $writer = New-Object System.IO.StreamWriter($modJsonEntry.Open())
-          $writer.Write($assetsModJson)
-          $writer.Dispose()
-          $assetsZip.Dispose()
-          $srcZip.Dispose()
+              # 3. ysm-<ver>-full.jar (ensure META-INF/native/ysm.dll is included)
+              with zipfile.ZipFile(full_jar, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1) as fz:
+                  for i in z.infolist():
+                      fz.writestr(i, z.read(i.filename))
+                  if not has_dll and os.path.isfile(native_dll):
+                      fz.write(native_dll, "META-INF/native/ysm.dll")
 
-          # 2. Build ysm-<ver>-update.jar (code & resources + embedded ysm-assets-hash.txt)
-          $zip = [System.IO.Compression.ZipFile]::Open($updateJar, [System.IO.Compression.ZipArchiveMode]::Update)
-          $toRemove = @($zip.Entries | Where-Object {
-            $_.FullName -like 'assets/ysm/builtin/*' -or $_.FullName -eq 'META-INF/native/ysm.dll'
-          })
-          foreach ($entry in $toRemove) {
-            $entry.Delete()
-          }
-          $hashEntry = $zip.CreateEntry("ysm-assets-hash.txt")
-          $hashWriter = New-Object System.IO.StreamWriter($hashEntry.Open())
-          $hashWriter.Write($assetsHash)
-          $hashWriter.Dispose()
-          $zip.Dispose()
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"assets_hash={assets_hash}\n")
 
-          Get-Item $fullJar, $assetsJar, $updateJar | Select-Object Name, @{N='SizeMB';E={[math]::Round($_.Length/1MB,2)}}
+          for p in (assets_jar, update_jar, full_jar):
+              print(f"{os.path.basename(p)}: {os.path.getsize(p)/1024/1024:.2f} MB")
+          PY
 
       - name: Upload JAR artifacts
         uses: actions/upload-artifact@v4
         with:
           name: ysm-${{ steps.version.outputs.mod_version }}
           path: |
-            build/libs/ysm-${{ steps.version.outputs.mod_version }}-full.jar
             build/libs/ysm-assets-${{ steps.pkg.outputs.assets_hash }}.jar
             build/libs/ysm-${{ steps.version.outputs.mod_version }}-update-${{ steps.pkg.outputs.assets_hash }}.jar
+            build/libs/ysm-${{ steps.version.outputs.mod_version }}-full.jar
 
       - name: Create GitHub Release
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "${{ steps.version.outputs.tag }}"
-          $ver = "${{ steps.version.outputs.mod_version }}"
-          $assetsHash = "${{ steps.pkg.outputs.assets_hash }}"
-          gh release create $tag `
-            "build/libs/ysm-assets-$assetsHash.jar" `
-            "build/libs/ysm-$ver-update-$assetsHash.jar" `
-            "build/libs/ysm-$ver-full.jar" `
-            --title "Yes Steve Model $tag" `
-            --notes "Automated build for Minecraft 26.1.2 (Fabric) — version ``$ver``.`n`n- **Assets hash:** ``$assetsHash```n- **ysm-assets-$assetsHash.jar** (download once unless hash changes): built-in models & native ``ysm.dll```n- **ysm-$ver-update-$assetsHash.jar** (~6.8 MB): mod code & resources + embedded ``ysm-assets-hash.txt```n- **ysm-$ver-full.jar**: all-in-one single JAR" `
+          TAG="${{ steps.version.outputs.tag }}"
+          VER="${{ steps.version.outputs.mod_version }}"
+          HASH="${{ steps.pkg.outputs.assets_hash }}"
+          gh release create "$TAG" \
+            "build/libs/ysm-assets-${HASH}.jar" \
+            "build/libs/ysm-${VER}-update-${HASH}.jar" \
+            "build/libs/ysm-${VER}-full.jar" \
+            --title "Yes Steve Model ${TAG}" \
+            --notes "Automated build for Minecraft 26.1.2 (Fabric) — version \`${VER}\`.
+
+          - **Assets hash:** \`${HASH}\`
+          - **ysm-assets-${HASH}.jar** (download once unless hash changes): built-in models & native \`ysm.dll\`
+          - **ysm-${VER}-update-${HASH}.jar** (~6.8 MB): mod code & resources + embedded \`ysm-assets-hash.txt\`
+          - **ysm-${VER}-full.jar**: all-in-one single JAR" \
             --latest

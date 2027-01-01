@@ -448,7 +448,13 @@ public class PlayerModelScreen extends ModelScreen {
 
     @Override
     public void tick() {
-        if (!hasCurrentWorld() || service.demands() == null || textField == null)
+        if (!hasCurrentWorld()) {
+            // World was replaced under this screen (e.g. server-side dimension/world change);
+            // close instead of rendering blank forever.
+            minecraft.setScreen(null);
+            return;
+        }
+        if (service.demands() == null || textField == null)
             return;
         if (browser.catalog() != service.catalog()) {
             rebuildCatalog(service.catalog());

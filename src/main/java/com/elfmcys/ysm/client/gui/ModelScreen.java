@@ -85,6 +85,9 @@ public abstract class ModelScreen extends Screen {
 
         private Lifetime(@Nullable ClientLevel level) {
             this.level = new WeakReference<>(level);
+            // Register so unload(level) can close this flow; without this `active` stayed null
+            // and a screen opened in a level that was then replaced rendered blank forever.
+            active = this;
         }
 
         private boolean isCurrent() {

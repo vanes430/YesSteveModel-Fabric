@@ -66,4 +66,14 @@ public final class YsmInputDispatcher {
         var minecraft = Minecraft.getInstance();
         minecraft.execute(() -> minecraft.setScreen(screen));
     }
+
+    /**
+     * Defers construction to the tick that actually opens the screen, so world-bound state captured in the
+     * constructor (e.g. ModelScreen's level lifetime) reflects the world current at open time — after a
+     * server-side dimension/world change the press-time level may already have been replaced.
+     */
+    public static void openScreenLater(java.util.function.Supplier<? extends @Nullable Screen> screen) {
+        var minecraft = Minecraft.getInstance();
+        minecraft.execute(() -> minecraft.setScreen(screen.get()));
+    }
 }

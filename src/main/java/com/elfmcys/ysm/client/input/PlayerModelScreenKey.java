@@ -30,9 +30,9 @@ public class PlayerModelScreenKey {
                 return;
             }
             if (ClientConfig.DISCLAIMER_SHOW.get()) {
-                YsmInputDispatcher.openScreen(new DisclaimerScreen());
+                YsmInputDispatcher.openScreenLater(DisclaimerScreen::new);
             } else {
-                YsmInputDispatcher.openScreen(new PlayerModelScreen());
+                YsmInputDispatcher.openScreenLater(PlayerModelScreen::new);
             }
         }
     }

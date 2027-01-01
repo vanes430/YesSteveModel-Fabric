@@ -23,7 +23,9 @@ import org.jetbrains.annotations.Nullable;
 /** One local session owns all intent numbers, producer scopes, install feedback and preference adoptions. */
 public final class ClientSelectionOwner implements AutoCloseable {
     private static final SelectionTarget INTRINSIC = new SelectionTarget(null, "");
-    private static final long WAIT_MILLIS = 30_000;
+    // Large packs legitimately take well over 30s to first-bake all targets/animations on a laptop;
+    // a short deadline produced false TIMEOUT failures for models that then installed successfully.
+    private static final long WAIT_MILLIS = 180_000;
     private final Host host;
     private final PlayerPreferences store;
     private final PlayerPreferenceSession roaming;

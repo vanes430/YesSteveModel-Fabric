@@ -37,6 +37,10 @@ public interface EntityCapabilityHolder {
         return instance;
     }
 
+    static <T> void evict(Entity entity, YsmCapability<T> capability) {
+        mapOf(entity).remove(capability);
+    }
+
     static <T> @Nullable T peek(Entity entity, YsmCapability<T> capability) {
         @SuppressWarnings("unchecked")
         T instance = (T)mapOf(entity).get(capability);

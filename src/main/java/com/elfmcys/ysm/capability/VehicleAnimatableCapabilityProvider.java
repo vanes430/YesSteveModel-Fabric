@@ -18,7 +18,7 @@ public class VehicleAnimatableCapabilityProvider {
 
     public static VehicleAnimatableCapability initialize(Entity entity) {
         VehicleAnimatableCapability existing = EntityCapabilityHolder.peek(entity, CAP);
-        if (existing != null) {
+        if (existing != null && !existing.isRetired()) {
             return existing;
         }
         return EntityCapabilityHolder.put(entity, CAP, new VehicleAnimatableCapability(entity));

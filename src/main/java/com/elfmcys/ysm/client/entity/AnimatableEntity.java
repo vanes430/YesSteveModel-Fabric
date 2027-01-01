@@ -1180,6 +1180,10 @@ public abstract class AnimatableEntity<TEntity extends Entity>
         return !lifecycle.isRetired() && Minecraft.getInstance().level == entity.level() && !entity.isRemoved();
     }
 
+    public boolean isRetired() {
+        return lifecycle.isRetired();
+    }
+
     public void setCodedAnimationStates(String controllerName, AnimationState state) {
         lifecycle.assertStateAccess();
         this.codedAnimationStates.put(controllerName, state);

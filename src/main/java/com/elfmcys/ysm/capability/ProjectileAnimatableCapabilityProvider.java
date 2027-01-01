@@ -18,7 +18,7 @@ public class ProjectileAnimatableCapabilityProvider {
 
     public static ProjectileAnimatableCapability initialize(Projectile projectile) {
         ProjectileAnimatableCapability existing = EntityCapabilityHolder.peek(projectile, CAP);
-        if (existing != null) {
+        if (existing != null && !existing.isRetired()) {
             return existing;
         }
         return EntityCapabilityHolder.put(projectile, CAP, new ProjectileAnimatableCapability(projectile));

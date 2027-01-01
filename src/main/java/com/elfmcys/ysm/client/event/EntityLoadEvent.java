@@ -25,10 +25,25 @@ public class EntityLoadEvent {
         if (level.getEntity(entity.getId()) != entity) {
             return;
         }
+        // An entity object can be loaded again after unload retired its capability (e.g. the LocalPlayer
+        // carried across a dimension transfer); drop the dead instance so a fresh one is created on use.
+        evictRetired(entity);
         if (entity instanceof LocalPlayer player) {
             EntityCapabilityHolder.get(player, PlayerAnimatableCapabilityProvider.CAP)
                 .ifPresent(capability -> capability.joined());
         }
+    }
+
+    private static void evictRetired(Entity entity) {
+        var player = EntityCapabilityHolder.peek(entity, PlayerAnimatableCapabilityProvider.CAP);
+        if (player != null && player.isRetired())
+            EntityCapabilityHolder.evict(entity, PlayerAnimatableCapabilityProvider.CAP);
+        var projectile = EntityCapabilityHolder.peek(entity, ProjectileAnimatableCapabilityProvider.CAP);
+        if (projectile != null && projectile.isRetired())
+            EntityCapabilityHolder.evict(entity, ProjectileAnimatableCapabilityProvider.CAP);
+        var vehicle = EntityCapabilityHolder.peek(entity, VehicleAnimatableCapabilityProvider.CAP);
+        if (vehicle != null && vehicle.isRetired())
+            EntityCapabilityHolder.evict(entity, VehicleAnimatableCapabilityProvider.CAP);
     }
 
     private static void left(Entity entity, ClientLevel level) {

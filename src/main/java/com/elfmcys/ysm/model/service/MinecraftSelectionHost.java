@@ -53,9 +53,23 @@ final class MinecraftSelectionHost implements ClientSelectionOwner.Host {
     }
 
     public PlayerAnimatableCapability player() {
-        var player = localPlayer();
-        return player == null || player.level().getEntity(player.getId()) != player ? null
-            : EntityCapabilityHolder.get(player, PlayerAnimatableCapabilityProvider.CAP).orElse(null);
+        var local = localPlayer();
+        if (local == null || local.level().getEntity(local.getId()) != local)
+            return null;
+        var capability = EntityCapabilityHolder.peek(local, PlayerAnimatableCapabilityProvider.CAP);
+        if (capability != null && capability.isRetired()) {
+            // The LocalPlayer can survive the level unload that retired its capability and re-enter
+            // without an entity-load event; renew it instead of selecting a model on a retired entity.
+            EntityCapabilityHolder.evict(local, PlayerAnimatableCapabilityProvider.CAP);
+            capability = null;
+        }
+        if (capability == null) {
+            var created = EntityCapabilityHolder.get(local, PlayerAnimatableCapabilityProvider.CAP).orElse(null);
+            if (created != null)
+                created.joined();
+            return created;
+        }
+        return capability;
     }
 
     TraceContext trace() {

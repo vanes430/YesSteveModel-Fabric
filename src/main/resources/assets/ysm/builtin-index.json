@@ -7,107 +7,107 @@
     },
     {
       "path": "misc/1_alex",
-      "modelHash": "hash:18b699dd1dd2bc218c742d545df683de8d08054ba013c1e3b0296f94fdebc397"
+      "modelHash": "hash:e2f94c88426fe5375679bf3f1f667be152251b916c599f7512f2b4759e755d7c"
     },
     {
       "path": "misc/2_steve",
-      "modelHash": "hash:3f050d3809c3c6aeb5018f5a68a57ea21c4a8264df1c224b88885af23a538646"
+      "modelHash": "hash:0e647f9ecc73f3856dc31c1a2ebb4ba7b9ce7ff6986e423966d33615148a6efc"
     },
     {
       "path": "misc/3_default_boy",
-      "modelHash": "hash:21786e14dd8a93753001c44c452b064c4b04fb8d0f0bdaa407f177aa4ab96fa8"
+      "modelHash": "hash:f1f7876608bbda363fee21ade5bbdab121ad2e0bde101b35de4745746ee8aad7"
     },
     {
       "path": "misc/4_default_controllers",
-      "modelHash": "hash:6f1fe32c8e3bc9fb8a0e3089cfa04c4b951cb562c7910ea58c56217c77c13425"
+      "modelHash": "hash:7a06eefc26cc600f2112ad50187a8837d36d908bdfc74bc7551d595a51d0414f"
     },
     {
       "path": "wine_fox/01_taisho_maid",
-      "modelHash": "hash:fe7d9d6694d07f2dbd8ddf65cb0bde71670f8368ec001dd5ce2fecf24812dbd2"
+      "modelHash": "hash:f8baeaafbcea25fb5d7855767cde2738d947b8d71df40ca5f8a97e6c06679c21"
     },
     {
       "path": "wine_fox/02_new_year",
-      "modelHash": "hash:a5970e75c70cdd384e2f9a1da69b7dfb5bff09c6b50a93805131a2b314dae850"
+      "modelHash": "hash:8607aff1e8c8f14c365230ca0b6b0f9b23fad21c199620953376f64529938bca"
     },
     {
       "path": "wine_fox/03_astronaut",
-      "modelHash": "hash:1413da20446a270c4450a3620cef14b3782f17d1098c32c047ecb6466a38c871"
+      "modelHash": "hash:f01d15f8abf98e259b4c8a47fd7a7b879c4e2e457d9b1223ce1487a8f4f01642"
     },
     {
       "path": "wine_fox/04_kongfu",
-      "modelHash": "hash:d8cf08c6e900005a6f83deaf834f9a52fb1644b403c0d51f37dbd8d82711ab9c"
+      "modelHash": "hash:eacaf622bd6778f7b7b34c80ca79622ed41f7e4cf15e536260df42c9060d3f22"
     },
     {
       "path": "wine_fox/05_magical",
-      "modelHash": "hash:d3c704d172ee95e1676a60786d2274042ca768550dffe99aa985a189b60db8bc"
+      "modelHash": "hash:06db351aa5c4f78421e540d2913f1ac0e132d4ea0ab0d47a62af6ff149bba005"
     },
     {
       "path": "wine_fox/06_hanfu",
-      "modelHash": "hash:4a9760cefb473a2813f23ddc9ad93e6c88cee98c9fa576233e0cc605d531efc2"
+      "modelHash": "hash:22328633e2b6d15f5ee7361c7b09ac8d73d204fbe6e28d94a355a7ca74e83b7e"
     },
     {
       "path": "wine_fox/07_jk",
-      "modelHash": "hash:c30220530d141bb4532f1d84197d4896d0d9268eb6bc3c8a5471af5c83d73830"
+      "modelHash": "hash:fbafe0471575bcef8a2b21d6b1cca39f14f20aee5b44f475c401abc5b7de05ce"
     },
     {
       "path": "wine_fox/08_sta",
-      "modelHash": "hash:766977b6b0187ba969230578fbd96d150b85d8efd38fde6443e5b908c6078165"
+      "modelHash": "hash:3f2658d094d35b1d27fa0cd8c3c4e02916da10515bfa44f183ad57e6003e6778"
     },
     {
       "path": "wine_fox/09_hailuo",
-      "modelHash": "hash:3ddf0ebda020d9a26a335ee51228a19685d762159c556f6e82e1a90422e52e81"
+      "modelHash": "hash:31d7968b026147b23250d44ec168c58120a161cb94d5692bf9b7bf15d5d90f98"
     },
     {
       "path": "wine_fox/10_zhiban",
-      "modelHash": "hash:c06f11ee23684eeec7e8fefea11a98fe642c93b15f684e561b527e5e0889b6a7"
+      "modelHash": "hash:c33cfee796420e8843f8f8d59bbd3dad635f963736c733c5837f18c27e60e9a7"
     },
     {
       "path": "wine_fox/11_salesperson",
-      "modelHash": "hash:ea58eaa2f22e67eeb160cc9a27a42ac2e61fa36088d2ae1d21b42442fb525f7d"
+      "modelHash": "hash:998629d35e3d90f7b6cf907db91c4cd7e54844ea63e8701c2e9a8d865c003b4f"
     },
     {
       "path": "wine_fox/12_little",
-      "modelHash": "hash:9fc5035a4edd53c8904f42ca54142e2d8d019d2aea45ed7865a9348a2a00c6f8"
+      "modelHash": "hash:126f50d58113df8d568800d2bdb7e1e35d2fe0892580ed98306ebf7f8986ec5c"
     },
     {
       "path": "wine_fox/13_matured",
-      "modelHash": "hash:473f8835a8cdc14c77b06a3a68e7d897562f96a0d9680b34017b82345b06847e"
+      "modelHash": "hash:d1e55888c2e7f3ec6d757c765fdb617343aa49819dd79e1f981a7931c2cb5158"
     },
     {
       "path": "wine_fox/14_momo",
-      "modelHash": "hash:d85501cc62e06b8025a00ecedb450fa6cb068ae9cf8c300c6af83d4f3154b5ae"
+      "modelHash": "hash:9a91c1b3705e0613144ceb215c179a8de01c5695018bedc6429fce744c874b40"
     },
     {
       "path": "wine_fox/15_kluonoa",
-      "modelHash": "hash:056eb5e6269956807a7ec1d539e223dacce0858e7106e1b2b98bbe226f23a0e2"
+      "modelHash": "hash:d27758a238e1ddf43f6d51cabdd36d70277bf0d58f759742d3e847cdfe4750ca"
     },
     {
       "path": "wine_fox/16_tactics",
-      "modelHash": "hash:a023ad4887815b12404ecfb631ce5308199214a69f0a4f7fd326228df1a5472b"
+      "modelHash": "hash:1d57a4afea231a8affb6f2c91444fd88387c5da23fd083fc253b7dbf06891669"
     },
     {
       "path": "wine_fox/17_mini",
-      "modelHash": "hash:add9567ddd3e740d3238144db40d00fe635feaaf3b42c0f56efd9993dce6c895"
+      "modelHash": "hash:adbf3670115b127811329e3e6cd9496dc597c4462e6f3525de977a3e3f6e3d63"
     },
     {
       "path": "wine_fox/18_wedding",
-      "modelHash": "hash:abb1137e8bd61d33bf4acb4656735ff55ecbc09e3ff695f37d4e587c04680cd2"
+      "modelHash": "hash:be77671c7b24c1e8fd841a873e2ec13818f338bc272990b2f43244e688fcd64b"
     },
     {
       "path": "wine_fox/19_nine_tailed",
-      "modelHash": "hash:dea5d9550846d4a2d34a90afd5f811649166c51722769041aa95e787e9e97306"
+      "modelHash": "hash:d9811e5aa67b460c5e5e8e9c079f138e2654cb83245baa681e33739aac9d1141"
     },
     {
       "path": "wine_fox/20_survivor",
-      "modelHash": "hash:581f3a1c359442b85ec42869d350311879593243d51b53daf60bbeb4879e1137"
+      "modelHash": "hash:c74f652949f21b87b420a9b608e8d3ecb2448fa6c95fa10841d28c031bd346b1"
     },
     {
       "path": "wine_fox/21_saint",
-      "modelHash": "hash:fff435de83911b509c71265874e198d2fd41abb5218b05721039ac63a783b4c9"
+      "modelHash": "hash:478ad1e3b07b3e698e199b9c10b5f98c0225f42f18c70e961df48fad0a01e600"
     },
     {
       "path": "wine_fox/22_elf",
-      "modelHash": "hash:fba7a11f69292b602871a74877662bcb12caf36608f687749d4ab76345bf9863"
+      "modelHash": "hash:38a17012bb6a3a600033a6663c326b0a3e8875b5d2b5d713d45af3d17a66c607"
     }
   ],
   "defaultAnimations": [

@@ -74,7 +74,14 @@ def syncBuiltinModelResources = tasks.register('syncBuiltinModelResources', Sync
     from(builtinModelRoot) {
         into 'assets/ysm/builtin'
     }
-    from(generateBuiltinModelIndex.flatMap { it.resultFile }) {
+    from(providers.provider {
+        var generated = generateBuiltinModelIndex.get().resultFile.get().asFile
+        // CI excludes generateBuiltinModelIndex (it needs the Windows-only native library to
+        // materialize models); fall back to the committed pre-generated index so the jar still
+        // contains assets/ysm/builtin-index.json instead of crashing at startup.
+        generated.isFile() ? generated
+            : layout.projectDirectory.file('src/main/resources/assets/ysm/builtin-index.json').asFile
+    }) {
         into 'assets/ysm'
     }
 }
